@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import type { ClipScoringProvider, RankedClip } from './clipRanker';
+import { CLIP_EDITOR_SYSTEM_PROMPT as SYSTEM_PROMPT } from './scorerPrompt';
 
 const ClipsSchema = z.object({
   clips: z.array(
@@ -17,16 +18,7 @@ const ClipsSchema = z.object({
   ),
 });
 
-const SYSTEM_PROMPT = `You are the clip editor for CLIPORA AI. You receive candidate segments from a video transcript, chosen by sentence boundaries, as JSON.
 
-Pick the strongest candidates (at most maxCandidates) for standalone short-form clips and score each 0-100 on: hook strength in the first seconds, narrative completeness (it makes sense without the rest of the video), clarity, and standalone value.
-
-Rules:
-- Only choose from the given candidates; copy their start and end values exactly into startTime and endTime.
-- Prefer candidates that do not overlap each other.
-- Write rationale, title and description in the language given by outputLanguage (ar, en, es, fr, de or tr).
-- Titles and descriptions must be accurate to what is said. Never promise or imply guaranteed views or virality.
-- If no candidate is usable, return an empty clips array.`;
 
 export class ClaudeClipScorer implements ClipScoringProvider {
   private readonly client: Anthropic;

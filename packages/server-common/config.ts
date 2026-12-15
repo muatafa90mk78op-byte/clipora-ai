@@ -27,10 +27,14 @@ const EnvSchema = z.object({
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(2048),
   MAX_SOURCE_MINUTES: z.coerce.number().positive().default(180),
 
+  // 'groq' (free tier, default) or 'claude' (paid, higher quality).
+  CLIP_SCORER: z.enum(['groq', 'claude']).default('groq'),
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
   ANTHROPIC_MODEL: z.string().default('claude-opus-5-5'),
-  TRANSCRIBE_BASE_URL: z.string().url().optional(),
-  TRANSCRIBE_API_KEY: z.string().optional(),
-  TRANSCRIBE_MODEL: z.string().default('whisper-1'),
+  TRANSCRIBE_BASE_URL: z.string().url().default('https://api.groq.com/openai/v1'),
+  TRANSCRIBE_API_KEY: z.string().optional(), // falls back to GROQ_API_KEY
+  TRANSCRIBE_MODEL: z.string().default('whisper-large-v3'),
   YTDLP_PATH: z.string().default('yt-dlp'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
 });

@@ -5,15 +5,12 @@ import { getPool, closePool } from '../../packages/server-common/db';
 import { MEDIA_QUEUE_NAME, createRedisConnection, getMediaQueue } from '../../packages/server-common/queue';
 import { downloadToFile, uploadStream, ensureBucket } from '../../packages/server-common/storage';
 import { ClaudeClipScorer } from './claudeScorer';
+import { GroqClipScorer } from './groqScorer';
 import { HttpWhisperTranscriber } from './transcriber';
 import { downloadRemoteSource } from './sourceDownloader';
 import { runJob, type MediaJobData, type WorkerDeps } from './processors';
 
 const cfg = getConfig();
-if (!cfg.TRANSCRIBE_BASE_URL) {
-  console.error('TRANSCRIBE_BASE_URL is required: point it at a /audio/transcriptions compatible speech-to-text server.');
-  process.exit(1);
-}
 
 const deps: WorkerDeps = {
   db: getPool(),
@@ -24,10 +21,13 @@ const deps: WorkerDeps = {
   },
   transcriber: new HttpWhisperTranscriber({
     baseUrl: cfg.TRANSCRIBE_BASE_URL,
-    apiKey: cfg.TRANSCRIBE_API_KEY,
+    apiKey: cfg.TRANSCRIBE_API_KEY ?? cfg.GROQ_API_KEY,
     model: cfg.TRANSCRIBE_MODEL,
   }),
-  scorer: new ClaudeClipScorer(cfg.ANTHROPIC_MODEL),
+  scorer:
+    cfg.CLIP_SCORER === 'claude'
+      ? new ClaudeClipScorer(cfg.ANTHROPIC_MODEL)
+      : new GroqClipScorer({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
   downloadRemote: (rawUrl, workDir) =>
     downloadRemoteSource({ rawUrl, workDir, ytDlpPath: cfg.YTDLP_PATH, maxFilesizeMb: cfg.MAX_UPLOAD_MB }),
   maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
