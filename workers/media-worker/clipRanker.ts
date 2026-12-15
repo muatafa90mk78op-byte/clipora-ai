@@ -1,0 +1,110 @@
+import type { SupportedLocale } from '../../packages/i18n/locales';
+
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
+  speaker?: string;
+}
+
+export interface RankedClip {
+  startTime: number;
+  endTime: number;
+  score: number;
+  rationale: string;
+  transcript: string;
+  title: string;
+  description: string;
+}
+
+export interface CandidateWindow {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface ClipScoringProvider {
+  scoreAndEnrich: (prompt: string) => Promise<RankedClip[]>;
+}
+
+const MAX_CANDIDATES_SENT = 40;
+
+/** Builds sentence-aligned windows between minDuration and maxDuration seconds. */
+export function buildCandidateWindows(
+  segments: TranscriptSegment[],
+  minDuration: number,
+  maxDuration: number
+): CandidateWindow[] {
+  const windows: CandidateWindow[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const start = segments[i].start;
+    let combinedText = '';
+    for (let j = i; j < segments.length; j++) {
+      const seg = segments[j];
+      const dur = seg.end - start;
+      if (dur > maxDuration) break;
+      combinedText += (combinedText ? ' ' : '') + seg.text.trim();
+      const endsSentence = /[.!?؟…]$/.test(seg.text.trim());
+      if (dur >= minDuration && (endsSentence || j === segments.length - 1)) {
+        windows.push({ start, end: seg.end, text: combinedText });
+      }
+    }
+  }
+  return windows;
+}
+
+/** Picks at most `limit` windows spread evenly over the whole video instead of only its opening minutes. */
+export function sampleEvenly<T>(items: T[], limit: number): T[] {
+  if (items.length <= limit) return items;
+  const step = items.length / limit;
+  return Array.from({ length: limit }, (_, k) => items[Math.floor(k * step)]);
+}
+
+function isValidClip(clip: RankedClip, windows: CandidateWindow[], minDuration: number, maxDuration: number): boolean {
+  if (![clip.startTime, clip.endTime, clip.score].every(Number.isFinite)) return false;
+  const duration = clip.endTime - clip.startTime;
+  if (duration < minDuration * 0.9 || duration > maxDuration * 1.05) return false;
+  if (clip.score < 0 || clip.score > 100) return false;
+  // The model must pick from the candidates we sent; never trust invented timestamps.
+  return windows.some((w) => Math.abs(w.start - clip.startTime) < 0.5 && Math.abs(w.end - clip.endTime) < 0.5);
+}
+
+export async function generateAndRankClips(params: {
+  segments: TranscriptSegment[];
+  minDuration: number;
+  maxDuration: number;
+  targetCount: number;
+  outputLanguage: SupportedLocale;
+  llmProvider: ClipScoringProvider;
+}): Promise<RankedClip[]> {
+  if (!params.segments.length) return [];
+
+  const windows = sampleEvenly(
+    buildCandidateWindows(params.segments, params.minDuration, params.maxDuration),
+    MAX_CANDIDATES_SENT
+  );
+  if (!windows.length) return [];
+
+  const prompt = JSON.stringify({
+    instruction:
+      'Score candidate segments for hook strength, narrative completeness, clarity, and standalone value. Explain rationale in plain language. Never claim guaranteed virality.',
+    outputLanguage: params.outputLanguage,
+    maxCandidates: params.targetCount,
+    candidates: windows,
+  });
+
+  const scored = await params.llmProvider.scoreAndEnrich(prompt);
+
+  const valid = scored.filter((clip) => isValidClip(clip, windows, params.minDuration, params.maxDuration));
+
+  const deduplicated: RankedClip[] = [];
+  for (const clip of valid.sort((a, b) => b.score - a.score)) {
+    const overlaps = deduplicated.some(
+      (chosen) => Math.max(chosen.startTime, clip.startTime) < Math.min(chosen.endTime, clip.endTime)
+    );
+    if (!overlaps) deduplicated.push(clip);
+    if (deduplicated.length >= params.targetCount) break;
+  }
+
+  return deduplicated;
+}

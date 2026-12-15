@@ -1,0 +1,450 @@
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import cookie from '@fastify/cookie';
+import multipart from '@fastify/multipart';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Transform, type Readable } from 'node:stream';
+import { z } from 'zod';
+import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
+import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
+import type { AppConfig } from '../../packages/server-common/config';
+import type { VerifiedGoogleProfile } from './authGoogle';
+import { enqueueProjectJob, type JobQueue, type Queryable } from './jobsService';
+import { HttpError, loadOwnedProject } from './projectAccess';
+import {
+  NONCE_COOKIE,
+  SESSION_COOKIE,
+  createSession,
+  resolveSession,
+  revokeSession,
+  upsertUserForIdentity,
+  type SessionUser,
+} from './sessions';
+
+export interface AppDeps {
+  config: AppConfig;
+  db: Queryable;
+  queue: JobQueue;
+  storage: {
+    uploadStream(key: string, body: Readable, contentType: string): Promise<void>;
+    presignDownload(key: string, filename: string): Promise<string>;
+  };
+  verifyGoogleIdToken(idToken: string, nonce: string): Promise<VerifiedGoogleProfile>;
+  validateMediaUrl?: typeof validateAndResolveMediaUrl;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user: SessionUser | null;
+  }
+}
+
+const LOCALES = Object.keys(LOCALE_CONFIG) as [SupportedLocale, ...SupportedLocale[]];
+const ASPECT_RATIOS = ['9:16', '16:9', '1:1', '4:5'] as const;
+const IN_FLIGHT = new Set(['queued', 'validating', 'importing', 'transcribing', 'analyzing', 'rendering', 'quality_checking']);
+const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/x-msvideo', 'video/mpeg']);
+
+const SettingsSchema = z
+  .object({
+    minDuration: z.number().int().min(5).max(180).default(20),
+    maxDuration: z.number().int().min(10).max(300).default(60),
+    targetCount: z.number().int().min(1).max(20).default(5),
+    outputLanguage: z.enum(LOCALES).optional(),
+    aspectRatio: z.enum(ASPECT_RATIOS).default('9:16'),
+  })
+  .strict()
+  .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });
+
+const CreateProjectSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  settings: SettingsSchema.optional(),
+});
+
+const idempotencyKeyFrom = (req: FastifyRequest): string => {
+  const header = req.headers['idempotency-key'];
+  return typeof header === 'string' && header ? header : crypto.randomUUID();
+};
+
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const { config, db } = deps;
+  const validateMediaUrl = deps.validateMediaUrl ?? validateAndResolveMediaUrl;
+  const secureCookies = config.NODE_ENV === 'production';
+
+  const app = Fastify({
+    logger: config.NODE_ENV === 'test' ? false : { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
+    bodyLimit: 64 * 1024,
+    trustProxy: true,
+  });
+
+  await app.register(cookie, { secret: config.COOKIE_SECRET });
+  await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: 5 } });
+
+  app.decorateRequest('user', null);
+
+  // Security headers + CSRF defence: state-changing requests must come from our own origin.
+  app.addHook('onRequest', async (req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; media-src 'self' blob: https:"
+    );
+
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin = req.headers.origin;
+      if (origin && origin !== config.APP_ORIGIN) {
+        return reply.code(403).send({ error: 'CROSS_ORIGIN_REQUEST_BLOCKED' });
+      }
+    }
+
+    req.user = await resolveSession(db, req.cookies[SESSION_COOKIE]);
+  });
+
+  app.setErrorHandler((err: Error & { statusCode?: number; code?: string }, req, reply) => {
+    if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message });
+    if (err instanceof z.ZodError) return reply.code(400).send({ error: 'VALIDATION_FAILED', issues: err.issues });
+    const known: Record<string, number> = {
+      FORBIDDEN_RESOURCE_ACCESS: 404,
+      PROJECT_NOT_FOUND: 404,
+      INVALID_IDEMPOTENCY_KEY: 400,
+      QUEUE_UNAVAILABLE: 503,
+    };
+    if (err.message in known) return reply.code(known[err.message]).send({ error: err.message });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) return reply.code(status).send({ error: err.code ?? 'BAD_REQUEST' });
+    req.log.error(err);
+    return reply.code(500).send({ error: 'INTERNAL_ERROR' });
+  });
+
+  const requireUser = (req: FastifyRequest): SessionUser => {
+    if (!req.user) throw new HttpError(401, 'UNAUTHENTICATED');
+    return req.user;
+  };
+
+  const setSessionCookie = (reply: FastifyReply, token: string) =>
+    reply.setCookie(SESSION_COOKIE, token, {
+      httpOnly: true,
+      secure: secureCookies,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: config.SESSION_TTL_HOURS * 3600,
+    });
+
+  // ---------- public ----------
+  app.get('/api/health', async () => ({ ok: true }));
+
+  app.get('/api/i18n', async () => ({ locales: LOCALE_CONFIG, dictionary: UI_DICTIONARY }));
+
+  // ---------- auth ----------
+  app.get('/api/auth/config', async (_req, reply) => {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    reply.setCookie(NONCE_COOKIE, nonce, {
+      httpOnly: true,
+      secure: secureCookies,
+      sameSite: 'strict',
+      path: '/api/auth',
+      maxAge: 600,
+      signed: true,
+    });
+    return {
+      googleClientId: config.GOOGLE_CLIENT_ID ?? null,
+      nonce,
+      devAuth: Boolean(config.DEV_AUTH) && config.NODE_ENV !== 'production',
+    };
+  });
+
+  app.post('/api/auth/google', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { credential } = z.object({ credential: z.string().min(20).max(4096) }).parse(req.body);
+    const signed = req.cookies[NONCE_COOKIE] ? req.unsignCookie(req.cookies[NONCE_COOKIE]!) : null;
+    if (!signed?.valid || !signed.value) throw new HttpError(400, 'NONCE_MISSING');
+    reply.clearCookie(NONCE_COOKIE, { path: '/api/auth' });
+
+    let profile: VerifiedGoogleProfile;
+    try {
+      profile = await deps.verifyGoogleIdToken(credential, signed.value);
+    } catch {
+      throw new HttpError(401, 'INVALID_GOOGLE_CREDENTIAL');
+    }
+    let userId: string;
+    try {
+      userId = await upsertUserForIdentity(db, {
+        provider: 'google',
+        subject: profile.sub,
+        email: profile.email,
+        emailVerified: profile.emailVerified,
+        name: profile.name,
+      });
+    } catch (e) {
+      if (e instanceof Error && e.message === 'EMAIL_NOT_VERIFIED') throw new HttpError(403, 'EMAIL_NOT_VERIFIED');
+      throw e;
+    }
+    setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+    await db.query(`INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'LOGIN', 'user', $1)`, [userId]);
+    return { ok: true };
+  });
+
+  if (config.DEV_AUTH && config.NODE_ENV !== 'production') {
+    app.post('/api/auth/dev', async (req, reply) => {
+      const body = z.object({ email: z.string().email(), name: z.string().min(1).max(100) }).parse(req.body);
+      const userId = await upsertUserForIdentity(db, {
+        provider: 'dev',
+        subject: body.email.toLowerCase(),
+        email: body.email.toLowerCase(),
+        emailVerified: true,
+        name: body.name,
+      });
+      setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+      return { ok: true };
+    });
+  }
+
+  app.post('/api/auth/logout', async (req, reply) => {
+    await revokeSession(db, req.cookies[SESSION_COOKIE]);
+    reply.clearCookie(SESSION_COOKIE, { path: '/' });
+    return { ok: true };
+  });
+
+  app.get('/api/me', async (req) => ({ user: requireUser(req) }));
+
+  app.patch('/api/me', async (req) => {
+    const user = requireUser(req);
+    const { preferredLocale } = z.object({ preferredLocale: z.enum(LOCALES) }).parse(req.body);
+    await db.query(`UPDATE users SET preferred_locale = $2, updated_at = NOW() WHERE id = $1`, [user.id, preferredLocale]);
+    return { ok: true };
+  });
+
+  // ---------- projects ----------
+  app.get('/api/projects', async (req) => {
+    const user = requireUser(req);
+    const res = await db.query(
+      `SELECT p.id, p.title, p.status, p.created_at, p.updated_at,
+              (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count
+         FROM projects p
+        WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL
+        ORDER BY p.updated_at DESC LIMIT 100`,
+      [user.id]
+    );
+    return { projects: res.rows };
+  });
+
+  app.post('/api/projects', async (req, reply) => {
+    const user = requireUser(req);
+    const body = CreateProjectSchema.parse(req.body);
+    const settings = SettingsSchema.parse(body.settings ?? {});
+    const res = await db.query(
+      `INSERT INTO projects (owner_user_id, title, settings_json) VALUES ($1, $2, $3::jsonb)
+       RETURNING id, title, status, settings_json, created_at`,
+      [user.id, body.title, JSON.stringify(settings)]
+    );
+    return reply.code(201).send({ project: res.rows[0] });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/projects/:id', async (req) => {
+    const user = requireUser(req);
+    const project = await loadOwnedProject(db, req.params.id, user);
+    const [source, jobs, clips] = await Promise.all([
+      db.query(
+        `SELECT provider, provider_video_id, source_url, original_filename, duration_seconds, width, height, rights_confirmed, rights_confirmed_at
+           FROM source_media WHERE project_id = $1`,
+        [project.id]
+      ),
+      db.query(
+        `SELECT id, job_type, status, progress, error_code, payload, created_at, updated_at
+           FROM analysis_jobs WHERE project_id = $1 ORDER BY created_at DESC LIMIT 20`,
+        [project.id]
+      ),
+      db.query(
+        `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank,
+                COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution,
+                         'durationSeconds', a.duration_seconds)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
+           FROM clip_candidates c LEFT JOIN rendered_assets a ON a.clip_id = c.id
+          WHERE c.project_id = $1 GROUP BY c.id ORDER BY c.rank ASC NULLS LAST`,
+        [project.id]
+      ),
+    ]);
+    const { owner_user_id: _owner, ...publicProject } = project;
+    return { project: publicProject, source: source.rows[0] ?? null, jobs: jobs.rows, clips: clips.rows };
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/projects/:id', async (req) => {
+    const user = requireUser(req);
+    const project = await loadOwnedProject(db, req.params.id, user);
+    const body = z.object({ title: z.string().trim().min(1).max(200).optional(), settings: SettingsSchema.optional() }).parse(req.body);
+    await db.query(
+      `UPDATE projects SET title = COALESCE($2, title), settings_json = COALESCE($3::jsonb, settings_json), updated_at = NOW() WHERE id = $1`,
+      [project.id, body.title ?? null, body.settings ? JSON.stringify(body.settings) : null]
+    );
+    return { ok: true };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/projects/:id', async (req) => {
+    const user = requireUser(req);
+    const project = await loadOwnedProject(db, req.params.id, user);
+    await db.query(`UPDATE projects SET deleted_at = NOW(), status = 'cancelled', updated_at = NOW() WHERE id = $1`, [project.id]);
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'PROJECT_DELETED', 'project', $2)`,
+      [user.id, project.id]
+    );
+    return { ok: true };
+  });
+
+  const assertEditable = (project: { status: string }) => {
+    if (IN_FLIGHT.has(project.status)) throw new HttpError(409, 'PROJECT_BUSY');
+  };
+
+  // ---------- source media ----------
+  app.post<{ Params: { id: string } }>('/api/projects/:id/source/url', async (req) => {
+    const user = requireUser(req);
+    const project = await loadOwnedProject(db, req.params.id, user);
+    assertEditable(project);
+    const body = z.object({ url: z.string().max(2048), rightsConfirmed: z.literal(true) }).parse(req.body);
+
+    let source;
+    try {
+      source = await validateMediaUrl(body.url);
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : 'INVALID_URL');
+    }
+    await db.query(
+      `INSERT INTO source_media (project_id, provider, provider_video_id, source_url, rights_confirmed, rights_confirmed_at)
+       VALUES ($1, $2, $3, $4, TRUE, NOW())
+       ON CONFLICT (project_id) DO UPDATE SET provider = EXCLUDED.provider, provider_video_id = EXCLUDED.provider_video_id,
+         source_url = EXCLUDED.source_url, storage_key = NULL, original_filename = NULL, size_bytes = NULL,
+         duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW()`,
+      [project.id, source.provider, source.videoId, source.canonicalUrl]
+    );
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
+       VALUES ($1, 'RIGHTS_CONFIRMED', 'project', $2, $3::jsonb)`,
+      [user.id, project.id, JSON.stringify({ provider: source.provider })]
+    );
+    return { source: { provider: source.provider, videoId: source.videoId, url: source.canonicalUrl } };
+  });
+
+  app.post<{ Params: { id: string } }>(
+    '/api/projects/:id/source/upload',
+    { bodyLimit: config.MAX_UPLOAD_MB * 1024 * 1024 },
+    async (req) => {
+      const user = requireUser(req);
+      const project = await loadOwnedProject(db, req.params.id, user);
+      assertEditable(project);
+
+      const file = await req.file();
+      if (!file) throw new HttpError(400, 'FILE_REQUIRED');
+      const rightsField = file.fields.rightsConfirmed as { value?: unknown } | undefined;
+      if (rightsField?.value !== 'true') {
+        file.file.resume();
+        throw new HttpError(400, 'RIGHTS_CONFIRMATION_REQUIRED');
+      }
+      if (!ALLOWED_VIDEO_TYPES.has(file.mimetype)) {
+        file.file.resume();
+        throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE');
+      }
+
+      const storageKey = `projects/${project.id}/upload-${crypto.randomUUID()}`;
+      let bytes = 0;
+      // Count through a Transform: a bare 'data' listener would switch the stream to flowing mode and drop chunks.
+      const counter = new Transform({
+        transform(chunk: Buffer, _enc, cb) {
+          bytes += chunk.length;
+          cb(null, chunk);
+        },
+      });
+      file.file.on('error', (e) => counter.destroy(e));
+      await deps.storage.uploadStream(storageKey, file.file.pipe(counter), file.mimetype);
+      if (file.file.truncated) throw new HttpError(413, 'FILE_TOO_LARGE');
+
+      await db.query(
+        `INSERT INTO source_media (project_id, provider, storage_key, original_filename, size_bytes, rights_confirmed, rights_confirmed_at)
+         VALUES ($1, 'upload', $2, $3, $4, TRUE, NOW())
+         ON CONFLICT (project_id) DO UPDATE SET provider = 'upload', provider_video_id = NULL, source_url = NULL,
+           storage_key = EXCLUDED.storage_key, original_filename = EXCLUDED.original_filename, size_bytes = EXCLUDED.size_bytes,
+           duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW()`,
+        [project.id, storageKey, file.filename.slice(0, 255), bytes]
+      );
+      await db.query(
+        `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
+         VALUES ($1, 'RIGHTS_CONFIRMED', 'project', $2, '{"provider":"upload"}'::jsonb)`,
+        [user.id, project.id]
+      );
+      return { source: { provider: 'upload', filename: file.filename, sizeBytes: bytes } };
+    }
+  );
+
+  // ---------- processing ----------
+  app.post<{ Params: { id: string } }>('/api/projects/:id/process', async (req, reply) => {
+    const user = requireUser(req);
+    const project = await loadOwnedProject(db, req.params.id, user);
+    assertEditable(project);
+    const src = await db.query(`SELECT rights_confirmed FROM source_media WHERE project_id = $1`, [project.id]);
+    if (!src.rows[0]) throw new HttpError(400, 'SOURCE_MISSING');
+    if (!src.rows[0].rights_confirmed) throw new HttpError(400, 'RIGHTS_NOT_CONFIRMED');
+
+    const result = await enqueueProjectJob(db, deps.queue, {
+      projectId: project.id,
+      actorUserId: user.id,
+      actorRole: user.role,
+      jobType: 'ingest',
+      idempotencyKey: idempotencyKeyFrom(req),
+    });
+    if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
+    return reply.code(202).send(result);
+  });
+
+  app.post<{ Params: { id: string; clipId: string } }>('/api/projects/:id/clips/:clipId/render', async (req, reply) => {
+    const user = requireUser(req);
+    const project = await loadOwnedProject(db, req.params.id, user);
+    assertEditable(project);
+    const { aspectRatio } = z.object({ aspectRatio: z.enum(ASPECT_RATIOS) }).parse(req.body);
+    const clip = await db.query(`SELECT id FROM clip_candidates WHERE id = $1 AND project_id = $2`, [req.params.clipId, project.id]);
+    if (!clip.rows[0]) throw new HttpError(404, 'CLIP_NOT_FOUND');
+
+    const result = await enqueueProjectJob(db, deps.queue, {
+      projectId: project.id,
+      actorUserId: user.id,
+      actorRole: user.role,
+      jobType: 'render',
+      idempotencyKey: idempotencyKeyFrom(req),
+      payload: { clipId: clip.rows[0].id, aspectRatio },
+    });
+    if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
+    return reply.code(202).send(result);
+  });
+
+  app.get<{ Params: { id: string; clipId: string }; Querystring: { aspectRatio?: string } }>(
+    '/api/projects/:id/clips/:clipId/download',
+    async (req, reply) => {
+      const user = requireUser(req);
+      const project = await loadOwnedProject(db, req.params.id, user);
+      const aspectRatio = z.enum(ASPECT_RATIOS).parse(req.query.aspectRatio ?? '9:16');
+      const asset = await db.query(
+        `SELECT a.storage_key, c.title FROM rendered_assets a JOIN clip_candidates c ON c.id = a.clip_id
+          WHERE a.clip_id = $1 AND c.project_id = $2 AND a.aspect_ratio = $3`,
+        [req.params.clipId, project.id, aspectRatio]
+      );
+      if (!asset.rows[0]) throw new HttpError(404, 'RENDER_NOT_FOUND');
+      await db.query(
+        `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)
+         VALUES ($1, $2, $3, 'export_count', 1)`,
+        [user.id, project.id, `export:${crypto.randomUUID()}`]
+      );
+      const url = await deps.storage.presignDownload(asset.rows[0].storage_key, `${asset.rows[0].title || 'clip'}.mp4`);
+      return reply.redirect(url, 302);
+    }
+  );
+
+  // ---------- web app ----------
+  const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'public');
+  await app.register(fastifyStatic, { root: webRoot, prefix: '/' });
+  app.setNotFoundHandler((req, reply) => {
+    if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
+    return reply.code(404).send({ error: 'NOT_FOUND' });
+  });
+
+  return app;
+}

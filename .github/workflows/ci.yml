@@ -1,0 +1,45 @@
+name: clipora-ci
+on:
+  pull_request:
+    branches: [main, staging]
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: clipora_test
+          POSTGRES_USER: clipora_app
+          POSTGRES_PASSWORD: clipora
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U clipora_app -d clipora_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://clipora_app:clipora@localhost:5432/clipora_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Migrate test database
+        run: DATABASE_URL=$TEST_DATABASE_URL npm run migrate
+      - name: Run unit, SSRF, authorization and integration tests
+        run: npm test -- --run
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+      - name: Validate Dockerfiles
+        run: |
+          docker build --check -f workers/media-worker/Dockerfile .
+          docker build --check -f apps/api/Dockerfile .

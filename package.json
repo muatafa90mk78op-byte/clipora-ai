@@ -1,0 +1,42 @@
+{
+  "name": "clipora-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CLIPORA AI - turn long videos you own into ranked, ready-to-post short clips.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:api": "tsx watch apps/api/server.ts",
+    "dev:worker": "tsx watch workers/media-worker/worker.ts",
+    "start:api": "tsx apps/api/server.ts",
+    "start:worker": "tsx workers/media-worker/worker.ts",
+    "migrate": "tsx infra/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@aws-sdk/client-s3": "^3.1191.0",
+    "@aws-sdk/lib-storage": "^3.1191.0",
+    "@aws-sdk/s3-request-presigner": "^3.1191.0",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
+    "bullmq": "^6.7.14",
+    "fastify": "^5.12.10",
+    "google-auth-library": "^11.4.1",
+    "ioredis": "^6.2.0",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
