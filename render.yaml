@@ -24,9 +24,9 @@ services:
       - key: FFMPEG_PRESET
         value: veryfast
       - key: MAX_UPLOAD_MB
-        value: "500"
+        value: "3072"
       - key: MAX_SOURCE_MINUTES
-        value: "180"
+        value: "300"
       - key: COOKIE_SECRET
         generateValue: true
       # Filled in by the owner in the Render form (never committed):

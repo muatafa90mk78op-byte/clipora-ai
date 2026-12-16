@@ -38,7 +38,7 @@ const EnvSchema = z.object({
   S3_MAX_OBJECT_MB: z.coerce.number().int().min(5).max(5000).default(45),
 
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(2048),
-  MAX_SOURCE_MINUTES: z.coerce.number().positive().default(180),
+  MAX_SOURCE_MINUTES: z.coerce.number().positive().default(300),
 
   // 'groq' (free tier, default) or 'claude' (paid, higher quality).
   CLIP_SCORER: z.enum(['groq', 'claude']).default('groq'),
