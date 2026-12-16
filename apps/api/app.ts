@@ -62,6 +62,7 @@ const SettingsSchema = z
     outputLanguage: z.enum(LOCALES).optional(),
     aspectRatio: z.enum(ASPECT_RATIOS).default('9:16'),
     captions: z.boolean().default(true),
+    captionLanguage: z.enum(['original', ...LOCALES]).default('original'),
   })
   .strict()
   .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });

@@ -7,6 +7,7 @@ import type { SupportedLocale } from '../../packages/i18n/locales';
 import { generateAndRankClips, type ClipScoringProvider, type TranscriptSegment } from './clipRanker';
 import { probeMediaFile, renderClipMp4, sha256File } from './mediaPipeline';
 import { buildAssSubtitles, buildCaptionCues } from './captions';
+import type { CaptionTranslator } from './captionTranslator';
 import { transcribeMedia, type Transcriber } from './transcriber';
 
 export interface MediaJobData {
@@ -26,12 +27,21 @@ export interface WorkerDeps {
   };
   transcriber: Transcriber;
   scorer: ClipScoringProvider;
+  captionTranslator?: CaptionTranslator;
   downloadRemote(rawUrl: string, workDir: string): Promise<string>;
   maxSourceMinutes: number;
   ffmpegPreset?: string;
 }
 
 export class PermanentJobError extends Error {}
+
+/** Whisper reports the language as a name ("arabic") or a code ("ar"); normalise to our codes. */
+export function spokenLanguageCode(language: unknown): string | undefined {
+  if (typeof language !== 'string') return undefined;
+  const l = language.trim().toLowerCase();
+  const names: Record<string, string> = { arabic: 'ar', english: 'en', spanish: 'es', french: 'fr', german: 'de', turkish: 'tr' };
+  return names[l] ?? (/^[a-z]{2}$/.test(l) ? l : undefined);
+}
 
 async function setJob(db: Queryable, jobId: string, fields: { status?: string; progress?: number; errorCode?: string | null }) {
   await db.query(
@@ -217,7 +227,18 @@ export async function processRender(deps: WorkerDeps, data: MediaJobData): Promi
   let captionsFor: ((w: number, h: number) => string | null) | undefined;
   if ((project.settings_json ?? {}).captions !== false) {
     const tr = await db.query(`SELECT segments FROM transcripts WHERE project_id = $1`, [data.projectId]);
-    const cues = buildCaptionCues(tr.rows[0]?.segments ?? [], Number(clip.start_time), Number(clip.end_time));
+    let cues = buildCaptionCues(tr.rows[0]?.segments ?? [], Number(clip.start_time), Number(clip.end_time));
+    const target = (project.settings_json ?? {}).captionLanguage;
+    const spoken = spokenLanguageCode(tr.rows[0]?.language);
+    if (cues.length && target && target !== 'original' && target !== spoken && deps.captionTranslator) {
+      try {
+        const lines = await deps.captionTranslator.translate(cues.map((c) => c.text), target);
+        cues = cues.map((c, i) => ({ ...c, text: lines[i] || c.text }));
+      } catch (err) {
+        // A failed translation should not lose the export: fall back to the spoken-language captions.
+        console.error(`caption translation failed for clip ${clip.id}: ${(err as Error).message}`);
+      }
+    }
     if (cues.length) captionsFor = (w, h) => buildAssSubtitles(cues, w, h);
   }
 

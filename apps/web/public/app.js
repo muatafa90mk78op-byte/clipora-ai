@@ -90,6 +90,12 @@ async function renderLogin() {
       h('p', { class: 'motto', text: t('motto') }),
       h('h1', {}, h('span', { class: 'gradient-text', text: t('tagline') })),
       h('p', { class: 'lead', text: t('landingLead') }),
+      h('a', { class: 'btn cta', href: '#signin', text: t('openApp'), onclick: (ev) => {
+        ev.preventDefault();
+        document.getElementById('signin')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.querySelector('#signin input')?.focus();
+      } }),
+      h('p'),
       box),
     h('section', { class: 'features' }, features.map(([icon, key]) =>
       h('div', { class: 'feature' }, h('div', { class: 'feature-icon', text: icon }),
@@ -289,6 +295,9 @@ async function renderProject(id) {
   const lang = h('select', {}, Object.entries(state.i18n.locales).map(([code, c]) =>
     h('option', { value: code, text: c.label, selected: (s.outputLanguage ?? state.locale) === code })));
   const captions = h('input', { type: 'checkbox', id: 'captions', checked: s.captions !== false });
+  const capLang = h('select', {},
+    h('option', { value: 'original', text: t('captionOriginal'), selected: (s.captionLanguage ?? 'original') === 'original' }),
+    Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: s.captionLanguage === code })));
   const settingsCard = h('div', { class: 'card' },
     h('h2', { text: t('settings') }),
     h('div', { class: 'grid' },
@@ -297,12 +306,13 @@ async function renderProject(id) {
       h('label', {}, t('outputLanguage'), lang)),
     h('p'),
     h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
+    h('label', { style: 'max-width:320px;margin-top:10px' }, t('captionLanguage'), capLang),
     h('p'),
     h('button', { class: 'btn ghost', text: t('saveSettings'), disabled: busy, onclick: async () => {
       try {
         await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: {
           minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
-          aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked } } });
+          aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value } } });
         toast('✓');
       } catch (e) { fail(e); }
     } })

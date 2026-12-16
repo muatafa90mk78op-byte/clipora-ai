@@ -164,7 +164,7 @@ suite('integration: API + media pipeline', () => {
     const alice = await login('alice@example.com');
     const id = (await app.inject({
       method: 'POST', url: '/api/projects', headers: alice,
-      payload: { title: 'Demo', settings: { minDuration: 5, maxDuration: 15, targetCount: 2, aspectRatio: '9:16', outputLanguage: 'ar' } },
+      payload: { title: 'Demo', settings: { minDuration: 5, maxDuration: 15, targetCount: 2, aspectRatio: '9:16', outputLanguage: 'ar', captionLanguage: 'en' } },
     })).json().project.id;
 
     // 30 s synthetic test video with an audio track.
@@ -212,12 +212,20 @@ suite('integration: API + media pipeline', () => {
           const { candidates } = JSON.parse(prompt);
           return candidates.filter((c: any) => c.start % 15 === 0).map((c: any, i: number) => ({
             startTime: c.start, endTime: c.end, score: 90 - i * 10, rationale: 'بداية قوية', transcript: c.text, title: `مقطع ${i + 1}`, description: 'وصف',
+            breakdown: { hook: 95, completeness: 80, clarity: 85, standalone: 70 },
           }));
+        },
+      },
+      captionTranslator: {
+        translate: async (lines: string[], target: string) => {
+          translations.push({ lines, target });
+          return lines.map((l) => `EN: ${l}`);
         },
       },
       downloadRemote: async () => { throw new Error('not used'); },
       maxSourceMinutes: 60,
     };
+    const translations: { lines: string[]; target: string }[] = [];
 
     const ingest = queued.find((q) => q.name === 'ingest' && q.data.projectId === id)!;
     await runJob(deps, ingest.data, { isFinal: false });
@@ -230,6 +238,7 @@ suite('integration: API + media pipeline', () => {
     expect(Number(detail.source.duration_seconds)).toBeCloseTo(30, 0);
     expect(detail.clips.length).toBe(2);
     expect(detail.clips[0].title).toBe('مقطع 1');
+    expect(detail.clips[0].score_breakdown).toEqual({ hook: 95, completeness: 80, clarity: 85, standalone: 70 });
     expect(detail.jobs.every((j: any) => j.status === 'completed')).toBe(true);
 
     // ---- render the top clip
@@ -241,6 +250,10 @@ suite('integration: API + media pipeline', () => {
 
     detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
     expect(detail.clips[0].renders).toEqual([expect.objectContaining({ aspectRatio: '9:16', resolution: '1080x1920' })]);
+    // Arabic speech, English captions requested: the clip's cues were sent for translation.
+    expect(translations).toHaveLength(1);
+    expect(translations[0].target).toBe('en');
+    expect(translations[0].lines.join(' ')).toContain('جملة');
 
     const dl = await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${clipId}/download?aspectRatio=9:16`, headers: alice });
     expect(dl.statusCode).toBe(302);

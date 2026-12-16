@@ -84,3 +84,5 @@ h2 { margin-top: 0; }
 .bar { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
 .bar-fill { height: 100%; background: var(--gradient); border-radius: 999px; }
 .bar-value { color: var(--muted); text-align: end; font-variant-numeric: tabular-nums; }
+
+.btn.cta { display: inline-block; padding: 14px 32px; font-size: 1.05rem; border-radius: 12px; box-shadow: 0 10px 30px -10px rgba(124,92,255,.6); }
