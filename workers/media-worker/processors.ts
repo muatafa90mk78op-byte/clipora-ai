@@ -290,6 +290,17 @@ export async function runJob(
   } catch (err) {
     const permanent = err instanceof PermanentJobError;
     const code = err instanceof Error && /^[A-Z0-9_]+$/.test(err.message) ? err.message : 'INTERNAL_ERROR';
+    if (code === 'INTERNAL_ERROR') {
+      // Keep the technical reason for diagnosis (owner-visible only via the database, never in the UI).
+      const detail = err instanceof Error ? `${err.name}: ${err.message}\n${(err.stack ?? '').split('\n').slice(1, 6).join('\n')}` : String(err);
+      await db
+        .query(
+          `INSERT INTO audit_events (action, resource_type, resource_id, redacted_metadata)
+           VALUES ('JOB_INTERNAL_ERROR', 'job', $1, $2::jsonb)`,
+          [data.jobId, JSON.stringify({ jobType: data.jobType, projectId: data.projectId, detail: detail.slice(0, 2000) })]
+        )
+        .catch(() => undefined);
+    }
     if (permanent || attempt.isFinal) {
       await setJob(db, data.jobId, { status: 'failed', errorCode: code });
       // A failed render leaves the analysed project usable; other failures mark the project failed.
