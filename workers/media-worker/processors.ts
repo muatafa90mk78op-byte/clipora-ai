@@ -94,6 +94,13 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`remote download failed for project ${data.projectId}: ${msg.slice(-1500)}`);
+        await db
+          .query(
+            `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
+             VALUES ($1, 'SOURCE_DOWNLOAD_FAILED', 'project', $2, $3::jsonb)`,
+            [project.owner_user_id, data.projectId, JSON.stringify({ detail: msg.slice(-1500) })]
+          )
+          .catch(() => undefined);
         if (/not a bot|sign in to confirm|login required|cookies|HTTP Error 403|HTTP Error 429|rate.?limit/i.test(msg)) {
           throw new PermanentJobError('SOURCE_BLOCKED_BY_PLATFORM');
         }

@@ -3,10 +3,11 @@
 FROM node:22-bookworm-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ca-certificates python3 curl \
- && curl -fsSL -o /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
- && chmod 0755 /usr/local/bin/yt-dlp \
- && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates python3 python3-venv \
+ && python3 -m venv /opt/yt \
+ && /opt/yt/bin/pip install --no-cache-dir "yt-dlp[default]" \
+ && ln -s /opt/yt/bin/yt-dlp /usr/local/bin/yt-dlp \
+ && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY package.json package-lock.json ./

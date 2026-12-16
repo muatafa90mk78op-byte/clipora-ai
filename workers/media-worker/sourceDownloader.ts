@@ -28,6 +28,8 @@ export async function downloadRemoteSource(params: {
       '--ignore-config',
       '--no-cache-dir',
       '--restrict-filenames',
+      // YouTube needs a JavaScript runtime for its player; Node is already in the image.
+      '--js-runtimes', 'node',
       '--max-filesize', `${params.maxFilesizeMb}M`,
       '-f', 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/b[height<=1080]/b',
       '--merge-output-format', 'mp4',
