@@ -42,7 +42,8 @@ export async function downloadRemoteSource(params: {
       '--js-runtimes', 'node',
       ...cookieArgs,
       '--max-filesize', `${params.maxFilesizeMb}M`,
-      '-f', 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/b[height<=1080]/b',
+      // 720p keeps long sources small enough for the free host's disk and memory; clips are rendered at 1080p.
+      '-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[height<=720]/b',
       '--merge-output-format', 'mp4',
       '-o', outTemplate,
       '--', source.canonicalUrl,

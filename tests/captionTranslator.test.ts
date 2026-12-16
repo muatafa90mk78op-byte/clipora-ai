@@ -35,3 +35,21 @@ describe('caption translation', () => {
     expect(spokenLanguageCode(undefined)).toBeUndefined();
   });
 });
+
+describe('transcriber rate limits', () => {
+  it('waits and retries on 429, then succeeds', async () => {
+    const { HttpWhisperTranscriber } = await import('../workers/media-worker/transcriber');
+    const fs = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'tr-')), 'a.mp3');
+    await fs.writeFile(file, 'x');
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 429, headers: { 'retry-after': '2' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ language: 'arabic', segments: [{ start: 0, end: 1, text: 'مرحبا' }] })));
+    vi.stubGlobal('fetch', fetchMock);
+    const out = await new HttpWhisperTranscriber({ baseUrl: 'https://x', model: 'm', retryDelayScale: 0 }).transcribe(file);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(out.segments[0].text).toBe('مرحبا');
+  });
+});

@@ -26,7 +26,7 @@ services:
       - key: MAX_UPLOAD_MB
         value: "500"
       - key: MAX_SOURCE_MINUTES
-        value: "60"
+        value: "180"
       - key: COOKIE_SECRET
         generateValue: true
       # Filled in by the owner in the Render form (never committed):

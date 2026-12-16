@@ -19,7 +19,7 @@ export interface Transcriber {
  */
 export class HttpWhisperTranscriber implements Transcriber {
   constructor(
-    private readonly opts: { baseUrl: string; apiKey?: string; model: string; timeoutMs?: number }
+    private readonly opts: { baseUrl: string; apiKey?: string; model: string; timeoutMs?: number; retryDelayScale?: number }
   ) {}
 
   async transcribe(audioPath: string): Promise<Transcription> {
@@ -30,14 +30,22 @@ export class HttpWhisperTranscriber implements Transcriber {
     form.append('response_format', 'verbose_json');
     form.append('timestamp_granularities[]', 'segment');
 
-    const res = await fetch(`${this.opts.baseUrl.replace(/\/$/, '')}/audio/transcriptions`, {
-      method: 'POST',
-      headers: this.opts.apiKey ? { Authorization: `Bearer ${this.opts.apiKey}` } : undefined,
-      body: form,
-      signal: AbortSignal.timeout(this.opts.timeoutMs ?? 15 * 60_000),
-    });
-    if (!res.ok) throw new Error(`TRANSCRIPTION_FAILED_${res.status}`);
-    const body = (await res.json()) as {
+    // Free tiers rate-limit audio per hour: on 429, wait as told (capped) and try again.
+    let res: Response | undefined;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      res = await fetch(`${this.opts.baseUrl.replace(/\/$/, '')}/audio/transcriptions`, {
+        method: 'POST',
+        headers: this.opts.apiKey ? { Authorization: `Bearer ${this.opts.apiKey}` } : undefined,
+        body: form,
+        signal: AbortSignal.timeout(this.opts.timeoutMs ?? 15 * 60_000),
+      });
+      if (res.status !== 429 && res.status !== 503) break;
+      const retryAfter = Number(res.headers.get('retry-after'));
+      const waitMs = Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 30_000, 180_000);
+      await new Promise((r) => setTimeout(r, (this.opts.retryDelayScale ?? 1) * waitMs));
+    }
+    if (!res!.ok) throw new Error(res!.status === 429 ? 'TRANSCRIPTION_RATE_LIMITED' : `TRANSCRIPTION_FAILED_${res!.status}`);
+    const body = (await res!.json()) as {
       language?: string;
       segments?: { start: number; end: number; text: string }[];
     };
