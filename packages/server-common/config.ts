@@ -9,7 +9,8 @@ const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(8080),
   HOST: z.string().default('0.0.0.0'),
-  APP_ORIGIN: z.string().url().default('http://localhost:8080'),
+  // Falls back to the public URL a host provides (Render sets RENDER_EXTERNAL_URL).
+  APP_ORIGIN: z.string().url().default(process.env.RENDER_EXTERNAL_URL || 'http://localhost:8080'),
   DATABASE_URL: z.string().min(1).default('postgres://clipora_app:clipora@localhost:5432/clipora_ai'),
   // Optional: kept separate so hosting dashboards can store the password as its own secret.
   DATABASE_PASSWORD: z.string().optional(),
@@ -47,6 +48,8 @@ const EnvSchema = z.object({
   TRANSCRIBE_MODEL: z.string().default('whisper-large-v3'),
   YTDLP_PATH: z.string().default('yt-dlp'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  // x264 speed/size trade-off; use veryfast or ultrafast on small machines.
+  FFMPEG_PRESET: z.enum(['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium']).default('medium'),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

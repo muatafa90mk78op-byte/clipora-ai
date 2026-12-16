@@ -30,5 +30,6 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
     downloadRemote: (rawUrl, workDir) =>
       downloadRemoteSource({ rawUrl, workDir, ytDlpPath: cfg.YTDLP_PATH, maxFilesizeMb: cfg.MAX_UPLOAD_MB }),
     maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
+    ffmpegPreset: cfg.FFMPEG_PRESET,
   };
 }

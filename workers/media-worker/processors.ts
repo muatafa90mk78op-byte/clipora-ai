@@ -27,6 +27,7 @@ export interface WorkerDeps {
   scorer: ClipScoringProvider;
   downloadRemote(rawUrl: string, workDir: string): Promise<string>;
   maxSourceMinutes: number;
+  ffmpegPreset?: string;
 }
 
 export class PermanentJobError extends Error {}
@@ -205,6 +206,7 @@ export async function processRender(deps: WorkerDeps, data: MediaJobData): Promi
       startSeconds: Number(clip.start_time),
       endSeconds: Number(clip.end_time),
       aspectRatio: data.aspectRatio!,
+      preset: deps.ffmpegPreset,
     });
     await setJob(db, data.jobId, { progress: 75 });
 

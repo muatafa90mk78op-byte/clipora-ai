@@ -46,6 +46,7 @@ export async function renderClipMp4(params: {
   startSeconds: number;
   endSeconds: number;
   aspectRatio: '9:16' | '16:9' | '1:1' | '4:5';
+  preset?: string;
 }): Promise<void> {
   const duration = params.endSeconds - params.startSeconds;
   if (duration <= 0 || duration > 600) throw new Error('INVALID_CLIP_DURATION');
@@ -71,14 +72,15 @@ export async function renderClipMp4(params: {
         '-i', params.inputPath,
         '-vf', vfFilter,
         '-c:v', 'libx264',
-        '-preset', 'medium',
+        '-preset', params.preset ?? 'medium',
+        '-threads', '2',
         '-crf', '22',
         '-c:a', 'aac',
         '-b:a', '128k',
         '-movflags', '+faststart',
         params.outputPath,
       ],
-      { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 }
+      { timeout: 15 * 60_000, maxBuffer: 10 * 1024 * 1024 }
     );
   } finally {
     await fs.rm(path.join(params.workDir, 'tmp'), { recursive: true, force: true }).catch(() => {});
