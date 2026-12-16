@@ -46,7 +46,7 @@ suite('integration: API + media pipeline', () => {
       NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN, ACCESS_PASSWORD: 'correct horse battery',
     });
     pool = new pg.Pool({ connectionString: DB_URL });
-    await pool.query('TRUNCATE users, projects, sessions, audit_events, usage_ledger CASCADE');
+    await pool.query('TRUNCATE users, projects, sessions, audit_events, usage_ledger, access_codes CASCADE');
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'clipora-store-'));
 
     const { getConfig } = await import('../packages/server-common/config');
@@ -116,6 +116,54 @@ suite('integration: API + media pipeline', () => {
     expect(status.body).not.toContain('secret-value-123');
     await app.inject({ method: 'DELETE', url: '/api/admin/youtube-cookies', headers: owner });
     expect((await app.inject({ method: 'GET', url: '/api/admin/youtube-cookies', headers: owner })).json().configured).toBe(false);
+  });
+
+  it('lets the owner issue, limit and revoke access codes that work as accounts', async () => {
+    const owner = await login('owner@clipora.local');
+    const other = await login('mallory2@example.com');
+    expect((await app.inject({ method: 'POST', url: '/api/admin/codes', headers: other, payload: { label: 'x' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/api/admin/codes', headers: other })).statusCode).toBe(403);
+
+    const created = await app.inject({ method: 'POST', url: '/api/admin/codes', headers: owner, payload: { label: 'Ahmad' } });
+    expect(created.statusCode).toBe(201);
+    const { id, code } = created.json();
+    expect(code).toMatch(/^CLP-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    const stored = (await pool.query('SELECT code_hash, code_ciphertext FROM access_codes WHERE id = $1', [id])).rows[0];
+    expect(stored.code_hash).not.toContain(code);
+    expect(stored.code_ciphertext).not.toContain(code.slice(4));
+
+    // Lower case and spaces are accepted; a wrong code is not.
+    expect((await app.inject({ method: 'POST', url: '/api/auth/code', payload: { code: 'CLP-AAAA-BBBB-CCCC' } })).statusCode).toBe(401);
+    const ok = await app.inject({ method: 'POST', url: '/api/auth/code', payload: { code: ` ${code.toLowerCase().replace(/-/g, ' ')} ` } });
+    expect(ok.statusCode).toBe(200);
+    const ahmad = { cookie: `clipora_session=${ok.cookies.find((c) => c.name === 'clipora_session')!.value}` };
+    const me = (await app.inject({ method: 'GET', url: '/api/me', headers: ahmad })).json().user;
+    expect(me.displayName).toBe('Ahmad');
+    expect(me.isOwner).toBe(false);
+    expect((await app.inject({ method: 'POST', url: '/api/projects', headers: ahmad, payload: { title: 'mine' } })).statusCode).toBe(201);
+
+    const list = (await app.inject({ method: 'GET', url: '/api/admin/codes', headers: owner })).json().codes;
+    expect(list.find((c: any) => c.id === id)).toMatchObject({ label: 'Ahmad', code, status: 'active', projectCount: 1 });
+
+    // Revoking ends the session at once and blocks new sign-ins; restoring lets them back in.
+    await app.inject({ method: 'PATCH', url: `/api/admin/codes/${id}`, headers: owner, payload: { revoked: true } });
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: ahmad })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/code', payload: { code } })).statusCode).toBe(401);
+    await app.inject({ method: 'PATCH', url: `/api/admin/codes/${id}`, headers: owner, payload: { revoked: false } });
+    expect((await app.inject({ method: 'POST', url: '/api/auth/code', payload: { code } })).statusCode).toBe(200);
+
+    // An expired code stops working, including existing sessions.
+    const relog = await app.inject({ method: 'POST', url: '/api/auth/code', payload: { code } });
+    const session2 = { cookie: `clipora_session=${relog.cookies.find((c) => c.name === 'clipora_session')!.value}` };
+    await pool.query(`UPDATE access_codes SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [id]);
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: session2 })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/code', payload: { code } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/admin/codes', headers: owner })).json().codes.find((c: any) => c.id === id).status).toBe('expired');
+
+    const past = await app.inject({ method: 'POST', url: '/api/admin/codes', headers: owner, payload: { label: 'old', expiresAt: '2020-01-01T00:00:00Z' } });
+    expect(past.json().error).toBe('EXPIRY_IN_PAST');
+    const future = await app.inject({ method: 'POST', url: '/api/admin/codes', headers: owner, payload: { label: 'month', expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString() } });
+    expect(future.statusCode).toBe(201);
   });
 
   it('blocks cross-origin state-changing requests (CSRF)', async () => {

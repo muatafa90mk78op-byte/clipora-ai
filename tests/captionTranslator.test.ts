@@ -53,3 +53,40 @@ describe('transcriber rate limits', () => {
     expect(out.segments[0].text).toBe('مرحبا');
   });
 });
+
+describe('transcription resilience', () => {
+  it('switches to the fallback model when the main one is rate-limited', async () => {
+    const { HttpWhisperTranscriber } = await import('../workers/media-worker/transcriber');
+    const fs = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'tr-')), 'a.mp3');
+    await fs.writeFile(file, 'x');
+    const models: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: any) => {
+      const model = init.body.get('model');
+      models.push(model);
+      return model === 'main'
+        ? new Response('{}', { status: 429 })
+        : new Response(JSON.stringify({ language: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] }));
+    }));
+    const out = await new HttpWhisperTranscriber({ baseUrl: 'https://x', model: 'main', fallbackModels: ['turbo'], retryDelayScale: 0 }).transcribe(file);
+    expect(models).toEqual(['main', 'turbo']);
+    expect(out.segments[0].text).toBe('hi');
+  });
+
+  it('reuses cached chunks instead of transcribing them again', async () => {
+    const { transcribeMedia } = await import('../workers/media-worker/transcriber');
+    const calls: number[] = [];
+    const saved = new Map<number, any>([[0, { language: 'ar', segments: [{ start: 1, end: 2, text: 'cached' }] }]]);
+    const out = await transcribeMedia({
+      transcriber: { transcribe: async () => { calls.push(1); return { language: 'ar', segments: [{ start: 0, end: 1, text: 'fresh' }] }; } },
+      inputPath: '/nonexistent',
+      durationSeconds: 60, // a single chunk, served from the cache: ffmpeg never runs
+      workDir: '/tmp',
+      cache: { get: async (i) => saved.get(i) ?? null, set: async (i, p) => { saved.set(i, p); } },
+    });
+    expect(calls).toHaveLength(0);
+    expect(out.segments[0].text).toBe('cached');
+  });
+});

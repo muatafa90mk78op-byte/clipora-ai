@@ -22,6 +22,13 @@ import {
 import { enqueueProjectJob, type JobQueue, type Queryable } from './jobsService';
 import { HttpError, loadOwnedProject } from './projectAccess';
 import {
+  createAccessCode,
+  listAccessCodes,
+  redeemAccessCode,
+  setAccessCodeExpiry,
+  setAccessCodeRevoked,
+} from './accessCodes';
+import {
   NONCE_COOKIE,
   SESSION_COOKIE,
   createSession,
@@ -165,6 +172,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       nonce,
       devAuth: Boolean(config.DEV_AUTH) && config.NODE_ENV !== 'production',
       passwordAuth: Boolean(config.ACCESS_PASSWORD),
+      codeAuth: true,
     };
   });
 
@@ -216,6 +224,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
   }
 
+  // Access codes the owner hands out: each code is its own account, optionally time-limited.
+  app.post('/api/auth/code', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (req, reply) => {
+    const { code } = z.object({ code: z.string().min(4).max(64) }).parse(req.body);
+    const userId = await redeemAccessCode(db, code);
+    if (!userId) throw new HttpError(401, 'INVALID_ACCESS_CODE');
+    setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+    await db.query(`INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'LOGIN', 'user', $1)`, [userId]);
+    return { ok: true };
+  });
+
   if (config.DEV_AUTH && config.NODE_ENV !== 'production') {
     app.post('/api/auth/dev', async (req, reply) => {
       const body = z.object({ email: z.string().email(), name: z.string().min(1).max(100) }).parse(req.body);
@@ -247,6 +265,43 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.get('/api/me', async (req) => {
     const user = requireUser(req);
     return { user: { ...user, isOwner: isOwner(user) } };
+  });
+
+  // ---------- owner: access codes ----------
+  const ExpirySchema = z.union([z.null(), z.string().datetime({ offset: true })]);
+
+  app.get('/api/admin/codes', async (req) => {
+    requireOwner(req);
+    return { codes: await listAccessCodes(db, config.COOKIE_SECRET) };
+  });
+
+  app.post('/api/admin/codes', async (req, reply) => {
+    const owner = requireOwner(req);
+    const body = z.object({ label: z.string().trim().min(1).max(100), expiresAt: ExpirySchema.default(null) }).parse(req.body);
+    const expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
+    if (expiresAt && expiresAt.getTime() <= Date.now()) throw new HttpError(400, 'EXPIRY_IN_PAST');
+    const created = await createAccessCode(db, config.COOKIE_SECRET, { label: body.label, expiresAt, createdBy: owner.id });
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'ACCESS_CODE_CREATED', 'access_code', $2)`,
+      [owner.id, created.id]
+    );
+    return reply.code(201).send(created);
+  });
+
+  app.patch<{ Params: { codeId: string } }>('/api/admin/codes/:codeId', async (req) => {
+    const owner = requireOwner(req);
+    const id = z.string().uuid().parse(req.params.codeId);
+    const body = z.object({ revoked: z.boolean().optional(), expiresAt: ExpirySchema.optional() }).parse(req.body);
+    let found = true;
+    if (body.revoked !== undefined) found = await setAccessCodeRevoked(db, id, body.revoked);
+    if (found && body.expiresAt !== undefined) found = await setAccessCodeExpiry(db, id, body.expiresAt ? new Date(body.expiresAt) : null);
+    if (!found) throw new HttpError(404, 'NOT_FOUND');
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
+       VALUES ($1, 'ACCESS_CODE_UPDATED', 'access_code', $2, $3::jsonb)`,
+      [owner.id, id, JSON.stringify(body)]
+    );
+    return { ok: true };
   });
 
   // ---------- owner settings: YouTube cookies (encrypted at rest, never returned) ----------
@@ -385,6 +440,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW()`,
       [project.id, source.provider, source.videoId, source.canonicalUrl]
     );
+    await db.query(`DELETE FROM transcript_chunks WHERE project_id = $1`, [project.id]);
     await db.query(
       `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
        VALUES ($1, 'RIGHTS_CONFIRMED', 'project', $2, $3::jsonb)`,
@@ -434,6 +490,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
            duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW()`,
         [project.id, storageKey, file.filename.slice(0, 255), bytes]
       );
+      await db.query(`DELETE FROM transcript_chunks WHERE project_id = $1`, [project.id]);
       await db.query(
         `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
          VALUES ($1, 'RIGHTS_CONFIRMED', 'project', $2, '{"provider":"upload"}'::jsonb)`,

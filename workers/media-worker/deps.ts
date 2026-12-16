@@ -24,6 +24,7 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
       baseUrl: cfg.TRANSCRIBE_BASE_URL,
       apiKey: cfg.TRANSCRIBE_API_KEY ?? cfg.GROQ_API_KEY,
       model: cfg.TRANSCRIBE_MODEL,
+      fallbackModels: cfg.TRANSCRIBE_FALLBACK_MODELS.split(',').map((m) => m.trim()).filter(Boolean),
     }),
     scorer:
       cfg.CLIP_SCORER === 'claude'

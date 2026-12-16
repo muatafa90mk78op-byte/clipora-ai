@@ -28,7 +28,11 @@ export async function resolveSession(db: Queryable, rawToken: string | undefined
   const res = await db.query(
     `SELECT u.id, u.email, u.display_name, u.role, u.preferred_locale
        FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.status = 'active'`,
+      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.status = 'active'
+        AND NOT EXISTS (
+          SELECT 1 FROM access_codes c
+           WHERE c.user_id = u.id AND (c.revoked_at IS NOT NULL OR (c.expires_at IS NOT NULL AND c.expires_at <= NOW()))
+        )`,
     [tokenHash]
   );
   const row = res.rows[0];

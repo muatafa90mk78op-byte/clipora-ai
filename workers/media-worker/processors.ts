@@ -95,7 +95,8 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     let localPath: string;
     let storageKey: string = project.storage_key;
 
-    if (project.provider === 'upload') {
+    if (project.provider === 'upload' || storageKey) {
+      // Uploads, and link sources already imported by an earlier attempt, come from our storage.
       localPath = path.join(dir, 'source');
       await deps.storage.downloadToFile(storageKey, localPath);
     } else {
@@ -122,6 +123,8 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
       }
       storageKey = `projects/${data.projectId}/source.mp4`;
       await deps.storage.uploadFile(storageKey, localPath, 'video/mp4');
+      // Remember the import at once so a retry skips the download.
+      await db.query(`UPDATE source_media SET storage_key = $2 WHERE project_id = $1`, [data.projectId, storageKey]);
     }
     await setJob(db, data.jobId, { progress: 20 });
 
@@ -148,6 +151,22 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
       durationSeconds: probe.durationSeconds,
       workDir: dir,
       onProgress: (f) => setJob(db, data.jobId, { progress: 30 + Math.round(f * 65) }),
+      cache: {
+        get: async (index) => {
+          const r = await db.query(
+            `SELECT result FROM transcript_chunks WHERE project_id = $1 AND source_key = $2 AND chunk_index = $3`,
+            [data.projectId, storageKey, index]
+          );
+          return r.rows[0]?.result ?? null;
+        },
+        set: async (index, part) => {
+          await db.query(
+            `INSERT INTO transcript_chunks (project_id, source_key, chunk_index, result) VALUES ($1, $2, $3, $4::jsonb)
+             ON CONFLICT (project_id, source_key, chunk_index) DO UPDATE SET result = EXCLUDED.result`,
+            [data.projectId, storageKey, index, JSON.stringify(part)]
+          );
+        },
+      },
     });
     if (!transcript.segments.length) throw new PermanentJobError('NO_SPEECH_DETECTED');
 

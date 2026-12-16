@@ -48,6 +48,7 @@ const EnvSchema = z.object({
   TRANSCRIBE_BASE_URL: z.string().url().default('https://api.groq.com/openai/v1'),
   TRANSCRIBE_API_KEY: z.string().optional(), // falls back to GROQ_API_KEY
   TRANSCRIBE_MODEL: z.string().default('whisper-large-v3'),
+  TRANSCRIBE_FALLBACK_MODELS: z.string().default('whisper-large-v3-turbo'),
   YTDLP_PATH: z.string().default('yt-dlp'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
   // x264 speed/size trade-off; use veryfast or ultrafast on small machines.
