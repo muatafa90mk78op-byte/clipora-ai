@@ -45,6 +45,8 @@ const EnvSchema = z.object({
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
   ANTHROPIC_MODEL: z.string().default('claude-opus-5-5'),
+  ASSISTANT_MODEL: z.string().default('qwen/qwen3.8-27b'), // reads screenshots
+  ASSISTANT_FALLBACK_MODEL: z.string().default('openai/gpt-oss-120b'),
   TRANSCRIBE_BASE_URL: z.string().url().default('https://api.groq.com/openai/v1'),
   TRANSCRIBE_API_KEY: z.string().optional(), // falls back to GROQ_API_KEY
   TRANSCRIBE_MODEL: z.string().default('whisper-large-v3'),

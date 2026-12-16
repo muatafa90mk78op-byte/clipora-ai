@@ -41,12 +41,14 @@ suite('integration: API + media pipeline', () => {
     return { cookie: `clipora_session=${cookie.value}` };
   }
 
+  const assistantCalls: { ctx: any; history: any; image: any }[] = [];
+
   beforeAll(async () => {
     Object.assign(process.env, {
       NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN, ACCESS_PASSWORD: 'correct horse battery',
     });
     pool = new pg.Pool({ connectionString: DB_URL });
-    await pool.query('TRUNCATE users, projects, sessions, audit_events, usage_ledger, access_codes CASCADE');
+    await pool.query('TRUNCATE users, projects, sessions, audit_events, usage_ledger, access_codes, support_reports CASCADE');
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'clipora-store-'));
 
     const { getConfig } = await import('../packages/server-common/config');
@@ -57,6 +59,12 @@ suite('integration: API + media pipeline', () => {
       queue,
       storage,
       verifyGoogleIdToken: async () => { throw new Error('not used'); },
+      assistant: {
+        ask: async (ctx, history, image) => {
+          assistantCalls.push({ ctx, history, image });
+          return { reply: 'جواب تجريبي', report: !!image, summary: image ? 'Upload button fails' : null };
+        },
+      },
       validateMediaUrl: async (url) => {
         const { validateAndResolveMediaUrl } = await import('../packages/shared-types/urlValidator');
         return validateAndResolveMediaUrl(url, async () => [{ address: '142.250.74.46' }]);
@@ -164,6 +172,49 @@ suite('integration: API + media pipeline', () => {
     expect(past.json().error).toBe('EXPIRY_IN_PAST');
     const future = await app.inject({ method: 'POST', url: '/api/admin/codes', headers: owner, payload: { label: 'month', expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString() } });
     expect(future.statusCode).toBe(201);
+  });
+
+  it('answers with the AI assistant (with project context and screenshot) and lets users report problems to the owner only', async () => {
+    const user = await login('helper-user@example.com');
+    const owner = await login('owner@clipora.local');
+    await app.inject({ method: 'POST', url: '/api/projects', headers: user, payload: { title: 'مشروعي' } });
+    const png = 'data:image/png;base64,' + Buffer.from('fakepng').toString('base64');
+
+    expect((await app.inject({ method: 'POST', url: '/api/assistant', payload: { messages: [{ role: 'user', content: 'hi' }] } })).statusCode).toBe(401);
+    const bad = await app.inject({ method: 'POST', url: '/api/assistant', headers: user, payload: { messages: [{ role: 'user', content: 'x' }], image: 'data:text/html;base64,PHNjcmlwdD4=' } });
+    expect(bad.statusCode).toBe(400);
+
+    const res = await app.inject({
+      method: 'POST', url: '/api/assistant', headers: user,
+      payload: { messages: [{ role: 'user', content: 'ليش وقف الفيديو؟' }], image: png, page: '#/p/x', locale: 'ar' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ reply: 'جواب تجريبي', report: true, summary: 'Upload button fails' });
+    const call = assistantCalls[assistantCalls.length - 1];
+    expect(call.image).toBe(png);
+    expect(call.ctx.projects.map((p: { title: string }) => p.title)).toContain('مشروعي');
+    expect(call.ctx.locale).toBe('ar');
+
+    const report = await app.inject({ method: 'POST', url: '/api/support/reports', headers: user, payload: { message: 'زر الرفع لا يعمل', summary: 'Upload button fails', image: png, page: '#/p/x' } });
+    expect(report.statusCode).toBe(201);
+    const id = report.json().id;
+
+    expect((await app.inject({ method: 'GET', url: '/api/admin/reports', headers: user })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: `/api/admin/reports/${id}/screenshot`, headers: user })).statusCode).toBe(403);
+    const list = (await app.inject({ method: 'GET', url: '/api/admin/reports', headers: owner })).json().reports;
+    const mine = list.find((r: { id: string }) => r.id === id);
+    expect(mine).toMatchObject({ message: 'زر الرفع لا يعمل', ai_summary: 'Upload button fails', status: 'open', has_screenshot: true, email: 'helper-user@example.com' });
+    const shot = await app.inject({ method: 'GET', url: `/api/admin/reports/${id}/screenshot`, headers: owner });
+    expect(shot.statusCode).toBe(200);
+    expect(shot.headers['content-type']).toContain('image/png');
+    expect(shot.rawPayload.toString()).toBe('fakepng');
+
+    expect((await app.inject({ method: 'PATCH', url: `/api/admin/reports/${id}`, headers: owner, payload: { resolved: true } })).statusCode).toBe(200);
+    const after = (await app.inject({ method: 'GET', url: '/api/admin/reports', headers: owner })).json().reports.find((r: { id: string }) => r.id === id);
+    expect(after.status).toBe('resolved');
+    const overview = (await app.inject({ method: 'GET', url: '/api/admin/overview', headers: owner })).json();
+    expect(overview.projects).toBeGreaterThan(0);
+    expect(overview.open_reports).toBe(0);
   });
 
   it('blocks cross-origin state-changing requests (CSRF)', async () => {

@@ -21,6 +21,7 @@ import {
 } from '../../packages/server-common/secrets';
 import { enqueueProjectJob, type JobQueue, type Queryable } from './jobsService';
 import { HttpError, loadOwnedProject } from './projectAccess';
+import { GroqAssistant, IMAGE_DATA_URL, decodeImageDataUrl, type AssistantContext, type AssistantReply, type AssistantTurn } from './assistant';
 import {
   createAccessCode,
   listAccessCodes,
@@ -48,6 +49,7 @@ export interface AppDeps {
   };
   verifyGoogleIdToken(idToken: string, nonce: string): Promise<VerifiedGoogleProfile>;
   validateMediaUrl?: typeof validateAndResolveMediaUrl;
+  assistant?: { ask(ctx: AssistantContext, history: AssistantTurn[], imageDataUrl?: string | null): Promise<AssistantReply> };
 }
 
 declare module 'fastify' {
@@ -108,7 +110,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     reply.header('X-Frame-Options', 'DENY');
     reply.header(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; media-src 'self' blob: https:"
+      "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: https:"
     );
 
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -338,6 +340,145 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const { preferredLocale } = z.object({ preferredLocale: z.enum(LOCALES) }).parse(req.body);
     await db.query(`UPDATE users SET preferred_locale = $2, updated_at = NOW() WHERE id = $1`, [user.id, preferredLocale]);
     return { ok: true };
+  });
+
+  // ---------- AI assistant + reports to the owner ----------
+  const assistant =
+    deps.assistant ??
+    new GroqAssistant({
+      apiKey: config.GROQ_API_KEY,
+      baseUrl: config.TRANSCRIBE_BASE_URL,
+      model: config.ASSISTANT_MODEL,
+      fallbackModel: config.ASSISTANT_FALLBACK_MODEL,
+    });
+  const MAX_IMAGE_CHARS = 4 * 1024 * 1024; // base64 data URL, ~3 MB image
+  const ImageField = z.string().max(MAX_IMAGE_CHARS).regex(IMAGE_DATA_URL).nullable().optional();
+  const PageField = z.string().trim().max(200).optional();
+
+  app.post(
+    '/api/assistant',
+    { bodyLimit: MAX_IMAGE_CHARS + 128 * 1024, config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } },
+    async (req) => {
+      const user = requireUser(req);
+      const body = z
+        .object({
+          messages: z
+            .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(4000) }))
+            .min(1)
+            .max(40),
+          image: ImageField,
+          page: PageField,
+          locale: z.enum(LOCALES).optional(),
+        })
+        .parse(req.body);
+      if (body.messages[body.messages.length - 1].role !== 'user') throw new HttpError(400, 'VALIDATION_FAILED');
+      const locale = body.locale ?? (user.preferredLocale as SupportedLocale) ?? 'ar';
+      const dict = (UI_DICTIONARY as Record<string, Record<string, string>>)[locale] ?? UI_DICTIONARY.en;
+      const projects = await db.query(
+        `SELECT p.title, p.status, p.updated_at,
+                (SELECT j.progress FROM analysis_jobs j WHERE j.project_id = p.id ORDER BY j.created_at DESC LIMIT 1) AS progress,
+                (SELECT j.error_code FROM analysis_jobs j WHERE j.project_id = p.id ORDER BY j.created_at DESC LIMIT 1) AS error_code
+           FROM projects p
+          WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL
+          ORDER BY p.updated_at DESC LIMIT 8`,
+        [user.id]
+      );
+      try {
+        return await assistant.ask(
+          {
+            userName: user.displayName ?? user.email ?? 'user',
+            locale,
+            page: body.page,
+            maxSourceMinutes: config.MAX_SOURCE_MINUTES,
+            maxUploadMb: config.MAX_UPLOAD_MB,
+            projects: projects.rows.map((p) => ({
+              title: p.title,
+              status: p.status,
+              progress: p.progress ?? null,
+              errorCode: p.error_code ?? null,
+              errorText: p.error_code ? dict[`err_${p.error_code}`] ?? null : null,
+              updatedAt: new Date(p.updated_at).toISOString(),
+            })),
+          },
+          body.messages,
+          body.image ?? null
+        );
+      } catch (e) {
+        const code = (e as Error).message === 'ASSISTANT_RATE_LIMITED' ? 'ASSISTANT_RATE_LIMITED' : 'ASSISTANT_UNAVAILABLE';
+        throw new HttpError(503, code);
+      }
+    }
+  );
+
+  app.post(
+    '/api/support/reports',
+    { bodyLimit: MAX_IMAGE_CHARS + 64 * 1024, config: { rateLimit: { max: 10, timeWindow: '1 hour' } } },
+    async (req, reply) => {
+      const user = requireUser(req);
+      const body = z
+        .object({
+          message: z.string().trim().min(1).max(4000),
+          summary: z.string().trim().max(1000).nullable().optional(),
+          image: ImageField,
+          page: PageField,
+        })
+        .parse(req.body);
+      const image = body.image ? decodeImageDataUrl(body.image) : null;
+      const res = await db.query(
+        `INSERT INTO support_reports (user_id, message, ai_summary, page, screenshot, screenshot_type)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [user.id, body.message, body.summary ?? null, body.page ?? null, image?.bytes ?? null, image?.type ?? null]
+      );
+      return reply.code(201).send({ id: res.rows[0].id });
+    }
+  );
+
+  app.get('/api/admin/reports', async (req) => {
+    requireOwner(req);
+    const res = await db.query(
+      `SELECT r.id, r.message, r.ai_summary, r.page, r.status, r.created_at, r.resolved_at,
+              (r.screenshot IS NOT NULL) AS has_screenshot,
+              u.display_name, u.email, ac.label AS code_label
+         FROM support_reports r
+         LEFT JOIN users u ON u.id = r.user_id
+         LEFT JOIN access_codes ac ON ac.user_id = r.user_id
+        ORDER BY (r.status = 'open') DESC, r.created_at DESC LIMIT 200`
+    );
+    return { reports: res.rows };
+  });
+
+  app.get<{ Params: { reportId: string } }>('/api/admin/reports/:reportId/screenshot', async (req, reply) => {
+    requireOwner(req);
+    const id = z.string().uuid().parse(req.params.reportId);
+    const res = await db.query(`SELECT screenshot, screenshot_type FROM support_reports WHERE id = $1`, [id]);
+    const row = res.rows[0];
+    if (!row?.screenshot) throw new HttpError(404, 'NOT_FOUND');
+    return reply.header('Cache-Control', 'private, max-age=3600').type(row.screenshot_type).send(row.screenshot);
+  });
+
+  app.patch<{ Params: { reportId: string } }>('/api/admin/reports/:reportId', async (req) => {
+    requireOwner(req);
+    const id = z.string().uuid().parse(req.params.reportId);
+    const body = z.object({ resolved: z.boolean() }).parse(req.body);
+    const res = await db.query(
+      `UPDATE support_reports SET status = $2, resolved_at = CASE WHEN $2 = 'resolved' THEN NOW() ELSE NULL END WHERE id = $1 RETURNING id`,
+      [id, body.resolved ? 'resolved' : 'open']
+    );
+    if (!res.rows.length) throw new HttpError(404, 'NOT_FOUND');
+    return { ok: true };
+  });
+
+  app.get('/api/admin/overview', async (req) => {
+    requireOwner(req);
+    const res = await db.query(
+      `SELECT (SELECT COUNT(*)::int FROM users) AS users,
+              (SELECT COUNT(*)::int FROM access_codes WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())) AS active_codes,
+              (SELECT COUNT(*)::int FROM projects WHERE deleted_at IS NULL) AS projects,
+              (SELECT COUNT(*)::int FROM analysis_jobs WHERE status IN ('queued','running')) AS active_jobs,
+              (SELECT COUNT(*)::int FROM analysis_jobs WHERE status = 'failed' AND updated_at > NOW() - INTERVAL '24 hours') AS failed_24h,
+              (SELECT COUNT(*)::int FROM support_reports WHERE status = 'open') AS open_reports`
+    );
+    return res.rows[0];
   });
 
   // ---------- projects ----------

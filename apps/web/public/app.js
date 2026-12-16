@@ -72,16 +72,56 @@ const fmtTime = (s) => {
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(state.locale, { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
 const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-function renderNav() {
-  const nav = document.getElementById('nav');
+const NAV = [
+  ['#/', '🏠', 'navHome'],
+  ['#/projects', '🎬', 'navProjects'],
+  ['#/assistant', '✨', 'assistantName'],
+  ['#/settings', '⚙️', 'navSettings'],
+  ['#/plans', '💎', 'navPlans'],
+];
+const OWNER_NAV = [
+  ['#/admin', '🛡️', 'adminPanel'],
+  ['#/admin/reports', '📨', 'navReports'],
+];
+const isCodeAccount = (u) => /@codes\.clipora\.local$/i.test(u?.email || '');
+
+function navActive(href) {
   const here = location.hash || '#/';
-  const link = (href, key) => h('a', { href, text: t(key), class: (href === '#/' ? here === '#/' || here.startsWith('#/p/') : here.startsWith(href)) ? 'active' : '' });
-  nav.replaceChildren(...(state.user ? [link('#/', 'myProjects'), state.user.isOwner ? link('#/admin', 'adminPanel') : null].filter(Boolean) : []));
+  if (href === '#/') return here === '#/' || here === '';
+  if (href === '#/projects') return here.startsWith('#/projects') || here.startsWith('#/p/');
+  if (href === '#/admin') return here === '#/admin';
+  return here.startsWith(href);
+}
+
+function renderNav() {
+  const signedIn = !!state.user;
+  document.body.classList.toggle('app-mode', signedIn);
+  document.getElementById('nav').replaceChildren();
   const chip = document.getElementById('user-chip');
-  chip.hidden = !state.user;
+  chip.hidden = !signedIn;
   document.getElementById('user-name').textContent = state.user?.displayName ?? '';
   document.getElementById('user-avatar').textContent = (state.user?.displayName || '?').trim().charAt(0).toUpperCase();
-  document.getElementById('logout-btn').hidden = !state.user;
+  document.getElementById('logout-btn').hidden = !signedIn;
+
+  const side = document.getElementById('sidebar');
+  side.hidden = !signedIn;
+  const fab = document.getElementById('assistant-fab');
+  fab.hidden = !signedIn || (location.hash || '').startsWith('#/assistant');
+  if (!signedIn) { closeAssistant(); return side.replaceChildren(); }
+  const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}` },
+    h('span', { class: 'side-icon', text: icon }), h('span', { class: 'side-text', text: t(key) }),
+    badge ? h('span', { class: 'side-badge', text: badge }) : null);
+  side.replaceChildren(
+    h('div', { class: 'side-group' },
+      h('div', { class: 'side-label', text: t('navMain') }),
+      NAV.map((n) => item(n))),
+    state.user.isOwner ? h('div', { class: 'side-group' },
+      h('div', { class: 'side-label', text: t('navOwner') }),
+      OWNER_NAV.map((n) => item(n, n[0] === '#/admin/reports' && state.openReports ? String(state.openReports) : null))) : null,
+    h('div', { class: 'side-plan' },
+      h('div', { class: 'side-plan-head' }, h('b', { text: state.user.isOwner ? t('planOwner') : t('planFree') }), h('span', { class: 'badge completed', text: t('codeActive') })),
+      h('p', { text: state.user.isOwner ? t('planOwnerSub') : t('planFreeSub') }),
+      h('a', { class: 'btn secondary sm', href: '#/plans', text: t('viewPlans') })));
 }
 
 // ---------------- landing + sign-in ----------------
@@ -179,45 +219,105 @@ function loadScript(src) {
   });
 }
 
-// ---------------- dashboard ----------------
-async function renderProjects() {
-  const { projects } = await api('/api/projects');
+// ---------------- home + projects ----------------
+const loadDefaults = () => { try { return JSON.parse(localStorage.getItem('clipora.defaults') || '{}'); } catch { return {}; } };
+
+function projectCard(p) {
+  return h('a', { class: 'project-card', href: `#/p/${p.id}` },
+    h('div', { class: 'project-thumb' }, statusBadge(p.status), h('span', { text: p.status === 'completed' ? '🎬' : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
+    h('div', { class: 'project-body' },
+      h('h3', { text: p.title }),
+      h('div', { class: 'meta' }, h('span', { text: `${p.clip_count} ${t('clips')}` }), h('span', { text: fmtDate(p.updated_at || p.created_at) }))));
+}
+
+function newProjectCard() {
   const title = h('input', { placeholder: t('projectTitle'), maxlength: '200' });
   const create = async () => {
     if (!title.value.trim()) return title.focus();
     try {
-      const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings: { outputLanguage: state.locale } } });
+      const d = loadDefaults();
+      const settings = { outputLanguage: state.locale };
+      for (const k of ['minDuration', 'maxDuration', 'targetCount']) if (Number.isInteger(d[k])) settings[k] = d[k];
+      for (const k of ['aspectRatio', 'captionLanguage']) if (typeof d[k] === 'string') settings[k] = d[k];
+      if (typeof d.captions === 'boolean') settings.captions = d.captions;
+      const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings } });
       location.hash = `#/p/${project.id}`;
     } catch (e) { fail(e); }
   };
   title.addEventListener('keydown', (ev) => ev.key === 'Enter' && create());
+  return h('div', { class: 'card create-card' },
+    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '＋' }),
+      h('div', {}, h('h2', { text: t('createProject') }), h('div', { class: 'sub', text: t('createSub') })))),
+    h('div', { class: 'new-project' }, title, h('button', { class: 'btn', text: `＋ ${t('createProject')}`, onclick: create })));
+}
 
+async function renderHome() {
+  const { projects } = await api('/api/projects');
   const totalClips = projects.reduce((n, p) => n + Number(p.clip_count || 0), 0);
   const done = projects.filter((p) => p.status === 'completed').length;
-  const busy = projects.filter((p) => IN_FLIGHT.includes(p.status)).length;
-
-  const grid = projects.length
-    ? h('div', { class: 'projects' }, projects.map((p) =>
-        h('a', { class: 'project-card', href: `#/p/${p.id}` },
-          h('div', { class: 'project-thumb' }, statusBadge(p.status), h('span', { text: p.status === 'completed' ? '🎬' : IN_FLIGHT.includes(p.status) ? '⏳' : '📁' })),
-          h('div', { class: 'project-body' },
-            h('h3', { text: p.title }),
-            h('div', { class: 'meta' }, h('span', { text: `${p.clip_count} ${t('clips')}` }), h('span', { text: fmtDate(p.updated_at || p.created_at) }))))))
-    : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎞️' }), h('p', { text: t('noProjects') }));
+  const busy = projects.filter((p) => IN_FLIGHT.includes(p.status));
+  const failed = projects.filter((p) => p.status === 'failed');
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? t('goodMorning') : hour < 18 ? t('goodAfternoon') : t('goodEvening');
 
   $app.replaceChildren(
-    h('div', { class: 'page-head' },
-      h('div', {}, h('h1', { text: `${t('hello')}، ${state.user.displayName}` }), h('p', { text: t('dashSub') }))),
-    h('div', { class: 'kpis' },
-      [['📁', projects.length, 'kpiProjects'], ['✂️', totalClips, 'kpiClips'], [busy ? '⏳' : '✅', busy ? busy : done, busy ? 'kpiBusy' : 'kpiDone']].map(([i, n, k]) =>
+    h('div', { class: 'hero-banner' },
+      h('div', {},
+        h('div', { class: 'pill' }, h('b', { text: '✨ AI' }), h('span', { text: t('heroPill') })),
+        h('h1', {}, `${greet}، `, h('span', { class: 'gradient-text', text: state.user.displayName })),
+        h('p', { text: t('homeSub') })),
+      h('div', { class: 'hero-actions' },
+        h('a', { class: 'btn lg', href: '#/projects', text: `＋ ${t('createProject')}`, onclick: (ev) => { ev.preventDefault(); scrollToId('quick-create'); document.querySelector('#quick-create input')?.focus(); } }),
+        h('button', { class: 'btn secondary lg', type: 'button', text: `✨ ${t('askAssistant')}`, onclick: () => openAssistant() }))),
+    h('div', { class: 'kpis four' },
+      [['📁', projects.length, 'kpiProjects'], ['✂️', totalClips, 'kpiClips'], ['⏳', busy.length, 'kpiBusy'], ['✅', done, 'kpiDone']].map(([i, n, k]) =>
         h('div', { class: 'kpi' }, h('div', { class: 'section-icon', text: i }), h('div', {}, h('b', { text: n }), h('span', { text: t(k) }))))),
-    h('div', { class: 'card' },
-      h('div', { class: 'card-title' }, h('div', {}, h('h2', { text: t('createProject') }), h('div', { class: 'sub', text: t('createSub') }))),
-      h('div', { class: 'new-project' }, title, h('button', { class: 'btn', text: `＋ ${t('createProject')}`, onclick: create }))),
-    h('div', { class: 'card' },
-      h('div', { class: 'card-title' }, h('h2', { text: t('myProjects') }), h('span', { class: 'muted', text: projects.length })),
-      grid)
-  );
+    h('div', { class: 'home-grid' },
+      h('div', { class: 'home-main' },
+        h('div', { id: 'quick-create' }, newProjectCard()),
+        busy.length ? h('div', { class: 'card' },
+          h('div', { class: 'card-title' }, h('h2', { text: `⏳ ${t('nowProcessing')}` })),
+          h('div', { class: 'activity' }, busy.map((p) => h('a', { class: 'activity-row', href: `#/p/${p.id}` },
+            h('span', { class: 'dot pulse' }), h('b', { text: p.title }), h('span', { class: 'grow' }), statusBadge(p.status))))) : null,
+        failed.length ? h('div', { class: 'alert', style: 'margin-bottom:16px' },
+          h('span', { text: `⚠️ ${t('someFailed')} ` }),
+          h('button', { class: 'btn ghost sm', type: 'button', text: `✨ ${t('askWhy')}`, onclick: () => openAssistant(t('whyFailedPrompt').replace('{title}', failed[0].title)) })) : null,
+        h('div', { class: 'card' },
+          h('div', { class: 'card-title' }, h('h2', { text: t('recentProjects') }), h('a', { class: 'btn ghost sm', href: '#/projects', text: `${t('viewAll')} ←` })),
+          projects.length ? h('div', { class: 'projects' }, projects.slice(0, 6).map(projectCard))
+            : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎞️' }), h('p', { text: t('noProjects') })))),
+      h('aside', { class: 'home-side' },
+        h('div', { class: 'card assistant-teaser' },
+          h('div', { class: 'teaser-icon', text: '✨' }),
+          h('h3', { text: t('assistantName') }),
+          h('p', { text: t('assistantTeaser') }),
+          h('button', { class: 'btn', type: 'button', text: t('askAssistant'), onclick: () => openAssistant() })),
+        h('div', { class: 'card' },
+          h('h3', { class: 'small-title', text: `💡 ${t('tipsTitle')}` }),
+          h('ul', { class: 'tips' }, ['tip1', 'tip2', 'tip3', 'tip4'].map((k) => h('li', { text: t(k) })))))));
+}
+
+async function renderProjectList() {
+  const { projects } = await api('/api/projects');
+  let filter = 'all';
+  const search = h('input', { type: 'search', placeholder: `🔎 ${t('searchProjects')}` });
+  const grid = h('div');
+  const groups = { all: () => true, busy: (p) => IN_FLIGHT.includes(p.status), completed: (p) => p.status === 'completed', failed: (p) => p.status === 'failed', draft: (p) => p.status === 'draft' };
+  const chips = h('div', { class: 'chips' });
+  const draw = () => {
+    chips.replaceChildren(...Object.keys(groups).map((g) => h('button', { type: 'button', class: `chip${filter === g ? ' on' : ''}`,
+      text: `${t('filter_' + g)} · ${projects.filter(groups[g]).length}`, onclick: () => { filter = g; draw(); } })));
+    const q = search.value.trim().toLowerCase();
+    const list = projects.filter(groups[filter]).filter((p) => !q || p.title.toLowerCase().includes(q));
+    grid.replaceChildren(list.length ? h('div', { class: 'projects' }, list.map(projectCard))
+      : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🔎' }), h('p', { text: projects.length ? t('noMatches') : t('noProjects') })));
+  };
+  search.addEventListener('input', draw);
+  draw();
+  $app.replaceChildren(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('navProjects') }), h('p', { text: t('projectsSub') }))),
+    newProjectCard(),
+    h('div', { class: 'card' }, h('div', { class: 'toolbar' }, chips, h('div', { class: 'grow-search' }, search)), grid));
 }
 
 // ---------------- project ----------------
@@ -259,7 +359,7 @@ async function renderProject(id) {
   try {
     data = await api(`/api/projects/${encodeURIComponent(id)}`);
   } catch (e) {
-    if (e.status === 404) { location.hash = '#/'; return; }
+    if (e.status === 404) { location.hash = '#/projects'; return; }
     throw e;
   }
   const { project, source, jobs, clips } = data;
@@ -270,11 +370,11 @@ async function renderProject(id) {
   // ---- header
   const del = h('button', { class: 'btn danger sm', text: t('deleteProject'), onclick: async () => {
     if (!confirm(t('confirmDelete'))) return;
-    try { await api(`/api/projects/${id}`, { method: 'DELETE' }); location.hash = '#/'; } catch (e) { fail(e); }
+    try { await api(`/api/projects/${id}`, { method: 'DELETE' }); location.hash = '#/projects'; } catch (e) { fail(e); }
   } });
   const header = h('div', { class: 'card' },
     h('div', { class: 'row between' },
-      h('div', { class: 'row' }, h('a', { href: '#/', class: 'btn ghost sm', text: `→ ${t('back')}` }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status)),
+      h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: `→ ${t('back')}` }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status)),
       del),
     project.status !== 'draft' ? stepper(project.status, latestJob?.progress) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
     latestJob?.error_code && latestJob.status !== 'completed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(latestJob.error_code) })) : null);
@@ -424,8 +524,9 @@ async function renderProject(id) {
 // ---------------- owner panel ----------------
 async function renderAdmin() {
   if (!state.user.isOwner) { location.hash = '#/'; return; }
-  const [{ codes }, yt] = await Promise.all([
+  const [{ codes }, yt, ov] = await Promise.all([
     api('/api/admin/codes'),
+    api('/api/admin/overview').catch(() => null),
     api('/api/admin/youtube-cookies').catch(() => ({ configured: false, updatedAt: null })),
   ]);
 
@@ -483,6 +584,9 @@ async function renderAdmin() {
 
   $app.replaceChildren(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('adminPanel') }), h('p', { text: t('adminSub') }))),
+    ov ? h('div', { class: 'kpis four' },
+      [['👥', ov.users, 'ovUsers'], ['🎟️', ov.active_codes, 'ovCodes'], ['⏳', ov.active_jobs, 'kpiBusy'], ['⚠️', ov.failed_24h, 'ovFailed'], ['📨', ov.open_reports, 'ovReports']].map(([i, n, k]) =>
+        h(k === 'ovReports' ? 'a' : 'div', { class: 'kpi', href: k === 'ovReports' ? '#/admin/reports' : null }, h('div', { class: 'section-icon', text: i }), h('div', {}, h('b', { text: n }), h('span', { text: t(k) }))))) : null,
     h('div', { class: 'card' },
       h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎟️' }),
         h('div', {}, h('h2', { text: t('codesTitle') }), h('div', { class: 'sub', text: t('codesSub') })))),
@@ -523,21 +627,282 @@ async function copy(text) {
   catch { prompt(t('copy'), text); }
 }
 
+// ---------------- AI assistant ----------------
+const chat = (() => {
+  try { return JSON.parse(sessionStorage.getItem('clipora.chat') || 'null') || { messages: [] }; } catch { return { messages: [] }; }
+})();
+chat.pendingImage = null;
+chat.busy = false;
+const saveChat = () => {
+  // Images stay in memory only; the stored history keeps text.
+  sessionStorage.setItem('clipora.chat', JSON.stringify({ messages: chat.messages.slice(-30).map(({ image, ...m }) => ({ ...m, hadImage: !!image || m.hadImage })) }));
+};
+
+async function imageToDataUrl(file) {
+  if (!file || !/^image\//.test(file.type)) throw new Error('INVALID_IMAGE');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url; });
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function chatView({ compact }) {
+  const list = h('div', { class: 'chat-list' });
+  const input = h('textarea', { rows: '1', placeholder: t('assistantPlaceholder'), maxlength: '4000' });
+  const fileInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'hidden' });
+  const preview = h('div', { class: 'chat-preview' });
+  const sendBtn = h('button', { class: 'btn chat-send', type: 'button', title: t('send'), text: '➤' });
+
+  const setImage = async (file) => {
+    try { chat.pendingImage = await imageToDataUrl(file); drawPreview(); } catch { toast(t('err_INVALID_IMAGE'), true); }
+  };
+  const drawPreview = () => {
+    preview.replaceChildren(...(chat.pendingImage ? [h('div', { class: 'chat-thumb' },
+      h('img', { src: chat.pendingImage, alt: '' }),
+      h('button', { type: 'button', class: 'icon-btn sm', text: '✕', onclick: () => { chat.pendingImage = null; drawPreview(); } }))] : []));
+  };
+
+  const report = async (msg, btn) => {
+    const userTurns = chat.messages.filter((m) => m.role === 'user');
+    const lastUser = [...chat.messages.slice(0, chat.messages.indexOf(msg) + 1)].reverse().find((m) => m.role === 'user') || userTurns[userTurns.length - 1];
+    if (!lastUser) return;
+    btn.disabled = true;
+    try {
+      await api('/api/support/reports', { method: 'POST', body: {
+        message: userTurns.slice(-4).map((m) => m.content).filter(Boolean).join('\n— ') || t('screenshotOnly'),
+        summary: msg.summary || null, image: lastUser.image || null, page: chat.page || location.hash || '#/' } });
+      msg.reported = true; saveChat(); draw();
+      toast(`✓ ${t('reportSent')}`);
+    } catch (e) { fail(e); btn.disabled = false; }
+  };
+
+  const draw = () => {
+    if (!chat.messages.length) {
+      list.replaceChildren(h('div', { class: 'chat-empty' },
+        h('div', { class: 'teaser-icon', text: '✨' }),
+        h('h3', { text: t('assistantHello') }),
+        h('p', { text: t('assistantIntro') }),
+        h('div', { class: 'chat-suggest' }, ['suggest1', 'suggest2', 'suggest3'].map((k) =>
+          h('button', { type: 'button', class: 'chip', text: t(k), onclick: () => send(t(k)) })),
+          h('button', { type: 'button', class: 'chip', text: `📸 ${t('suggestShot')}`, onclick: () => fileInput.click() }))));
+    } else {
+      list.replaceChildren(...chat.messages.map((m) => h('div', { class: `msg ${m.role}` },
+        m.role === 'assistant' ? h('div', { class: 'msg-avatar', text: '✨' }) : null,
+        h('div', { class: 'msg-bubble' },
+          m.image ? h('img', { class: 'msg-img', src: m.image, alt: '' }) : m.hadImage ? h('div', { class: 'muted small', text: `📎 ${t('screenshot')}` }) : null,
+          m.content ? h('div', { class: 'msg-text', text: m.content }) : null,
+          m.role === 'assistant' && m.report ? h('div', { class: 'msg-report' },
+            m.reported ? h('span', { class: 'badge completed', text: `✓ ${t('reportSent')}` })
+              : h('button', { type: 'button', class: 'btn sm', text: `🚩 ${t('sendToDev')}`, onclick: (ev) => report(m, ev.currentTarget) })) : null))),
+        ...(chat.busy ? [h('div', { class: 'msg assistant' }, h('div', { class: 'msg-avatar', text: '✨' }), h('div', { class: 'msg-bubble typing' }, h('i'), h('i'), h('i')))] : []));
+    }
+    list.scrollTop = list.scrollHeight;
+    sendBtn.disabled = chat.busy;
+  };
+
+  const send = async (text) => {
+    const content = (text ?? input.value).trim();
+    if (chat.busy || (!content && !chat.pendingImage)) return;
+    chat.page = location.hash || '#/';
+    const turn = { role: 'user', content, image: chat.pendingImage || null };
+    chat.messages.push(turn);
+    input.value = ''; input.style.height = '';
+    chat.pendingImage = null; drawPreview();
+    chat.busy = true; draw();
+    try {
+      const res = await api('/api/assistant', { method: 'POST', body: {
+        messages: chat.messages.slice(-12).map((m) => ({ role: m.role, content: m.content || (m.image || m.hadImage ? t('screenshotOnly') : '…') })),
+        image: turn.image, page: chat.page, locale: state.locale } });
+      chat.messages.push({ role: 'assistant', content: res.reply, report: res.report, summary: res.summary });
+    } catch (e) {
+      const k = 'err_' + e.message; const v = t(k);
+      chat.messages.push({ role: 'assistant', content: v === k ? t('assistantDown') : v, report: true, summary: `Assistant error: ${e.message}` });
+    } finally {
+      chat.busy = false; saveChat(); draw();
+    }
+  };
+
+  input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); } });
+  input.addEventListener('input', () => { input.style.height = ''; input.style.height = Math.min(160, input.scrollHeight) + 'px'; });
+  input.addEventListener('paste', (ev) => {
+    const file = [...(ev.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (file) { ev.preventDefault(); setImage(file); }
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) setImage(fileInput.files[0]); fileInput.value = ''; });
+  sendBtn.addEventListener('click', () => send());
+
+  const root = h('div', { class: `chat${compact ? ' compact' : ''}` },
+    h('div', { class: 'chat-head' },
+      h('div', { class: 'row' }, h('div', { class: 'teaser-icon sm', text: '✨' }),
+        h('div', {}, h('b', { text: t('assistantName') }), h('div', { class: 'muted small' }, h('span', { class: 'dot online' }), ` ${t('assistantOnline')}`))),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn ghost sm', text: `🧹 ${t('newChat')}`, onclick: () => { chat.messages = []; saveChat(); draw(); } }),
+        compact ? h('a', { class: 'icon-btn', href: '#/assistant', title: t('expand'), text: '⤢', onclick: () => closeAssistant() }) : null,
+        compact ? h('button', { type: 'button', class: 'icon-btn', title: t('close'), text: '✕', onclick: () => closeAssistant() }) : null)),
+    list,
+    h('div', { class: 'chat-input' },
+      preview,
+      h('div', { class: 'chat-row' },
+        h('button', { type: 'button', class: 'icon-btn', title: t('attachShot'), text: '📎', onclick: () => fileInput.click() }),
+        input, sendBtn, fileInput),
+      h('div', { class: 'chat-hint', text: t('assistantHint') })));
+  drawPreview();
+  draw();
+  setTimeout(() => input.focus(), 50);
+  return root;
+}
+
+function openAssistant(prefill) {
+  if (!state.user) return;
+  const drawer = document.getElementById('assistant-drawer');
+  drawer.replaceChildren(chatView({ compact: true }));
+  drawer.hidden = false;
+  document.getElementById('assistant-fab').hidden = true;
+  if (prefill) { const ta = drawer.querySelector('textarea'); ta.value = prefill; ta.focus(); }
+}
+function closeAssistant() {
+  const drawer = document.getElementById('assistant-drawer');
+  if (!drawer) return;
+  drawer.hidden = true;
+  drawer.replaceChildren();
+  const fab = document.getElementById('assistant-fab');
+  if (fab && state.user && !(location.hash || '').startsWith('#/assistant')) fab.hidden = false;
+}
+
+function renderAssistantPage() {
+  closeAssistant();
+  $app.replaceChildren(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: `✨ ${t('assistantName')}` }), h('p', { text: t('assistantPageSub') }))),
+    h('div', { class: 'card chat-card' }, chatView({ compact: false })));
+}
+
+// ---------------- settings ----------------
+function renderSettings() {
+  const d = { minDuration: 20, maxDuration: 60, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original', ...loadDefaults() };
+  const num = (v, min, max) => h('input', { type: 'number', min: String(min), max: String(max), value: String(v) });
+  const minD = num(d.minDuration, 5, 180), maxD = num(d.maxDuration, 10, 300), count = num(d.targetCount, 1, 20);
+  const aspect = h('select', {}, ASPECTS.map((a) => h('option', { value: a, text: a, selected: a === d.aspectRatio })));
+  const capLang = h('select', {},
+    h('option', { value: 'original', text: t('captionOriginal'), selected: d.captionLanguage === 'original' }),
+    Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: d.captionLanguage === code })));
+  const captions = h('input', { type: 'checkbox', id: 'def-captions', checked: d.captions !== false });
+  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  const seg = (current, options, onPick) => h('div', { class: 'segmented' }, options.map(([v, label]) =>
+    h('button', { type: 'button', class: v === current ? 'on' : '', text: label, onclick: () => onPick(v) })));
+  const lang = h('select', {}, Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: code === state.locale })));
+  lang.addEventListener('change', () => { const sel = document.getElementById('locale-select'); sel.value = lang.value; sel.dispatchEvent(new Event('change')); });
+
+  const account = isCodeAccount(state.user) ? t('signedInWithCode') : state.user.email;
+  $app.replaceChildren(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('navSettings') }), h('p', { text: t('settingsSub') }))),
+    h('div', { class: 'settings-grid' },
+      h('div', { class: 'card' },
+        h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '👤' }), h('h2', { text: t('accountTitle') }))),
+        h('div', { class: 'profile' },
+          h('div', { class: 'avatar lg', text: (state.user.displayName || '?').trim().charAt(0).toUpperCase() }),
+          h('div', {}, h('b', { text: state.user.displayName }), h('div', { class: 'muted', text: account }),
+            h('span', { class: 'badge completed', style: 'margin-top:6px', text: state.user.isOwner ? t('planOwner') : t('planFree') }))),
+        h('button', { class: 'btn ghost', type: 'button', style: 'margin-top:16px', text: t('signOut'), onclick: () => document.getElementById('logout-btn').click() })),
+      h('div', { class: 'card' },
+        h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎨' }), h('h2', { text: t('appearance') }))),
+        h('label', { class: 'field' }, h('span', { text: t('themeLabel') }),
+          seg(theme, [['dark', `🌙 ${t('themeDark')}`], ['light', `☀️ ${t('themeLight')}`]], (v) => {
+            document.documentElement.dataset.theme = v; localStorage.setItem('clipora.theme', v); renderSettings(); })),
+        h('label', { class: 'field', style: 'margin-top:14px' }, h('span', { text: t('interfaceLanguage') }), lang)),
+      h('div', { class: 'card span-2' },
+        h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '✂️' }),
+          h('div', {}, h('h2', { text: t('clipDefaults') }), h('div', { class: 'sub', text: t('clipDefaultsSub') })))),
+        h('div', { class: 'form-grid three' },
+          h('label', { class: 'field' }, h('span', { text: t('minDuration') }), minD),
+          h('label', { class: 'field' }, h('span', { text: t('maxDuration') }), maxD),
+          h('label', { class: 'field' }, h('span', { text: t('targetCount') }), count),
+          h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), aspect),
+          h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang)),
+        h('label', { class: 'check', for: 'def-captions', style: 'margin:16px 0' }, captions, h('span', { text: t('captionsOn') })),
+        h('button', { class: 'btn', type: 'button', text: t('saveSettings'), onclick: () => {
+          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value };
+          if (!(v.maxDuration > v.minDuration)) return toast(t('err_VALIDATION_FAILED'), true);
+          localStorage.setItem('clipora.defaults', JSON.stringify(v)); toast(`✓ ${t('saved')}`);
+        } }))));
+}
+
+// ---------------- plans ----------------
+function renderPlans() {
+  const plan = (key, price, features, opts = {}) => h('div', { class: `card plan${opts.featured ? ' featured' : ''}` },
+    opts.tag ? h('span', { class: 'plan-tag', text: opts.tag }) : null,
+    h('h3', { text: t(key) }),
+    h('div', { class: 'price' }, h('b', { text: price }), opts.per ? h('span', { text: opts.per }) : null),
+    h('p', { class: 'muted', text: t(key + 'Sub') }),
+    h('ul', { class: 'plan-list' }, features.map((f) => h('li', { text: t(f) }))),
+    h('button', { class: `btn${opts.featured ? '' : ' secondary'}`, type: 'button', disabled: !opts.current, text: opts.current ? t('currentPlan') : t('comingSoon') }));
+  $app.replaceChildren(
+    h('div', { class: 'page-head center' }, h('div', {}, h('h1', { text: t('plansTitle') }), h('p', { text: t('plansSub') }))),
+    h('div', { class: 'plans' },
+      plan('planFree', '$0', ['pf1', 'pf2', 'pf3', 'pf4'], { current: true, per: t('perMonth') }),
+      plan('planPro', '$9', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5'], { featured: true, tag: t('comingSoon'), per: t('perMonth') }),
+      plan('planBusiness', '$29', ['pb1', 'pb2', 'pb3', 'pb4'], { tag: t('comingSoon'), per: t('perMonth') })),
+    h('p', { class: 'muted center small', style: 'margin-top:18px', text: t('plansNote') }));
+}
+
+// ---------------- owner: reports ----------------
+async function renderReports() {
+  if (!state.user.isOwner) { location.hash = '#/'; return; }
+  const { reports } = await api('/api/admin/reports');
+  state.openReports = reports.filter((r) => r.status === 'open').length;
+  renderNav();
+  const who = (r) => r.code_label || (r.email && !/@codes\.clipora\.local$/i.test(r.email) ? r.email : r.display_name) || '—';
+  $app.replaceChildren(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: `📨 ${t('navReports')}` }), h('p', { text: t('reportsSub') }))),
+    reports.length ? h('div', { class: 'reports' }, reports.map((r) => h('div', { class: `card report ${r.status}` },
+      h('div', { class: 'report-head' },
+        h('div', { class: 'row' }, h('div', { class: 'avatar', text: who(r).charAt(0).toUpperCase() }),
+          h('div', {}, h('b', { text: who(r) }), h('div', { class: 'muted small', text: `${new Date(r.created_at).toLocaleString(state.locale)}${r.page ? ' · ' + r.page : ''}` }))),
+        h('span', { class: `badge ${r.status === 'open' ? 'failed' : 'completed'}`, text: r.status === 'open' ? t('reportOpen') : t('reportResolved') })),
+      h('div', { class: 'report-body' },
+        h('div', { class: 'grow' },
+          h('p', { class: 'report-msg', text: r.message }),
+          r.ai_summary ? h('div', { class: 'why' }, h('b', { text: `✨ ${t('aiSummary')}: ` }), r.ai_summary) : null),
+        r.has_screenshot ? h('a', { class: 'report-shot', href: `/api/admin/reports/${r.id}/screenshot`, target: '_blank', rel: 'noopener' },
+          h('img', { src: `/api/admin/reports/${r.id}/screenshot`, alt: t('screenshot'), loading: 'lazy' })) : null),
+      h('div', { class: 'row' },
+        h('button', { class: `btn ${r.status === 'open' ? 'success' : 'secondary'} sm`, type: 'button', text: r.status === 'open' ? `✓ ${t('markResolved')}` : t('reopen'),
+          onclick: async () => { try { await api(`/api/admin/reports/${r.id}`, { method: 'PATCH', body: { resolved: r.status === 'open' } }); renderReports(); } catch (e) { fail(e); } } })))))
+      : h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎉' }), h('p', { text: t('noReports') }))));
+}
+
 // ---------------- routing / boot ----------------
 async function route() {
   clearTimeout(state.pollTimer);
   state.pollTimer = null;
   renderNav();
+  window.scrollTo(0, 0);
   try {
     if (!state.user) return await renderLanding();
-    if (location.hash === '#/admin') return await renderAdmin();
-    const m = location.hash.match(/^#\/p\/([0-9a-f-]{36})$/i);
+    const hash = location.hash || '#/';
+    if (hash === '#/admin') return await renderAdmin();
+    if (hash === '#/admin/reports') return await renderReports();
+    if (hash === '#/projects') return await renderProjectList();
+    if (hash === '#/assistant') return renderAssistantPage();
+    if (hash === '#/settings') return renderSettings();
+    if (hash === '#/plans') return renderPlans();
+    const m = hash.match(/^#\/p\/([0-9a-f-]{36})$/i);
     if (m) return await renderProject(m[1]);
-    return await renderProjects();
+    return await renderHome();
   } catch (e) {
     if (e.status === 401) { state.user = null; renderNav(); return renderLanding(); }
     fail(e);
   }
+}
+
+async function refreshOwnerBadges() {
+  if (!state.user?.isOwner) return;
+  try { state.openReports = (await api('/api/admin/overview')).open_reports; renderNav(); } catch { /* ignore */ }
 }
 
 async function boot() {
@@ -549,8 +914,8 @@ async function boot() {
   }
   applyLocale();
   document.getElementById('locale-select').value = state.locale;
-  window.scrollTo(0, 0);
   await route();
+  refreshOwnerBadges();
 }
 
 async function init() {
@@ -564,6 +929,7 @@ async function init() {
     if (state.user) api('/api/me', { method: 'PATCH', body: { preferredLocale: state.locale } }).catch(() => {});
     applyLocale();
     route();
+    if (!document.getElementById('assistant-drawer').hidden) openAssistant();
   });
   document.getElementById('theme-btn').addEventListener('click', () => {
     const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -577,6 +943,7 @@ async function init() {
     boot();
   });
   window.addEventListener('hashchange', route);
+  document.getElementById('assistant-fab').addEventListener('click', () => openAssistant());
   await boot();
 }
 
