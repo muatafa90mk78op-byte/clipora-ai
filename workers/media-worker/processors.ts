@@ -300,6 +300,11 @@ export async function runJob(
 ): Promise<void> {
   const { db } = deps;
   await setJob(db, data.jobId, { status: 'running', errorCode: null });
+  // Heartbeat: long steps (a big download, a rate-limited transcription) must not look stale.
+  const heartbeat = setInterval(() => {
+    db.query(`UPDATE analysis_jobs SET updated_at = NOW() WHERE id = $1 AND status = 'running'`, [data.jobId]).catch(() => undefined);
+  }, 60_000);
+  heartbeat.unref?.();
   try {
     if (data.jobType === 'ingest') await processIngest(deps, data);
     else if (data.jobType === 'analyze') await processAnalyze(deps, data);
@@ -331,5 +336,7 @@ export async function runJob(
       await setJob(db, data.jobId, { status: 'queued', errorCode: code });
     }
     throw err;
+  } finally {
+    clearInterval(heartbeat);
   }
 }
