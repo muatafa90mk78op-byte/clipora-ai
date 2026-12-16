@@ -7,13 +7,104 @@ const $app = document.getElementById('app');
 const t = (key) => state.i18n?.dictionary[state.locale]?.[key] ?? state.i18n?.dictionary.en?.[key] ?? key;
 const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? code : v; };
 
+// Line icons (24px grid, one stroke weight) used in place of emoji. Built with createElementNS: no innerHTML.
+const ICONS = {
+  home: ['p:M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
+  film: ['r:2,4,20,16,2', 'p:M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5'],
+  sparkles: ['p:M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', 'p:M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z'],
+  settings: ['c:12,12,3', 'p:M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
+  gem: ['p:M6 3h12l4 6-10 12L2 9z', 'p:M2 9h20M12 21 8 9l2-6M12 21l4-12-2-6'],
+  shield: ['p:M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z'],
+  inbox: ['p:M22 12h-6l-2 3h-4l-2-3H2', 'p:M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z'],
+  search: ['c:11,11,7', 'p:M21 21l-4.3-4.3'],
+  chart: ['p:M3 3v18h18M8 16v-5M13 16V8M18 16v-8'],
+  message: ['p:M21 12a8 8 0 0 1-11.8 7L3 21l2-6.2A8 8 0 1 1 21 12z'],
+  messagePlus: ['p:M21 12a8 8 0 0 1-11.8 7L3 21l2-6.2A8 8 0 1 1 21 12z', 'p:M12 9v6M9 12h6'],
+  globe: ['c:12,12,9', 'p:M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'],
+  link: ['p:M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'p:M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
+  play: ['f:M8 5v14l11-7z'],
+  upload: ['p:M12 16V4M6 10l6-6 6 6M4 20h16'],
+  clock: ['c:12,12,9', 'p:M12 7v5l3 2'],
+  alert: ['p:M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', 'p:M12 9v4M12 17h.01'],
+  folder: ['p:M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
+  plus: ['p:M12 5v14M5 12h14'],
+  scissors: ['c:6,6,3', 'c:6,18,3', 'p:M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12'],
+  check: ['p:M20 6 9 17l-5-5'],
+  checkCircle: ['c:12,12,9', 'p:M8 12l3 3 5-6'],
+  bulb: ['p:M9 18h6M10 21h4', 'p:M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'],
+  refresh: ['p:M20 11a8 8 0 0 0-14.9-3.5L3 10M3 4v6h6', 'p:M4 13a8 8 0 0 0 14.9 3.5L21 14M21 20v-6h-6'],
+  zap: ['p:M13 2 4 14h7l-1 8 9-12h-7z'],
+  ticket: ['p:M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z', 'p:M14 7v10'],
+  users: ['c:9,8,4', 'p:M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M18 14.5a6 6 0 0 1 4 6.5'],
+  send: ['p:M22 2 11 13M22 2l-7 20-4-9-9-4z'],
+  x: ['p:M18 6 6 18M6 6l12 12'],
+  camera: ['p:M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z', 'c:12,13,4'],
+  paperclip: ['p:M21 11.5 12.5 20a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10.4 18a2 2 0 0 1-2.8-2.8L15 7.8'],
+  flag: ['p:M4 21V4M4 4h12l-2 4 2 4H4'],
+  expand: ['p:M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'],
+  user: ['c:12,8,4', 'p:M4 21a8 8 0 0 1 16 0'],
+  palette: ['p:M12 3a9 9 0 0 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-.9-.6-1.2-.6-2 0-.8.6-1.5 1.5-1.5H17a4 4 0 0 0 4-4c0-5-4-9-9-9z', 'c:7.5,11,1', 'c:10,7,1', 'c:15,7,1'],
+  moon: ['p:M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'],
+  sun: ['c:12,12,4', 'p:M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'],
+  contrast: ['c:12,12,9', 'f:M12 3a9 9 0 0 1 0 18z'],
+  instagram: ['r:3,3,18,18,5', 'c:12,12,4', 'p:M17.5 6.5h.01'],
+  facebook: ['p:M15 3h-2.5A3.5 3.5 0 0 0 9 6.5V10H6.5v3.5H9V21h3.5v-7.5H15l.5-3.5h-3V7a1 1 0 0 1 1-1H15z'],
+};
+const EMOJI_ICON = {
+  '🏠': 'home', '🎬': 'film', '🎞': 'film', '🎥': 'film', '✨': 'sparkles', '⚙': 'settings', '💎': 'gem', '🛡': 'shield',
+  '📨': 'inbox', '🔎': 'search', '📊': 'chart', '💬': 'message', '🌍': 'globe', '🔗': 'link', '▶': 'play', '⬆': 'upload',
+  '⏳': 'clock', '⏱': 'clock', '⚠': 'alert', '📁': 'folder', '＋': 'plus', '✂': 'scissors', '✅': 'checkCircle', '✓': 'check',
+  '💡': 'bulb', '↻': 'refresh', '🎣': 'zap', '🎟': 'ticket', '👥': 'users', '➤': 'send', '✕': 'x', '📸': 'camera',
+  '📎': 'paperclip', '🚩': 'flag', '🧹': 'messagePlus', '⤢': 'expand', '👤': 'user', '🎨': 'palette', '🌙': 'moon',
+  '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast',
+};
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function icon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const spec of ICONS[name] || []) {
+    const [kind, d] = [spec[0], spec.slice(2)];
+    let el;
+    if (kind === 'c') { const [cx, cy, r] = d.split(','); el = document.createElementNS(SVG_NS, 'circle'); el.setAttribute('cx', cx); el.setAttribute('cy', cy); el.setAttribute('r', r); }
+    else if (kind === 'r') { const [x, y, w, hh, rx] = d.split(','); el = document.createElementNS(SVG_NS, 'rect'); Object.entries({ x, y, width: w, height: hh, rx }).forEach(([k, v]) => el.setAttribute(k, v)); }
+    else { el = document.createElementNS(SVG_NS, 'path'); el.setAttribute('d', d); if (kind === 'f') el.setAttribute('class', 'fill'); }
+    svg.append(el);
+  }
+  return svg;
+}
+// Renders text, turning a leading (or trailing) emoji into a line icon. Words are left untouched.
+const EMOJI_RE = /^([\u{1F300}-\u{1FAFF}\u2600-\u27BF\u25B6\u2B06\u23F3\u23F1\u2934\u21BB\u2922\uFF0B])\uFE0F?\s*/u;
+const EMOJI_END_RE = /\s*([\u2713\u2705])\uFE0F?$/u;
+function setText(el, v) {
+  const str = String(v);
+  const m = str.match(EMOJI_RE);
+  const end = !m && str.match(EMOJI_END_RE);
+  if (m && EMOJI_ICON[m[1]]) {
+    el.replaceChildren(icon(EMOJI_ICON[m[1]]));
+    const rest = str.slice(m[0].length);
+    if (rest) { el.append(document.createTextNode(rest)); el.classList.add('has-i'); }
+  } else if (end && EMOJI_ICON[end[1]]) {
+    el.replaceChildren(document.createTextNode(str.slice(0, end.index)), icon(EMOJI_ICON[end[1]]));
+    el.classList.add('has-i');
+  } else el.textContent = str;
+}
+
+// Empty required field: mark it (red border, announced to screen readers) instead of failing silently.
+function flagEmpty(input) {
+  input.setAttribute('aria-invalid', 'true');
+  input.addEventListener('input', () => input.removeAttribute('aria-invalid'), { once: true });
+  input.focus();
+}
+
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'class') el.className = v;
-    else if (k === 'text') el.textContent = v;
+    else if (k === 'text') setText(el, v);
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const c of children.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
@@ -41,7 +132,7 @@ async function api(path, opts = {}) {
 
 function toast(msg, isError = false) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
+  setText(el, msg);
   el.classList.toggle('error', isError);
   el.hidden = false;
   clearTimeout(toast.timer);
@@ -125,6 +216,13 @@ function renderNav() {
 }
 
 // ---------------- landing + sign-in ----------------
+// One soft entrance per section as it scrolls into view (once). Skipped entirely under prefers-reduced-motion.
+function revealOnScroll(root) {
+  if (!root || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+  [...root.children].forEach((el, i) => { if (i === 0) return; el.classList.add('reveal'); io.observe(el); });
+}
+
 async function renderLanding() {
   const cfg = await api('/api/auth/config');
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
@@ -134,7 +232,7 @@ async function renderLanding() {
     const input = h('input', { type: 'password', placeholder: t('codeOrPassword'), class: 'ltr', autocomplete: 'current-password', id: 'signin-input' });
     const submit = async () => {
       const v = input.value.trim();
-      if (!v) return input.focus();
+      if (!v) return flagEmpty(input);
       btn.disabled = true;
       try {
         const isCode = /^\s*clp[\s-]*[a-z0-9]/i.test(v);
@@ -145,7 +243,7 @@ async function renderLanding() {
     const btn = h('button', { class: 'btn lg', style: 'width:100%', text: t('signIn'), onclick: submit });
     input.addEventListener('keydown', (ev) => ev.key === 'Enter' && submit());
     signin.append(h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('codeOrPassword') }), input), btn),
-      h('p', { class: 'faint', style: 'margin-top:12px;font-size:.85rem', text: t('noCodeYet') }));
+      h('p', { class: 'muted', style: 'margin-top:16px;font-size:.85rem', text: t('noCodeYet') }));
   }
 
   if (cfg.googleClientId) {
@@ -191,7 +289,7 @@ async function renderLanding() {
           h('button', { class: 'btn secondary lg', text: t('howItWorks'), onclick: () => scrollToId('how') })),
         h('div', { class: 'hero-note' }, h('span', { text: t('note1') }), h('span', { text: t('note2') }), h('span', { text: t('note3') }))),
       signin),
-    h('div', { class: 'strip' }, ['▶ YouTube', '◎ Instagram', 'f Facebook', `⬆ ${t('uploadUpTo')}`].map((s) => h('span', { text: s }))),
+    h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s))),
     h('section', { class: 'stats' },
       [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'stat' }, h('b', { class: 'gradient-text', text: n }), h('span', { text: t(k) })))),
     h('section', { id: 'how' },
@@ -199,8 +297,8 @@ async function renderLanding() {
       h('div', { class: 'steps' }, steps.map(([n, k]) => h('div', { class: 'step' }, h('div', { class: 'num', text: n }), h('h3', { text: t(k) }), h('p', { text: t(k + 'b') }))))),
     h('section', {},
       h('div', { class: 'section-head' }, h('div', { class: 'kicker', text: t('featuresKicker') }), h('h2', { text: t('featuresTitle') }), h('p', { text: t('featuresSub') })),
-      h('div', { class: 'features' }, features.map(([icon, key]) =>
-        h('div', { class: 'feature' }, h('div', { class: 'ico', text: icon }), h('h3', { text: t(key) }), h('p', { text: t(key + 'b') }))))),
+      h('div', { class: 'features' }, features.map(([icon, key], i) =>
+        h('div', { class: `feature${i === 0 ? ' lg' : i === features.length - 1 ? ' wide' : ''}` }, h('div', { class: 'ico', text: icon }), h('h3', { text: t(key) }), h('p', { text: t(key + 'b') }))))),
     h('section', {},
       h('div', { class: 'section-head' }, h('div', { class: 'kicker', text: 'FAQ' }), h('h2', { text: t('faqTitle') })),
       h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', { text: t(k) }), h('p', { text: t(k + 'a') }))))),
@@ -208,6 +306,7 @@ async function renderLanding() {
       h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
       h('button', { class: 'btn lg', text: t('getStarted'), onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }))
   ));
+  revealOnScroll($app.querySelector('.landing'));
 }
 
 function loadScript(src) {
@@ -238,7 +337,7 @@ function projectCard(p) {
 function newProjectCard() {
   const title = h('input', { placeholder: t('projectTitle'), maxlength: '200' });
   const create = async () => {
-    if (!title.value.trim()) return title.focus();
+    if (!title.value.trim()) return flagEmpty(title);
     try {
       const d = loadDefaults();
       const settings = { outputLanguage: state.locale };
@@ -305,7 +404,7 @@ async function renderHome() {
 async function renderProjectList() {
   const { projects } = await api('/api/projects');
   let filter = 'all';
-  const search = h('input', { type: 'search', placeholder: `🔎 ${t('searchProjects')}` });
+  const search = h('input', { type: 'search', placeholder: t('searchProjects') });
   const grid = h('div');
   const groups = { all: () => true, busy: (p) => IN_FLIGHT.includes(p.status), completed: (p) => p.status === 'completed', failed: (p) => p.status === 'failed', draft: (p) => p.status === 'draft' };
   const chips = h('div', { class: 'chips' });
@@ -507,7 +606,7 @@ async function renderProject(id) {
         route();
       } catch (e) { fail(e); exportBtn.disabled = false; }
     } });
-    const syncBtn = () => { exportBtn.textContent = renderedFor(pick.value) ? `↻ ${t('reExport')}` : `🎬 ${t('exportMp4')}`; };
+    const syncBtn = () => { setText(exportBtn, renderedFor(pick.value) ? `↻ ${t('reExport')}` : `🎬 ${t('exportMp4')}`); };
     pick.addEventListener('change', syncBtn); syncBtn();
     const durationSec = Math.round(Number(c.end_time) - Number(c.start_time));
 
@@ -585,7 +684,7 @@ async function renderAdmin() {
     .map(([v, k]) => h('option', { value: v, text: t(k) })));
   const reveal = h('div');
   const createBtn = h('button', { class: 'btn', text: `＋ ${t('createCode')}`, onclick: async () => {
-    if (!label.value.trim()) return label.focus();
+    if (!label.value.trim()) return flagEmpty(label);
     createBtn.disabled = true;
     try {
       const days = duration.value === 'life' ? null : Number(duration.value);
