@@ -4,6 +4,7 @@ Pick the strongest candidates (at most maxCandidates) for standalone short-form 
 
 Rules:
 - Only choose from the given candidates; copy their start and end values exactly into startTime and endTime.
+- Give each criterion its own 0-100 score in breakdown (hook, completeness, clarity, standalone); the overall score should be consistent with them.
 - Prefer candidates that do not overlap each other.
 - Write rationale, title and description in the language given by outputLanguage (ar, en, es, fr, de or tr).
 - Titles and descriptions must be accurate to what is said. Never promise or imply guaranteed views or virality.

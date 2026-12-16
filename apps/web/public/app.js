@@ -54,6 +54,8 @@ function applyLocale() {
   document.documentElement.lang = state.locale;
   document.documentElement.dir = cfg.dir;
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  const themeBtn = document.getElementById('theme-btn');
+  if (themeBtn) { themeBtn.title = t('themeToggle'); themeBtn.setAttribute('aria-label', t('themeToggle')); }
 }
 
 function statusBadge(status) {
@@ -67,12 +69,32 @@ const fmtTime = (s) => {
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 };
 
+function scoreBars(b) {
+  return h('div', { class: 'bars' }, ['hook', 'completeness', 'clarity', 'standalone'].map((k) => {
+    const v = Math.max(0, Math.min(100, Math.round(Number(b[k]) || 0)));
+    return h('div', { class: 'bar-row' },
+      h('span', { class: 'bar-label', text: t('bd_' + k) }),
+      h('div', { class: 'bar' }, h('div', { class: 'bar-fill', style: `width:${v}%` })),
+      h('span', { class: 'bar-value', text: String(v) }));
+  }));
+}
+
 // ---------------- views ----------------
 async function renderLogin() {
   const cfg = await api('/api/auth/config');
-  const box = h('div', { class: 'stack' });
+  const box = h('div', { class: 'stack', id: 'signin' });
+  const features = [['🔎', 'landingF1'], ['📊', 'landingF2'], ['💬', 'landingF3'], ['🎬', 'landingF4']];
   $app.replaceChildren(
-    h('section', { class: 'hero' }, h('h1', { text: t('appName') }), h('p', { text: t('tagline') }), box)
+    h('section', { class: 'landing-hero' },
+      h('div', { class: 'glow', 'aria-hidden': 'true' }),
+      h('p', { class: 'motto', text: t('motto') }),
+      h('h1', {}, h('span', { class: 'gradient-text', text: t('tagline') })),
+      h('p', { class: 'lead', text: t('landingLead') }),
+      box),
+    h('section', { class: 'features' }, features.map(([icon, key]) =>
+      h('div', { class: 'feature' }, h('div', { class: 'feature-icon', text: icon }),
+        h('h2', { text: t(key) }), h('p', { class: 'muted', text: t(key + 'b') })))),
+    h('footer', { class: 'site-footer muted', text: t('credit') })
   );
 
   if (cfg.googleClientId) {
@@ -266,6 +288,7 @@ async function renderProject(id) {
   const aspect = h('select', {}, ASPECTS.map((a) => h('option', { value: a, text: a, selected: (s.aspectRatio ?? '9:16') === a })));
   const lang = h('select', {}, Object.entries(state.i18n.locales).map(([code, c]) =>
     h('option', { value: code, text: c.label, selected: (s.outputLanguage ?? state.locale) === code })));
+  const captions = h('input', { type: 'checkbox', id: 'captions', checked: s.captions !== false });
   const settingsCard = h('div', { class: 'card' },
     h('h2', { text: t('settings') }),
     h('div', { class: 'grid' },
@@ -273,11 +296,13 @@ async function renderProject(id) {
       h('label', {}, t('targetCount'), count), h('label', {}, t('aspectRatio'), aspect),
       h('label', {}, t('outputLanguage'), lang)),
     h('p'),
+    h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
+    h('p'),
     h('button', { class: 'btn ghost', text: t('saveSettings'), disabled: busy, onclick: async () => {
       try {
         await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: {
           minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
-          aspectRatio: aspect.value, outputLanguage: lang.value } } });
+          aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked } } });
         toast('✓');
       } catch (e) { fail(e); }
     } })
@@ -295,6 +320,7 @@ async function renderProject(id) {
         h('div', { class: 'meta' },
           h('span', {}, `${t('score')}: `, h('span', { class: 'score', text: Math.round(Number(c.score)) })),
           h('span', { class: 'ltr', text: `⏱ ${fmtTime(c.start_time)} → ${fmtTime(c.end_time)}` })),
+        c.score_breakdown ? scoreBars(c.score_breakdown) : null,
         h('p', { text: c.description || '' }),
         h('p', {}, h('strong', { text: `${t('why')} ` }), c.rationale || ''),
         h('blockquote', { text: c.transcript || '' }),
@@ -368,6 +394,12 @@ async function init() {
     if (state.user) api('/api/me', { method: 'PATCH', body: { preferredLocale: state.locale } }).catch(() => {});
     applyLocale();
     route();
+  });
+  const themeBtn = document.getElementById('theme-btn');
+  themeBtn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('clipora.theme', next);
   });
   document.getElementById('logout-btn').addEventListener('click', async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});

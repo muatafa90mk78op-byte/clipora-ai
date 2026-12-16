@@ -15,6 +15,24 @@ export interface RankedClip {
   transcript: string;
   title: string;
   description: string;
+  /** Per-criterion 0-100 scores that explain the overall score. */
+  breakdown?: ScoreBreakdown;
+}
+
+export interface ScoreBreakdown {
+  hook: number;
+  completeness: number;
+  clarity: number;
+  standalone: number;
+}
+
+const clampScore = (n: unknown) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+
+export function sanitizeBreakdown(b: Partial<ScoreBreakdown> | undefined | null): ScoreBreakdown | undefined {
+  if (!b || typeof b !== 'object') return undefined;
+  const keys = ['hook', 'completeness', 'clarity', 'standalone'] as const;
+  if (!keys.every((k) => Number.isFinite(Number(b[k])))) return undefined;
+  return { hook: clampScore(b.hook), completeness: clampScore(b.completeness), clarity: clampScore(b.clarity), standalone: clampScore(b.standalone) };
 }
 
 export interface CandidateWindow {
@@ -95,7 +113,9 @@ export async function generateAndRankClips(params: {
 
   const scored = await params.llmProvider.scoreAndEnrich(prompt);
 
-  const valid = scored.filter((clip) => isValidClip(clip, windows, params.minDuration, params.maxDuration));
+  const valid = scored
+    .filter((clip) => isValidClip(clip, windows, params.minDuration, params.maxDuration))
+    .map((clip) => ({ ...clip, breakdown: sanitizeBreakdown(clip.breakdown) }));
 
   const deduplicated: RankedClip[] = [];
   for (const clip of valid.sort((a, b) => b.score - a.score)) {

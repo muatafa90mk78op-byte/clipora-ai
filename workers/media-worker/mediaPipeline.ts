@@ -47,6 +47,8 @@ export async function renderClipMp4(params: {
   endSeconds: number;
   aspectRatio: '9:16' | '16:9' | '1:1' | '4:5';
   preset?: string;
+  /** Builds ASS subtitle text for the output size; when given, captions are burned into the video. */
+  captions?: (width: number, height: number) => string | null;
 }): Promise<void> {
   const duration = params.endSeconds - params.startSeconds;
   if (duration <= 0 || duration > 600) throw new Error('INVALID_CLIP_DURATION');
@@ -60,7 +62,14 @@ export async function renderClipMp4(params: {
       ? { w: 1080, h: 1080 }
       : { w: 1080, h: 1350 };
 
-  const vfFilter = `scale=${dims.w}:${dims.h}:force_original_aspect_ratio=decrease,pad=${dims.w}:${dims.h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
+  let vfFilter = `scale=${dims.w}:${dims.h}:force_original_aspect_ratio=decrease,pad=${dims.w}:${dims.h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
+  const ass = params.captions?.(dims.w, dims.h);
+  if (ass) {
+    const assPath = path.join(params.workDir, 'captions.ass');
+    if (!/^[A-Za-z0-9_\/.-]+$/.test(assPath)) throw new Error('UNSAFE_WORKDIR_PATH');
+    await fs.writeFile(assPath, ass, 'utf8');
+    vfFilter += `,ass=${assPath}`;
+  }
 
   try {
     await execFileAsync(

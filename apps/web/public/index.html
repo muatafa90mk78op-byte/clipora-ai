@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
+<script>document.documentElement.dataset.theme = localStorage.getItem('clipora.theme') || 'dark';</script>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -11,6 +12,7 @@
   <header class="topbar">
     <a href="#/" class="brand"><span class="logo">▶</span> <span data-i18n="appName">CLIPORA AI</span></a>
     <div class="topbar-actions">
+      <button id="theme-btn" class="btn ghost small icon-btn" type="button">🌓</button>
       <select id="locale-select" aria-label="Language"></select>
       <span id="user-name" class="muted"></span>
       <button id="logout-btn" class="btn ghost" hidden data-i18n="signOut"></button>

@@ -6,6 +6,7 @@ import { enqueueProjectJob, type JobQueue } from '../../apps/api/jobsService';
 import type { SupportedLocale } from '../../packages/i18n/locales';
 import { generateAndRankClips, type ClipScoringProvider, type TranscriptSegment } from './clipRanker';
 import { probeMediaFile, renderClipMp4, sha256File } from './mediaPipeline';
+import { buildAssSubtitles, buildCaptionCues } from './captions';
 import { transcribeMedia, type Transcriber } from './transcriber';
 
 export interface MediaJobData {
@@ -190,9 +191,10 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   let rank = 1;
   for (const c of clips) {
     await db.query(
-      `INSERT INTO clip_candidates (project_id, start_time, end_time, score, rationale, transcript, title, description, rank)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [data.projectId, c.startTime, c.endTime, c.score, c.rationale, c.transcript, c.title, c.description, rank++]
+      `INSERT INTO clip_candidates (project_id, start_time, end_time, score, rationale, transcript, title, description, rank, score_breakdown)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
+      [data.projectId, c.startTime, c.endTime, c.score, c.rationale, c.transcript, c.title, c.description, rank++,
+       c.breakdown ? JSON.stringify(c.breakdown) : null]
     );
   }
   if (!clips.length) throw new PermanentJobError('NO_CLIPS_FOUND');
@@ -211,6 +213,14 @@ export async function processRender(deps: WorkerDeps, data: MediaJobData): Promi
   const clip = clipRes.rows[0];
   if (!clip) throw new PermanentJobError('CLIP_NOT_FOUND');
 
+  // Burned-in captions (on unless the project turned them off), from the stored transcript.
+  let captionsFor: ((w: number, h: number) => string | null) | undefined;
+  if ((project.settings_json ?? {}).captions !== false) {
+    const tr = await db.query(`SELECT segments FROM transcripts WHERE project_id = $1`, [data.projectId]);
+    const cues = buildCaptionCues(tr.rows[0]?.segments ?? [], Number(clip.start_time), Number(clip.end_time));
+    if (cues.length) captionsFor = (w, h) => buildAssSubtitles(cues, w, h);
+  }
+
   await setProjectStatus(db, data.projectId, 'rendering');
   await withWorkDir(async (dir) => {
     const input = path.join(dir, 'source');
@@ -226,6 +236,7 @@ export async function processRender(deps: WorkerDeps, data: MediaJobData): Promi
       endSeconds: Number(clip.end_time),
       aspectRatio: data.aspectRatio!,
       preset: deps.ffmpegPreset,
+      captions: captionsFor,
     });
     await setJob(db, data.jobId, { progress: 75 });
 

@@ -14,6 +14,14 @@ const ClipsSchema = z.object({
       transcript: z.string().describe('The candidate text, lightly cleaned'),
       title: z.string().describe('Short, honest title, no clickbait claims'),
       description: z.string().describe('One or two sentence post description'),
+      breakdown: z
+        .object({
+          hook: z.number().describe('0-100 strength of the opening seconds'),
+          completeness: z.number().describe('0-100 makes sense without the rest of the video'),
+          clarity: z.number().describe('0-100 clear speech and message'),
+          standalone: z.number().describe('0-100 value on its own as a short'),
+        })
+        .describe('Per-criterion scores that explain the overall score'),
     })
   ),
 });

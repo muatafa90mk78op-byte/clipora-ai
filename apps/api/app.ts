@@ -61,6 +61,7 @@ const SettingsSchema = z
     targetCount: z.number().int().min(1).max(20).default(5),
     outputLanguage: z.enum(LOCALES).optional(),
     aspectRatio: z.enum(ASPECT_RATIOS).default('9:16'),
+    captions: z.boolean().default(true),
   })
   .strict()
   .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });
@@ -324,7 +325,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         [project.id]
       ),
       db.query(
-        `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank,
+        `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank, c.score_breakdown,
                 COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution,
                          'durationSeconds', a.duration_seconds)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
            FROM clip_candidates c LEFT JOIN rendered_assets a ON a.clip_id = c.id
