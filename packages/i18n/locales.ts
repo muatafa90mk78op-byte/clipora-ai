@@ -11,6 +11,8 @@ export const LOCALE_CONFIG: Record<SupportedLocale, { dir: 'rtl' | 'ltr'; label:
 
 export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
   ar: {
+    password: "كلمة المرور",
+    signIn: "دخول",
     appName: "CLIPORA AI",
     tagline: "حوّل فيديوهاتك الطويلة إلى مقاطع قصيرة جاهزة للنشر",
     signInGoogle: "تسجيل الدخول عبر Google",
@@ -63,6 +65,8 @@ export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     disclaimer: "التقييمات تقديرية لمساعدتك على الاختيار ولا تضمن الانتشار.",
   },
   en: {
+    password: "Password",
+    signIn: "Sign in",
     appName: "CLIPORA AI",
     tagline: "Turn your long videos into ready-to-post short clips",
     signInGoogle: "Sign in with Google",
@@ -115,6 +119,8 @@ export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     disclaimer: "Scores are estimates to help you choose; they do not guarantee reach.",
   },
   es: {
+    password: "Contraseña",
+    signIn: "Entrar",
     appName: "CLIPORA AI",
     tagline: "Convierte tus vídeos largos en clips cortos listos para publicar",
     signInGoogle: "Iniciar sesión con Google",
@@ -167,6 +173,8 @@ export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     disclaimer: "Las puntuaciones son estimaciones para ayudarte a elegir; no garantizan alcance.",
   },
   fr: {
+    password: "Mot de passe",
+    signIn: "Se connecter",
     appName: "CLIPORA AI",
     tagline: "Transformez vos longues vidéos en clips courts prêts à publier",
     signInGoogle: "Se connecter avec Google",
@@ -219,6 +227,8 @@ export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     disclaimer: "Les scores sont des estimations pour vous aider à choisir ; ils ne garantissent aucune audience.",
   },
   de: {
+    password: "Passwort",
+    signIn: "Anmelden",
     appName: "CLIPORA AI",
     tagline: "Mach aus langen Videos fertige Kurzclips",
     signInGoogle: "Mit Google anmelden",
@@ -271,6 +281,8 @@ export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     disclaimer: "Bewertungen sind Schätzungen als Entscheidungshilfe und garantieren keine Reichweite.",
   },
   tr: {
+    password: "Şifre",
+    signIn: "Giriş yap",
     appName: "CLIPORA AI",
     tagline: "Uzun videolarınızı paylaşıma hazır kısa kliplere dönüştürün",
     signInGoogle: "Google ile giriş yap",

@@ -43,7 +43,7 @@ suite('integration: API + media pipeline', () => {
 
   beforeAll(async () => {
     Object.assign(process.env, {
-      NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN,
+      NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN, ACCESS_PASSWORD: 'correct horse battery',
     });
     pool = new pg.Pool({ connectionString: DB_URL });
     await pool.query('TRUNCATE users, projects, sessions, audit_events, usage_ledger CASCADE');
@@ -74,6 +74,18 @@ suite('integration: API + media pipeline', () => {
     expect((await app.inject({ method: 'GET', url: '/api/projects' })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/api/me' })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: 'clipora_session=' + 'a'.repeat(64) } })).statusCode).toBe(401);
+  });
+
+  it('signs the owner in with the access password, and rejects a wrong one', async () => {
+    const wrong = await app.inject({ method: 'POST', url: '/api/auth/password', payload: { password: 'nope' } });
+    expect(wrong.statusCode).toBe(401);
+    const ok = await app.inject({ method: 'POST', url: '/api/auth/password', payload: { password: 'correct horse battery' } });
+    expect(ok.statusCode).toBe(200);
+    const cookie = ok.cookies.find((c) => c.name === 'clipora_session')!;
+    const me = await app.inject({ method: 'GET', url: '/api/me', headers: { cookie: `clipora_session=${cookie.value}` } });
+    expect(me.json().user.email).toBe('owner@clipora.local');
+    const cfg = await app.inject({ method: 'GET', url: '/api/auth/config' });
+    expect(cfg.json().passwordAuth).toBe(true);
   });
 
   it('blocks cross-origin state-changing requests (CSRF)', async () => {

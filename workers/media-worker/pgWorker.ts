@@ -1,0 +1,89 @@
+import type { Queryable } from '../../apps/api/jobsService';
+import { runJob, type MediaJobData, type WorkerDeps } from './processors';
+
+const MAX_ATTEMPTS = 3;
+const STALE_AFTER_MINUTES = 45;
+
+/**
+ * Claims the oldest runnable job. SKIP LOCKED lets several worker processes poll safely.
+ * The status stays 'queued' here; runJob moves it to 'running' and counts the attempt.
+ */
+export async function claimNextJob(db: Queryable): Promise<(MediaJobData & { attempts: number }) | null> {
+  const res = await db.query(
+    `UPDATE analysis_jobs j
+        SET run_after = NOW() + make_interval(mins => ${STALE_AFTER_MINUTES}), updated_at = NOW()
+      WHERE j.id = (
+        SELECT id FROM analysis_jobs
+         WHERE status = 'queued' AND run_after <= NOW()
+         ORDER BY created_at
+         FOR UPDATE SKIP LOCKED
+         LIMIT 1)
+      RETURNING j.id, j.project_id, j.job_type, j.payload, j.attempts`
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  return {
+    ...(row.payload ?? {}),
+    jobId: row.id,
+    projectId: row.project_id,
+    jobType: row.job_type,
+    attempts: row.attempts,
+  };
+}
+
+/** Jobs left 'running' by a crashed process go back to the queue. */
+export async function requeueStaleJobs(db: Queryable): Promise<void> {
+  await db.query(
+    `UPDATE analysis_jobs SET status = 'queued', run_after = NOW()
+      WHERE status = 'running' AND updated_at < NOW() - make_interval(mins => ${STALE_AFTER_MINUTES})`
+  );
+}
+
+export async function processOneJob(deps: WorkerDeps): Promise<boolean> {
+  const job = await claimNextJob(deps.db);
+  if (!job) return false;
+  const { attempts, ...data } = job;
+  const isFinal = attempts + 1 >= MAX_ATTEMPTS;
+  try {
+    await runJob(deps, data, { isFinal });
+  } catch (err) {
+    if (!isFinal) {
+      // Exponential backoff: 10 s, 40 s, ...
+      const delaySeconds = 10 * 4 ** attempts;
+      await deps.db.query(
+        `UPDATE analysis_jobs SET run_after = NOW() + make_interval(secs => $2) WHERE id = $1 AND status = 'queued'`,
+        [data.jobId, delaySeconds]
+      );
+    }
+    console.error(`job ${data.jobId} (${data.jobType}) attempt ${attempts + 1} failed: ${(err as Error).message}`);
+  }
+  return true;
+}
+
+/** Polls the database for work until stop() is called. */
+export function startPgWorker(deps: WorkerDeps, opts: { concurrency?: number; idleMs?: number } = {}) {
+  let stopped = false;
+  const idleMs = opts.idleMs ?? 2000;
+  const loops = Array.from({ length: opts.concurrency ?? 1 }, async () => {
+    while (!stopped) {
+      try {
+        const didWork = await processOneJob(deps);
+        if (!didWork) await new Promise((r) => setTimeout(r, idleMs));
+      } catch (err) {
+        console.error('worker loop error', err);
+        await new Promise((r) => setTimeout(r, idleMs * 5));
+      }
+    }
+  });
+  const staleTimer = setInterval(() => requeueStaleJobs(deps.db).catch(() => {}), 5 * 60_000);
+  return {
+    async stop() {
+      stopped = true;
+      clearInterval(staleTimer);
+      await Promise.all(loops);
+    },
+  };
+}
+
+/** Queue adapter for enqueueProjectJob: the analysis_jobs row already is the queue entry. */
+export const postgresQueue = { add: async () => undefined };

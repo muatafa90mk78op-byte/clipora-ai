@@ -8,14 +8,22 @@ const bool = z
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(8080),
+  HOST: z.string().default('0.0.0.0'),
   APP_ORIGIN: z.string().url().default('http://localhost:8080'),
   DATABASE_URL: z.string().min(1).default('postgres://clipora_app:clipora@localhost:5432/clipora_ai'),
+  // 'postgres' needs no Redis (the jobs table is the queue); 'bullmq' uses Redis.
+  QUEUE_DRIVER: z.enum(['postgres', 'bullmq']).default('postgres'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+  // Run the media worker inside the API process (single-container hosting).
+  RUN_WORKER_IN_PROCESS: bool,
   COOKIE_SECRET: z.string().min(32).default('dev-only-cookie-secret-change-me-please-0000'),
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(24 * 14),
 
   GOOGLE_CLIENT_ID: z.string().optional(),
   DEV_AUTH: bool,
+  // Owner sign-in with a password (for a private deployment before Google sign-in is set up).
+  ACCESS_PASSWORD: z.string().min(12).optional(),
+  OWNER_EMAIL: z.string().email().default('owner@clipora.local'),
 
   S3_ENDPOINT: z.string().optional(),
   S3_REGION: z.string().default('us-east-1'),
@@ -49,7 +57,9 @@ export function getConfig(): AppConfig {
   if (parsed.NODE_ENV === 'production') {
     if (parsed.DEV_AUTH) throw new Error('DEV_AUTH must not be enabled in production');
     if (parsed.COOKIE_SECRET.startsWith('dev-only')) throw new Error('COOKIE_SECRET must be set in production');
-    if (!parsed.GOOGLE_CLIENT_ID) throw new Error('GOOGLE_CLIENT_ID is required in production');
+    if (!parsed.GOOGLE_CLIENT_ID && !parsed.ACCESS_PASSWORD) {
+      throw new Error('Set GOOGLE_CLIENT_ID or ACCESS_PASSWORD in production');
+    }
   }
   cached = parsed;
   return parsed;

@@ -1,0 +1,34 @@
+import { createReadStream } from 'node:fs';
+import type { JobQueue } from '../../apps/api/jobsService';
+import { getConfig } from '../../packages/server-common/config';
+import { getPool } from '../../packages/server-common/db';
+import { downloadToFile, uploadStream } from '../../packages/server-common/storage';
+import { ClaudeClipScorer } from './claudeScorer';
+import { GroqClipScorer } from './groqScorer';
+import { HttpWhisperTranscriber } from './transcriber';
+import { downloadRemoteSource } from './sourceDownloader';
+import type { WorkerDeps } from './processors';
+
+export function createWorkerDeps(queue: JobQueue): WorkerDeps {
+  const cfg = getConfig();
+  return {
+    db: getPool(),
+    queue,
+    storage: {
+      downloadToFile,
+      uploadFile: (key, filePath, contentType) => uploadStream(key, createReadStream(filePath), contentType),
+    },
+    transcriber: new HttpWhisperTranscriber({
+      baseUrl: cfg.TRANSCRIBE_BASE_URL,
+      apiKey: cfg.TRANSCRIBE_API_KEY ?? cfg.GROQ_API_KEY,
+      model: cfg.TRANSCRIBE_MODEL,
+    }),
+    scorer:
+      cfg.CLIP_SCORER === 'claude'
+        ? new ClaudeClipScorer(cfg.ANTHROPIC_MODEL)
+        : new GroqClipScorer({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
+    downloadRemote: (rawUrl, workDir) =>
+      downloadRemoteSource({ rawUrl, workDir, ytDlpPath: cfg.YTDLP_PATH, maxFilesizeMb: cfg.MAX_UPLOAD_MB }),
+    maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
+  };
+}

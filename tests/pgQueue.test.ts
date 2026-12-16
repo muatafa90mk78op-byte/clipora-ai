@@ -1,0 +1,86 @@
+/** Postgres-backed queue: claim, chaining, retry with backoff, final failure. Needs TEST_DATABASE_URL. */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import { enqueueProjectJob } from '../apps/api/jobsService';
+import { claimNextJob, postgresQueue, processOneJob } from '../workers/media-worker/pgWorker';
+import type { WorkerDeps } from '../workers/media-worker/processors';
+
+const DB_URL = process.env.TEST_DATABASE_URL;
+const suite = DB_URL ? describe : describe.skip;
+
+suite('postgres job queue', () => {
+  let pool: pg.Pool;
+  let userId: string;
+
+  async function newProjectWithTranscript() {
+    const p = await pool.query(
+      `INSERT INTO projects (owner_user_id, title, settings_json) VALUES ($1, 'q', '{"minDuration":10,"maxDuration":20,"targetCount":2}') RETURNING id`,
+      [userId]
+    );
+    const id = p.rows[0].id;
+    await pool.query(
+      `INSERT INTO source_media (project_id, provider, storage_key, rights_confirmed) VALUES ($1, 'upload', 'k', TRUE)`,
+      [id]
+    );
+    const segments = Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `Line ${i}.` }));
+    await pool.query(`INSERT INTO transcripts (project_id, language, segments) VALUES ($1, 'en', $2::jsonb)`, [id, JSON.stringify(segments)]);
+    return id;
+  }
+
+  const deps = (scorer: WorkerDeps['scorer']): WorkerDeps => ({
+    db: pool,
+    queue: postgresQueue,
+    storage: { downloadToFile: async () => {}, uploadFile: async () => {} },
+    transcriber: { transcribe: async () => ({ language: 'en', segments: [] }) },
+    scorer,
+    downloadRemote: async () => '',
+    maxSourceMinutes: 60,
+  });
+
+  beforeAll(async () => {
+    pool = new pg.Pool({ connectionString: DB_URL });
+    await pool.query('TRUNCATE users, projects CASCADE');
+    userId = (await pool.query(`INSERT INTO users (display_name, email) VALUES ('q', 'q@example.com') RETURNING id`)).rows[0].id;
+  });
+  afterAll(async () => pool?.end());
+
+  it('runs a queued analyze job to completion', async () => {
+    const projectId = await newProjectWithTranscript();
+    await enqueueProjectJob(pool, postgresQueue, { projectId, actorUserId: userId, actorRole: 'user', jobType: 'analyze', idempotencyKey: 'analyze-1' });
+
+    const scorer = {
+      scoreAndEnrich: async (prompt: string) =>
+        JSON.parse(prompt).candidates.slice(0, 1).map((c: any) => ({
+          startTime: c.start, endTime: c.end, score: 80, rationale: 'r', transcript: c.text, title: 't', description: 'd',
+        })),
+    };
+    expect(await processOneJob(deps(scorer))).toBe(true);
+    expect(await processOneJob(deps(scorer))).toBe(false); // queue now empty
+
+    const job = await pool.query(`SELECT status, progress, attempts FROM analysis_jobs WHERE project_id = $1`, [projectId]);
+    expect(job.rows[0]).toMatchObject({ status: 'completed', progress: 100, attempts: 1 });
+    const project = await pool.query(`SELECT status FROM projects WHERE id = $1`, [projectId]);
+    expect(project.rows[0].status).toBe('completed');
+  });
+
+  it('retries transient failures with backoff, then fails for good', async () => {
+    const projectId = await newProjectWithTranscript();
+    await enqueueProjectJob(pool, postgresQueue, { projectId, actorUserId: userId, actorRole: 'user', jobType: 'analyze', idempotencyKey: 'analyze-2' });
+    const flaky = { scoreAndEnrich: async () => { throw new Error('LLM_RATE_LIMITED'); } };
+
+    expect(await processOneJob(deps(flaky))).toBe(true);
+    let job = (await pool.query(`SELECT id, status, attempts, error_code, run_after > NOW() AS delayed FROM analysis_jobs WHERE project_id = $1`, [projectId])).rows[0];
+    expect(job).toMatchObject({ status: 'queued', attempts: 1, error_code: 'LLM_RATE_LIMITED', delayed: true });
+    expect(await claimNextJob(pool)).toBeNull(); // not runnable until backoff passes
+
+    // Fast-forward the backoff twice more.
+    for (let i = 0; i < 2; i++) {
+      await pool.query(`UPDATE analysis_jobs SET run_after = NOW() WHERE id = $1`, [job.id]);
+      await processOneJob(deps(flaky));
+    }
+    job = (await pool.query(`SELECT status, attempts, error_code FROM analysis_jobs WHERE id = $1`, [job.id])).rows[0];
+    expect(job).toMatchObject({ status: 'failed', attempts: 3, error_code: 'LLM_RATE_LIMITED' });
+    const project = await pool.query(`SELECT status FROM projects WHERE id = $1`, [projectId]);
+    expect(project.rows[0].status).toBe('failed');
+  });
+});

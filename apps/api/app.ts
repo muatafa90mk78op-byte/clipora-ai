@@ -155,6 +155,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       googleClientId: config.GOOGLE_CLIENT_ID ?? null,
       nonce,
       devAuth: Boolean(config.DEV_AUTH) && config.NODE_ENV !== 'production',
+      passwordAuth: Boolean(config.ACCESS_PASSWORD),
     };
   });
 
@@ -187,6 +188,24 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     await db.query(`INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'LOGIN', 'user', $1)`, [userId]);
     return { ok: true };
   });
+
+  if (config.ACCESS_PASSWORD) {
+    const expected = crypto.createHash('sha256').update(config.ACCESS_PASSWORD).digest();
+    app.post('/api/auth/password', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (req, reply) => {
+      const { password } = z.object({ password: z.string().min(1).max(200) }).parse(req.body);
+      const given = crypto.createHash('sha256').update(password).digest();
+      if (!crypto.timingSafeEqual(given, expected)) throw new HttpError(401, 'WRONG_PASSWORD');
+      const userId = await upsertUserForIdentity(db, {
+        provider: 'password',
+        subject: config.OWNER_EMAIL,
+        email: config.OWNER_EMAIL,
+        emailVerified: true,
+        name: config.OWNER_EMAIL.split('@')[0],
+      });
+      setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+      return { ok: true };
+    });
+  }
 
   if (config.DEV_AUTH && config.NODE_ENV !== 'production') {
     app.post('/api/auth/dev', async (req, reply) => {

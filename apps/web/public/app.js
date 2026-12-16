@@ -93,6 +93,18 @@ async function renderLogin() {
     window.google.accounts.id.renderButton(btnHost, { theme: 'filled_black', size: 'large', text: 'signin_with', locale: state.locale });
   }
 
+  if (cfg.passwordAuth) {
+    const pw = h('input', { type: 'password', placeholder: t('password'), class: 'ltr', autocomplete: 'current-password' });
+    const submit = async () => {
+      try {
+        await api('/api/auth/password', { method: 'POST', body: { password: pw.value } });
+        await boot();
+      } catch (e) { fail(e); }
+    };
+    pw.addEventListener('keydown', (ev) => ev.key === 'Enter' && submit());
+    box.append(h('div', { class: 'card row' }, pw, h('button', { class: 'btn', text: t('signIn'), onclick: submit })));
+  }
+
   if (cfg.devAuth) {
     const name = h('input', { placeholder: t('name'), value: 'Dev User' });
     const email = h('input', { placeholder: t('email'), type: 'email', value: 'dev@example.com', class: 'ltr' });
