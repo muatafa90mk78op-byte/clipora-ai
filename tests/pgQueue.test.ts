@@ -14,7 +14,7 @@ suite('postgres job queue', () => {
 
   async function newProjectWithTranscript() {
     const p = await pool.query(
-      `INSERT INTO projects (owner_user_id, title, settings_json) VALUES ($1, 'q', '{"minDuration":10,"maxDuration":20,"targetCount":2}') RETURNING id`,
+      `INSERT INTO projects (owner_user_id, title, settings_json) VALUES ($1, 'q', '{"minDuration":10,"maxDuration":20,"targetCount":2,"autoExport":false}') RETURNING id`,
       [userId]
     );
     const id = p.rows[0].id;
@@ -61,6 +61,25 @@ suite('postgres job queue', () => {
     expect(job.rows[0]).toMatchObject({ status: 'completed', progress: 100, attempts: 1 });
     const project = await pool.query(`SELECT status FROM projects WHERE id = $1`, [projectId]);
     expect(project.rows[0].status).toBe('completed');
+  });
+
+  it('chains a batch export of every reel after analysis unless auto-export is off', async () => {
+    const projectId = await newProjectWithTranscript();
+    await pool.query(`UPDATE projects SET settings_json = settings_json - 'autoExport' || '{"aspectRatio":"1:1"}' WHERE id = $1`, [projectId]);
+    await enqueueProjectJob(pool, postgresQueue, { projectId, actorUserId: userId, actorRole: 'user', jobType: 'analyze', idempotencyKey: 'analyze-chain' });
+    const scorer = {
+      scoreAndEnrich: async (prompt: string) =>
+        JSON.parse(prompt).candidates.slice(0, 1).map((c: any) => ({
+          startTime: c.start, endTime: c.end, score: 80, rationale: 'r', transcript: c.text, title: 't', description: 'd', hook: '  "A bold hook"  ',
+        })),
+    };
+    expect(await processOneJob(deps(scorer))).toBe(true);
+    const jobs = await pool.query(`SELECT job_type, status, payload FROM analysis_jobs WHERE project_id = $1 ORDER BY created_at`, [projectId]);
+    expect(jobs.rows.map((j) => [j.job_type, j.status])).toEqual([['analyze', 'completed'], ['render_batch', 'queued']]);
+    expect(jobs.rows[1].payload).toMatchObject({ aspectRatio: '1:1' });
+    expect((await pool.query(`SELECT status FROM projects WHERE id = $1`, [projectId])).rows[0].status).toBe('rendering');
+    expect((await pool.query(`SELECT hook_text FROM clip_candidates WHERE project_id = $1`, [projectId])).rows[0].hook_text).toBe('A bold hook');
+    await pool.query(`DELETE FROM analysis_jobs WHERE project_id = $1 AND job_type = 'render_batch'`, [projectId]);
   });
 
   it('retries transient failures with backoff, then fails for good', async () => {

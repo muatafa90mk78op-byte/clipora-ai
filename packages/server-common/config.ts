@@ -54,6 +54,8 @@ const EnvSchema = z.object({
   YTDLP_PATH: z.string().default('yt-dlp'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
   // x264 speed/size trade-off; use veryfast or ultrafast on small machines.
+  // Longest side of exported clips; 1280 (720p) renders fast on small machines, 1920 for full HD.
+  RENDER_MAX_SIDE: z.coerce.number().int().min(480).max(1920).default(1920),
   FFMPEG_PRESET: z.enum(['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium']).default('medium'),
 });
 

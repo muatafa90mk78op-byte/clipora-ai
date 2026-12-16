@@ -45,7 +45,7 @@ export interface AppDeps {
   queue: JobQueue;
   storage: {
     uploadStream(key: string, body: Readable, contentType: string): Promise<void>;
-    presignDownload(key: string, filename: string): Promise<string>;
+    presignDownload(key: string, filename: string, expiresInSeconds?: number, inline?: boolean): Promise<string>;
   };
   verifyGoogleIdToken(idToken: string, nonce: string): Promise<VerifiedGoogleProfile>;
   validateMediaUrl?: typeof validateAndResolveMediaUrl;
@@ -72,6 +72,9 @@ const SettingsSchema = z
     aspectRatio: z.enum(ASPECT_RATIOS).default('9:16'),
     captions: z.boolean().default(true),
     captionLanguage: z.enum(['original', ...LOCALES]).default('original'),
+    framing: z.enum(['blur', 'fill', 'fit']).default('blur'),
+    hookTitle: z.boolean().default(true),
+    autoExport: z.boolean().default(true),
   })
   .strict()
   .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });
@@ -522,7 +525,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         [project.id]
       ),
       db.query(
-        `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank, c.score_breakdown,
+        `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank, c.score_breakdown, c.hook_text,
                 COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution,
                          'durationSeconds', a.duration_seconds)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
            FROM clip_candidates c LEFT JOIN rendered_assets a ON a.clip_id = c.id
@@ -681,7 +684,26 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return reply.code(202).send(result);
   });
 
-  app.get<{ Params: { id: string; clipId: string }; Querystring: { aspectRatio?: string } }>(
+  app.post<{ Params: { id: string } }>('/api/projects/:id/render-all', async (req, reply) => {
+    const user = requireUser(req);
+    const project = await loadOwnedProject(db, req.params.id, user);
+    assertEditable(project);
+    const { aspectRatio } = z.object({ aspectRatio: z.enum(ASPECT_RATIOS) }).parse(req.body);
+    const clips = await db.query(`SELECT 1 FROM clip_candidates WHERE project_id = $1 LIMIT 1`, [project.id]);
+    if (!clips.rows[0]) throw new HttpError(404, 'CLIP_NOT_FOUND');
+    const result = await enqueueProjectJob(db, deps.queue, {
+      projectId: project.id,
+      actorUserId: user.id,
+      actorRole: user.role,
+      jobType: 'render_batch',
+      idempotencyKey: idempotencyKeyFrom(req),
+      payload: { aspectRatio },
+    });
+    if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
+    return reply.code(202).send(result);
+  });
+
+  app.get<{ Params: { id: string; clipId: string }; Querystring: { aspectRatio?: string; inline?: string } }>(
     '/api/projects/:id/clips/:clipId/download',
     async (req, reply) => {
       const user = requireUser(req);
@@ -693,6 +715,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         [req.params.clipId, project.id, aspectRatio]
       );
       if (!asset.rows[0]) throw new HttpError(404, 'RENDER_NOT_FOUND');
+      if (req.query.inline === '1') {
+        // In-page preview: plays in the browser, not counted as an export.
+        const url = await deps.storage.presignDownload(asset.rows[0].storage_key, 'preview.mp4', 3600, true);
+        return reply.header('Cache-Control', 'private, max-age=1800').redirect(url, 302);
+      }
       await db.query(
         `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)
          VALUES ($1, $2, $3, 'export_count', 1)`,

@@ -310,7 +310,7 @@ suite('integration: API + media pipeline', () => {
         scoreAndEnrich: async (prompt: string) => {
           const { candidates } = JSON.parse(prompt);
           return candidates.filter((c: any) => c.start % 15 === 0).map((c: any, i: number) => ({
-            startTime: c.start, endTime: c.end, score: 90 - i * 10, rationale: 'بداية قوية', transcript: c.text, title: `مقطع ${i + 1}`, description: 'وصف',
+            startTime: c.start, endTime: c.end, score: 90 - i * 10, rationale: 'بداية قوية', transcript: c.text, title: `مقطع ${i + 1}`, description: 'وصف', hook: `هوك قوي ${i + 1}`,
             breakdown: { hook: 95, completeness: 80, clarity: 85, standalone: 70 },
           }));
         },
@@ -333,26 +333,38 @@ suite('integration: API + media pipeline', () => {
     await runJob(deps, analyze.data, { isFinal: false });
 
     let detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
-    expect(detail.project.status).toBe('completed');
+    // Analysis hands straight over to the batch export of every reel.
+    expect(detail.project.status).toBe('rendering');
     expect(Number(detail.source.duration_seconds)).toBeCloseTo(30, 0);
     expect(detail.clips.length).toBe(2);
     expect(detail.clips[0].title).toBe('مقطع 1');
+    expect(detail.clips[0].hook_text).toBe('هوك قوي 1');
     expect(detail.clips[0].score_breakdown).toEqual({ hook: 95, completeness: 80, clarity: 85, standalone: 70 });
-    expect(detail.jobs.every((j: any) => j.status === 'completed')).toBe(true);
 
-    // ---- render the top clip
+    const batch = queued.find((q) => q.name === 'render_batch' && q.data.projectId === id)!;
+    expect(batch.data.aspectRatio).toBe('9:16');
+    await runJob({ ...deps, renderMaxSide: 1280 }, batch.data, { isFinal: false });
+
+    detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
+    expect(detail.project.status).toBe('completed');
+    expect(detail.jobs.every((j: any) => j.status === 'completed')).toBe(true);
+    for (const c of detail.clips) expect(c.renders).toEqual([expect.objectContaining({ aspectRatio: '9:16', resolution: '720x1280' })]);
+    // Arabic speech, English captions requested: each reel's cues were sent for translation.
+    expect(translations).toHaveLength(2);
+    expect(translations[0].target).toBe('en');
+    expect(translations[0].lines.join(' ')).toContain('جملة');
+
+    // ---- re-export the top clip in another size
     const clipId = detail.clips[0].id;
-    const renderRes = await app.inject({ method: 'POST', url: `/api/projects/${id}/clips/${clipId}/render`, headers: alice, payload: { aspectRatio: '9:16' } });
+    const renderRes = await app.inject({ method: 'POST', url: `/api/projects/${id}/clips/${clipId}/render`, headers: alice, payload: { aspectRatio: '1:1' } });
     expect(renderRes.statusCode).toBe(202);
     const render = queued.find((q) => q.name === 'render' && q.data.clipId === clipId)!;
     await runJob(deps, render.data, { isFinal: false });
-
     detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
-    expect(detail.clips[0].renders).toEqual([expect.objectContaining({ aspectRatio: '9:16', resolution: '1080x1920' })]);
-    // Arabic speech, English captions requested: the clip's cues were sent for translation.
-    expect(translations).toHaveLength(1);
-    expect(translations[0].target).toBe('en');
-    expect(translations[0].lines.join(' ')).toContain('جملة');
+    expect(detail.clips[0].renders.map((r: any) => r.aspectRatio).sort()).toEqual(['1:1', '9:16']);
+
+    const preview = await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${clipId}/download?aspectRatio=9:16&inline=1`, headers: alice });
+    expect(preview.statusCode).toBe(302);
 
     const dl = await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${clipId}/download?aspectRatio=9:16`, headers: alice });
     expect(dl.statusCode).toBe(302);

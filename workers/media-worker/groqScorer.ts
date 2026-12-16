@@ -12,6 +12,7 @@ const ClipsSchema = z.object({
       transcript: z.string(),
       title: z.string(),
       description: z.string(),
+      hook: z.string().optional().catch(undefined),
       breakdown: z
         .object({ hook: z.coerce.number(), completeness: z.coerce.number(), clarity: z.coerce.number(), standalone: z.coerce.number() })
         .optional()
@@ -21,7 +22,7 @@ const ClipsSchema = z.object({
 });
 
 const JSON_SHAPE_HINT = `Reply with ONLY a JSON object of this exact shape, no prose:
-{"clips":[{"startTime":number,"endTime":number,"score":number,"rationale":string,"transcript":string,"title":string,"description":string,"breakdown":{"hook":number,"completeness":number,"clarity":number,"standalone":number}}]}`;
+{"clips":[{"startTime":number,"endTime":number,"score":number,"rationale":string,"transcript":string,"title":string,"description":string,"hook":string,"breakdown":{"hook":number,"completeness":number,"clarity":number,"standalone":number}}]}`;
 
 /**
  * Free-tier clip scorer using Groq's OpenAI-compatible chat completions endpoint.

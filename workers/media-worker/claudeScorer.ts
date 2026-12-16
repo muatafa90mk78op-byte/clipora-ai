@@ -13,6 +13,7 @@ const ClipsSchema = z.object({
       rationale: z.string().describe('One or two sentences on why this works as a standalone short'),
       transcript: z.string().describe('The candidate text, lightly cleaned'),
       title: z.string().describe('Short, honest title, no clickbait claims'),
+      hook: z.string().optional().describe('Punchy on-screen headline, 3 to 8 words, accurate'),
       description: z.string().describe('One or two sentence post description'),
       breakdown: z
         .object({

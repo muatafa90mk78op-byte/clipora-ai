@@ -15,6 +15,8 @@ export interface RankedClip {
   transcript: string;
   title: string;
   description: string;
+  /** Short on-screen headline shown on top of the reel. */
+  hook?: string;
   /** Per-criterion 0-100 scores that explain the overall score. */
   breakdown?: ScoreBreakdown;
 }
@@ -33,6 +35,12 @@ export function sanitizeBreakdown(b: Partial<ScoreBreakdown> | undefined | null)
   const keys = ['hook', 'completeness', 'clarity', 'standalone'] as const;
   if (!keys.every((k) => Number.isFinite(Number(b[k])))) return undefined;
   return { hook: clampScore(b.hook), completeness: clampScore(b.completeness), clarity: clampScore(b.clarity), standalone: clampScore(b.standalone) };
+}
+
+export function sanitizeHook(h: unknown): string | undefined {
+  if (typeof h !== 'string') return undefined;
+  const text = h.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^["'«“]+|["'»”]+$/g, '');
+  return text ? text.slice(0, 80) : undefined;
 }
 
 export interface CandidateWindow {
@@ -105,7 +113,7 @@ export async function generateAndRankClips(params: {
 
   const prompt = JSON.stringify({
     instruction:
-      'Score candidate segments for hook strength, narrative completeness, clarity, and standalone value. Explain rationale in plain language. Never claim guaranteed virality.',
+      'Pick the best moments for vertical short-form reels. Prefer segments whose first sentence grabs attention (a question, a bold claim, a surprising fact, a strong emotion) and that end on a complete thought. Score hook strength, narrative completeness, clarity, and standalone value. For each clip write a punchy on-screen hook headline. Explain rationale in plain language. Never claim guaranteed virality.',
     outputLanguage: params.outputLanguage,
     maxCandidates: params.targetCount,
     candidates: windows,
@@ -115,7 +123,7 @@ export async function generateAndRankClips(params: {
 
   const valid = scored
     .filter((clip) => isValidClip(clip, windows, params.minDuration, params.maxDuration))
-    .map((clip) => ({ ...clip, breakdown: sanitizeBreakdown(clip.breakdown) }));
+    .map((clip) => ({ ...clip, hook: sanitizeHook(clip.hook), breakdown: sanitizeBreakdown(clip.breakdown) }));
 
   const deduplicated: RankedClip[] = [];
   for (const clip of valid.sort((a, b) => b.score - a.score)) {

@@ -13,9 +13,9 @@ describe('captions', () => {
       10,
       20
     );
-    expect(cues).toHaveLength(2);
-    expect(cues[0]).toMatchObject({ start: 0, end: 3, text: 'one two three four five six' });
-    expect(cues[1].end).toBeCloseTo(6);
+    expect(cues).toHaveLength(3);
+    expect(cues[0]).toMatchObject({ start: 0, end: 2, text: 'one two three four' });
+    expect(cues[2].end).toBeCloseTo(6);
     expect(cues.every((c) => c.start >= 0 && c.end <= 10)).toBe(true);
   });
 
@@ -41,5 +41,22 @@ describe('score breakdown', () => {
     });
     expect(sanitizeBreakdown({ hook: 10 } as never)).toBeUndefined();
     expect(sanitizeBreakdown(undefined)).toBeUndefined();
+  });
+
+  it('adds the hook headline as a top box for the whole clip', () => {
+    const ass = buildAssSubtitles([{ start: 0, end: 2, text: 'hello' }], 720, 1280, { hook: 'The {secret} hook', durationSeconds: 30 });
+    expect(ass).toContain('Style: Hook,');
+    expect(ass).toMatch(/Dialogue: 1,0:00:00\.00,0:00:30\.00,Hook,,0,0,0,,The \(secret\) hook/);
+  });
+});
+
+describe('reel framing', () => {
+  it('sizes outputs and builds filters for each framing mode', async () => {
+    const { outputDimensions, framingFilter } = await import('../workers/media-worker/mediaPipeline');
+    expect(outputDimensions('9:16', 1280)).toEqual({ w: 720, h: 1280 });
+    expect(outputDimensions('16:9')).toEqual({ w: 1920, h: 1080 });
+    expect(framingFilter('fill', 720, 1280)).toContain('crop=720:1280');
+    expect(framingFilter('fit', 720, 1280)).toContain('pad=720:1280');
+    expect(framingFilter('blur', 720, 1280)).toMatch(/split=2.*boxblur.*overlay/);
   });
 });

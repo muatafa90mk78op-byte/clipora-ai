@@ -115,9 +115,9 @@ function renderNav() {
     h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navMain') }),
       NAV.map((n) => item(n))),
-    state.user.isOwner ? h('div', { class: 'side-group' },
+    ...(state.user.isOwner ? [h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navOwner') }),
-      OWNER_NAV.map((n) => item(n, n[0] === '#/admin/reports' && state.openReports ? String(state.openReports) : null))) : null,
+      OWNER_NAV.map((n) => item(n, n[0] === '#/admin/reports' && state.openReports ? String(state.openReports) : null)))] : []),
     h('div', { class: 'side-plan' },
       h('div', { class: 'side-plan-head' }, h('b', { text: state.user.isOwner ? t('planOwner') : t('planFree') }), h('span', { class: 'badge completed', text: t('codeActive') })),
       h('p', { text: state.user.isOwner ? t('planOwnerSub') : t('planFreeSub') }),
@@ -219,6 +219,11 @@ function loadScript(src) {
   });
 }
 
+function framingSelect(value) {
+  return h('select', {}, [['blur', 'framingBlur'], ['fill', 'framingFill'], ['fit', 'framingFit']]
+    .map(([v, k]) => h('option', { value: v, text: t(k), selected: (value || 'blur') === v })));
+}
+
 // ---------------- home + projects ----------------
 const loadDefaults = () => { try { return JSON.parse(localStorage.getItem('clipora.defaults') || '{}'); } catch { return {}; } };
 
@@ -238,8 +243,8 @@ function newProjectCard() {
       const d = loadDefaults();
       const settings = { outputLanguage: state.locale };
       for (const k of ['minDuration', 'maxDuration', 'targetCount']) if (Number.isInteger(d[k])) settings[k] = d[k];
-      for (const k of ['aspectRatio', 'captionLanguage']) if (typeof d[k] === 'string') settings[k] = d[k];
-      if (typeof d.captions === 'boolean') settings.captions = d.captions;
+      for (const k of ['aspectRatio', 'captionLanguage', 'framing']) if (typeof d[k] === 'string') settings[k] = d[k];
+      for (const k of ['captions', 'hookTitle', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
       const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings } });
       location.hash = `#/p/${project.id}`;
     } catch (e) { fail(e); }
@@ -325,7 +330,8 @@ const STAGES = [
   ['importing', ['queued', 'importing', 'validating']],
   ['transcribing', ['transcribing']],
   ['analyzing', ['analyzing']],
-  ['completed', ['rendering', 'quality_checking', 'completed']],
+  ['exporting', ['rendering', 'quality_checking']],
+  ['completed', ['completed']],
 ];
 
 function stepper(status, progress) {
@@ -449,6 +455,9 @@ async function renderProject(id) {
   const capLang = h('select', {},
     h('option', { value: 'original', text: t('captionOriginal'), selected: (s.captionLanguage ?? 'original') === 'original' }),
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: s.captionLanguage === code })));
+  const framing = framingSelect(s.framing);
+  const hookTitle = h('input', { type: 'checkbox', id: 'hook-title', checked: s.hookTitle !== false });
+  const autoExport = h('input', { type: 'checkbox', id: 'auto-export', checked: s.autoExport !== false });
   const settingsCard = h('div', { class: 'card' },
     h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '⚙️' }), h('h2', { text: t('settings') }))),
     h('div', { class: 'fields' },
@@ -457,26 +466,40 @@ async function renderProject(id) {
       h('label', { class: 'field' }, h('span', { text: t('targetCount') }), count),
       h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), aspect),
       h('label', { class: 'field' }, h('span', { text: t('outputLanguage') }), lang),
-      h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang)),
-    h('label', { class: 'check', for: 'captions', style: 'margin:16px 0' }, captions, h('span', { text: t('captionsOn') })),
+      h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
+      h('label', { class: 'field span-all' }, h('span', { text: t('framingLabel') }), framing)),
+    h('div', { class: 'stack', style: 'margin:16px 0; gap:10px' },
+      h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
+      h('label', { class: 'check', for: 'hook-title' }, hookTitle, h('span', { text: t('hookTitleOn') })),
+      h('label', { class: 'check', for: 'auto-export' }, autoExport, h('span', { text: t('autoExportOn') }))),
     h('button', { class: 'btn secondary', style: 'width:100%', text: t('saveSettings'), disabled: busy, onclick: async () => {
       try {
         await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: {
           minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
-          aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value } } });
+          aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
+          framing: framing.value, hookTitle: hookTitle.checked, autoExport: autoExport.checked } } });
         toast(`✓ ${t('saved')}`);
       } catch (e) { fail(e); }
     } }));
 
-  // ---- clips
+  // ---- clips (reels)
+  const mainAspect = ASPECTS.includes(s.aspectRatio) ? s.aspectRatio : '9:16';
+  const exporting = ['rendering', 'quality_checking'].includes(project.status) || (busy && clips.length > 0);
+  const previewUrl = (c, a) => `/api/projects/${id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(a)}&inline=1`;
+  const downloadUrl = (c, a) => `/api/projects/${id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(a)}`;
   const clipCards = clips.map((c) => {
-    const pick = h('select', { class: 'compact' }, ASPECTS.map((a) => h('option', { value: a, text: a, selected: (s.aspectRatio ?? '9:16') === a })));
     const renderedFor = (a) => c.renders.find((r) => r.aspectRatio === a);
-    const dlWrap = h('div', { class: 'rendered' });
-    const refreshDl = () => dlWrap.replaceChildren(...c.renders.map((r) =>
-      h('a', { class: 'btn success sm', href: `/api/projects/${id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(r.aspectRatio)}`, text: `⬇ ${r.aspectRatio}` })));
-    refreshDl();
-    const exportBtn = h('button', { class: 'btn sm', disabled: busy, text: `🎬 ${t('exportMp4')}`, onclick: async () => {
+    const shown = renderedFor(mainAspect) ? mainAspect : c.renders[0]?.aspectRatio;
+    const ratioClass = `r-${(shown || mainAspect).replace(':', 'x')}`;
+    const media = shown
+      ? h('div', { class: `reel-media ${ratioClass}` },
+          h('video', { src: previewUrl(c, shown), controls: true, preload: 'metadata', playsinline: true }))
+      : h('div', { class: `reel-media placeholder ${ratioClass}` },
+          h('div', { class: 'ph-hook', text: c.hook_text || c.title || '' }),
+          h('div', { class: 'ph-state' }, exporting ? h('span', { class: 'spinner' }) : null, h('span', { text: exporting ? t('reelPreparing') : t('reelNotExported') })));
+
+    const pick = h('select', { class: 'compact' }, ASPECTS.map((a) => h('option', { value: a, text: a, selected: mainAspect === a })));
+    const exportBtn = h('button', { class: 'btn secondary sm', disabled: busy, text: '', onclick: async () => {
       exportBtn.disabled = true;
       try {
         await api(`/api/projects/${id}/clips/${c.id}/render`, { method: 'POST', body: { aspectRatio: pick.value }, headers: { 'Idempotency-Key': `render-${crypto.randomUUID()}` } });
@@ -484,34 +507,60 @@ async function renderProject(id) {
         route();
       } catch (e) { fail(e); exportBtn.disabled = false; }
     } });
-    pick.addEventListener('change', () => { exportBtn.textContent = renderedFor(pick.value) ? `↻ ${t('reExport')}` : `🎬 ${t('exportMp4')}`; });
-    pick.dispatchEvent(new Event('change'));
-    return h('article', { class: 'clip' },
-      h('div', { class: 'clip-head' },
-        h('div', { class: 'rank', text: `#${c.rank}` }),
-        h('div', {},
-          h('h3', { text: c.title || '' }),
-          h('div', { class: 'chips' },
-            h('span', { class: 'chip ltr', text: `⏱ ${fmtTime(c.start_time)} → ${fmtTime(c.end_time)}` }),
-            h('span', { class: 'chip', text: `${Math.round(Number(c.end_time) - Number(c.start_time))} ${t('seconds')}` }))),
-        scoreRing(c.score)),
-      c.score_breakdown ? scoreBars(c.score_breakdown) : null,
-      c.description ? h('p', { text: c.description }) : null,
-      c.rationale ? h('div', { class: 'why' }, h('b', { text: `💡 ${t('why')} ` }), c.rationale) : null,
-      c.transcript ? h('details', {}, h('summary', { text: t('showTranscript') }), h('p', { text: c.transcript })) : null,
-      h('div', { class: 'clip-actions' }, pick, exportBtn, dlWrap));
+    const syncBtn = () => { exportBtn.textContent = renderedFor(pick.value) ? `↻ ${t('reExport')}` : `🎬 ${t('exportMp4')}`; };
+    pick.addEventListener('change', syncBtn); syncBtn();
+    const durationSec = Math.round(Number(c.end_time) - Number(c.start_time));
+
+    return h('article', { class: 'reel' },
+      media,
+      h('div', { class: 'reel-info' },
+        h('div', { class: 'reel-top' },
+          h('div', { class: 'rank', text: `#${c.rank}` }),
+          h('div', { class: 'grow' },
+            c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}` }), h('b', { text: c.hook_text })) : null,
+            h('h3', { text: c.title || '' }),
+            h('div', { class: 'chips' },
+              h('span', { class: 'chip ltr', text: `⏱ ${fmtTime(c.start_time)} → ${fmtTime(c.end_time)}` }),
+              h('span', { class: 'chip', text: `${durationSec} ${t('seconds')}` }))),
+          scoreRing(c.score)),
+        c.score_breakdown ? scoreBars(c.score_breakdown) : null,
+        c.rationale ? h('div', { class: 'why' }, h('b', { text: `💡 ${t('why')} ` }), c.rationale) : null,
+        c.description || c.transcript ? h('details', {}, h('summary', { text: t('showTranscript') }),
+          c.description ? h('p', { class: 'muted', text: c.description }) : null,
+          c.transcript ? h('p', { text: c.transcript }) : null) : null,
+        h('div', { class: 'clip-actions' },
+          shown ? h('a', { class: 'btn sm', href: downloadUrl(c, shown), text: `⬇ ${t('downloadReel')} ${shown}` }) : null,
+          c.renders.filter((r) => r.aspectRatio !== shown).map((r) => h('a', { class: 'btn ghost sm', href: downloadUrl(c, r.aspectRatio), text: `⬇ ${r.aspectRatio}` })),
+          h('span', { class: 'grow' }),
+          pick, exportBtn)));
   });
+
+  const readyCount = clips.filter((c) => c.renders.some((r) => r.aspectRatio === mainAspect)).length;
+  const downloadAll = readyCount ? h('button', { class: 'btn sm', type: 'button', text: `⬇ ${t('downloadAll')} (${readyCount})`, onclick: async () => {
+    for (const c of clips) {
+      if (!c.renders.some((r) => r.aspectRatio === mainAspect)) continue;
+      const a = h('a', { href: downloadUrl(c, mainAspect), download: '' });
+      document.body.append(a); a.click(); a.remove();
+      await new Promise((r) => setTimeout(r, 900));
+    }
+  } }) : null;
+  const exportAll = clips.length && !busy && readyCount < clips.length ? h('button', { class: 'btn secondary sm', type: 'button', text: `🎬 ${t('exportAll')} ${mainAspect}`, onclick: async (ev) => {
+    ev.currentTarget.disabled = true;
+    try { await api(`/api/projects/${id}/render-all`, { method: 'POST', body: { aspectRatio: mainAspect }, headers: { 'Idempotency-Key': `render-all-${crypto.randomUUID()}` } }); toast(t('renderQueued')); route(); }
+    catch (e) { fail(e); }
+  } }) : null;
 
   const clipsSection = h('div', { class: 'card' },
     h('div', { class: 'card-title' },
-      h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '✂️' }), h('div', {}, h('h2', { text: t('clips') }), h('div', { class: 'sub', text: t('disclaimer') }))),
-      clips.length ? h('span', { class: 'badge', text: `${clips.length}` }) : null),
-    clips.length ? h('div', { class: 'clips' }, clipCards)
-      : h('div', { class: 'empty' }, h('div', { class: 'big', text: busy ? '⏳' : '✂️' }), h('p', { text: busy ? t('clipsComing') : t('noClipsYet') })));
+      h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }), h('div', {}, h('h2', { text: t('reelsTitle') }), h('div', { class: 'sub', text: clips.length ? `${readyCount}/${clips.length} ${t('reelsReady')} · ${t('disclaimer')}` : t('disclaimer') }))),
+      h('div', { class: 'row' }, exportAll, downloadAll)),
+    clips.length ? h('div', { class: 'reels' }, clipCards)
+      : h('div', { class: 'empty' }, h('div', { class: 'big', text: busy ? '⏳' : '🎬' }), h('p', { text: busy ? t('clipsComing') : t('noClipsYet') })));
 
   // Preserve in-progress inputs across poll refreshes.
   const typing = document.activeElement && $app.contains(document.activeElement) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
-  if (!(typing && state.pollTimer)) {
+  const watching = [...$app.querySelectorAll('video')].some((v) => !v.paused);
+  if (!((typing || watching) && state.pollTimer)) {
     $app.replaceChildren(header, h('div', { class: 'project-layout', style: 'margin-top:16px' },
       h('div', {}, clipsSection),
       h('aside', { class: 'sticky-side' }, sourceCard, settingsCard)));
@@ -784,7 +833,7 @@ function renderAssistantPage() {
 
 // ---------------- settings ----------------
 function renderSettings() {
-  const d = { minDuration: 20, maxDuration: 60, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original', ...loadDefaults() };
+  const d = { minDuration: 20, maxDuration: 60, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original', framing: 'blur', hookTitle: true, autoExport: true, ...loadDefaults() };
   const num = (v, min, max) => h('input', { type: 'number', min: String(min), max: String(max), value: String(v) });
   const minD = num(d.minDuration, 5, 180), maxD = num(d.maxDuration, 10, 300), count = num(d.targetCount, 1, 20);
   const aspect = h('select', {}, ASPECTS.map((a) => h('option', { value: a, text: a, selected: a === d.aspectRatio })));
@@ -792,6 +841,9 @@ function renderSettings() {
     h('option', { value: 'original', text: t('captionOriginal'), selected: d.captionLanguage === 'original' }),
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: d.captionLanguage === code })));
   const captions = h('input', { type: 'checkbox', id: 'def-captions', checked: d.captions !== false });
+  const framing = framingSelect(d.framing);
+  const hookTitle = h('input', { type: 'checkbox', id: 'def-hook', checked: d.hookTitle !== false });
+  const autoExport = h('input', { type: 'checkbox', id: 'def-auto', checked: d.autoExport !== false });
   const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
   const seg = (current, options, onPick) => h('div', { class: 'segmented' }, options.map(([v, label]) =>
     h('button', { type: 'button', class: v === current ? 'on' : '', text: label, onclick: () => onPick(v) })));
@@ -823,10 +875,14 @@ function renderSettings() {
           h('label', { class: 'field' }, h('span', { text: t('maxDuration') }), maxD),
           h('label', { class: 'field' }, h('span', { text: t('targetCount') }), count),
           h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), aspect),
-          h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang)),
-        h('label', { class: 'check', for: 'def-captions', style: 'margin:16px 0' }, captions, h('span', { text: t('captionsOn') })),
+          h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
+          h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing)),
+        h('div', { class: 'stack', style: 'margin:16px 0; gap:10px' },
+          h('label', { class: 'check', for: 'def-captions' }, captions, h('span', { text: t('captionsOn') })),
+          h('label', { class: 'check', for: 'def-hook' }, hookTitle, h('span', { text: t('hookTitleOn') })),
+          h('label', { class: 'check', for: 'def-auto' }, autoExport, h('span', { text: t('autoExportOn') }))),
         h('button', { class: 'btn', type: 'button', text: t('saveSettings'), onclick: () => {
-          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value };
+          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, framing: framing.value, hookTitle: hookTitle.checked, autoExport: autoExport.checked };
           if (!(v.maxDuration > v.minDuration)) return toast(t('err_VALIDATION_FAILED'), true);
           localStorage.setItem('clipora.defaults', JSON.stringify(v)); toast(`✓ ${t('saved')}`);
         } }))));

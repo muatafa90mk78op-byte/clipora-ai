@@ -6,14 +6,14 @@ export interface CaptionCue {
   text: string;
 }
 
-const MAX_WORDS_PER_CUE = 6;
+const MAX_WORDS_PER_CUE = 4;
 
 /**
  * Cuts the transcript to the clip window and splits long segments into short cues
  * (a few words each, timed proportionally) so captions read well on short-form video.
  * Times are relative to the clip start.
  */
-export function buildCaptionCues(segments: TranscriptSegment[], clipStart: number, clipEnd: number): CaptionCue[] {
+export function buildCaptionCues(segments: TranscriptSegment[], clipStart: number, clipEnd: number, maxWords = MAX_WORDS_PER_CUE): CaptionCue[] {
   const cues: CaptionCue[] = [];
   for (const seg of segments) {
     const start = Math.max(seg.start, clipStart);
@@ -27,7 +27,7 @@ export function buildCaptionCues(segments: TranscriptSegment[], clipStart: numbe
     const lastWord = Math.ceil(((end - seg.start) / segDur) * words.length);
     const inside = words.slice(firstWord, Math.max(lastWord, firstWord + 1));
     const chunks: string[][] = [];
-    for (let i = 0; i < inside.length; i += MAX_WORDS_PER_CUE) chunks.push(inside.slice(i, i + MAX_WORDS_PER_CUE));
+    for (let i = 0; i < inside.length; i += maxWords) chunks.push(inside.slice(i, i + maxWords));
     const per = (end - start) / chunks.length;
     chunks.forEach((chunk, k) => {
       cues.push({
@@ -52,10 +52,23 @@ const assTime = (t: number) => {
 const assText = (text: string) =>
   text.replace(/[\r\n]+/g, ' ').replace(/\\/g, '⧵').replace(/\{/g, '(').replace(/\}/g, ')');
 
-export function buildAssSubtitles(cues: CaptionCue[], width: number, height: number): string {
-  const fontSize = Math.round(Math.min(width, height) * 0.072);
-  const marginV = Math.round(height * (height > width ? 0.16 : 0.08));
-  const outline = Math.max(2, Math.round(fontSize * 0.08));
+export function buildAssSubtitles(
+  cues: CaptionCue[],
+  width: number,
+  height: number,
+  opts: { hook?: string; durationSeconds?: number } = {}
+): string {
+  const vertical = height > width;
+  const fontSize = Math.round(Math.min(width, height) * (vertical ? 0.078 : 0.068));
+  const marginV = Math.round(height * (vertical ? 0.2 : 0.08));
+  const outline = Math.max(3, Math.round(fontSize * 0.11));
+  const hookSize = Math.round(Math.min(width, height) * (vertical ? 0.07 : 0.052));
+  const hookMarginV = Math.round(height * (vertical ? 0.1 : 0.06));
+  const side = Math.round(width * 0.07);
+  const hookEvent =
+    opts.hook && opts.durationSeconds
+      ? [`Dialogue: 1,${assTime(0)},${assTime(opts.durationSeconds)},Hook,,0,0,0,,${assText(opts.hook)}`]
+      : [];
   return [
     '[Script Info]',
     'ScriptType: v4.00+',
@@ -66,10 +79,13 @@ export function buildAssSubtitles(cues: CaptionCue[], width: number, height: num
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Default,Noto Sans Arabic,${fontSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${outline},1,2,${Math.round(width * 0.06)},${Math.round(width * 0.06)},${marginV},1`,
+    `Style: Default,Noto Sans Arabic,${fontSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H78000000,-1,0,0,0,100,100,0,0,1,${outline},2,2,${side},${side},${marginV},1`,
+    // Hook headline: dark text on a white box, top centre (BorderStyle 3 draws the box in OutlineColour).
+    `Style: Hook,Noto Sans Arabic,${hookSize},&H00141414,&H00141414,&H00FFFFFF,&H00000000,-1,0,0,0,100,100,0,0,3,${Math.round(hookSize * 0.35)},0,8,${side},${side},${hookMarginV},1`,
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...hookEvent,
     ...cues.map((c) => `Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Default,,0,0,0,,${assText(c.text)}`),
     '',
   ].join('\n');

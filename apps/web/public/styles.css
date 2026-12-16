@@ -207,8 +207,8 @@ input[type=file] { padding: 9px; }
 
 /* ---------- project page ---------- */
 .project-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
-.sticky-side { position: sticky; top: 78px; display: grid; gap: 16px; }
-.stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 18px; }
+.sticky-side { position: sticky; top: 78px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.stepper { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 18px; }
 .stepper .s { display: grid; gap: 8px; font-size: .84rem; color: var(--faint); }
 .stepper .s i { height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; display: block; }
 .stepper .s i b { display: block; height: 100%; width: 0; background: var(--gradient); transition: width .6s ease; }
@@ -223,7 +223,7 @@ input[type=file] { padding: 9px; }
 .dropzone .big { font-size: 1.8rem; }
 .dropzone small { color: var(--faint); }
 .source-now { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--border); font-size: .88rem; margin-bottom: 14px; overflow: hidden; }
-.source-now span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-now span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .clips { display: grid; gap: 14px; }
 .clip { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; display: grid; gap: 14px; }
@@ -418,6 +418,35 @@ button.chip.on { background: var(--gradient); color: #fff; border-color: transpa
   .report-shot img { width: 100%; max-height: 220px; }
   body.app-mode #logout-btn, body.app-mode .user-chip { display: none; }
   .topbar-actions { gap: 6px; }
+}
+
+
+/* ---------- reels (project results) ---------- */
+.reels { display: flex; flex-direction: column; gap: 16px; }
+.reel { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 20px; padding: 16px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
+.reel:hover { border-color: var(--border-strong); }
+.reel-media { width: 100%; border-radius: 14px; overflow: hidden; background: #000; align-self: start; position: relative; box-shadow: 0 18px 40px -20px rgba(0, 0, 0, .8); }
+.reel-media.r-9x16 { aspect-ratio: 9 / 16; } .reel-media.r-16x9 { aspect-ratio: 16 / 9; } .reel-media.r-1x1 { aspect-ratio: 1; } .reel-media.r-4x5 { aspect-ratio: 4 / 5; }
+.reel-media video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.reel-media.placeholder { display: flex; flex-direction: column; justify-content: space-between; padding: 18px 14px; text-align: center;
+  background: radial-gradient(120% 60% at 50% 0%, rgba(139, 92, 246, .45), transparent 70%), radial-gradient(120% 60% at 50% 100%, rgba(34, 211, 238, .25), transparent 70%), #0b0c12; }
+.ph-hook { background: #fff; color: #111; font-weight: 700; padding: 8px 10px; border-radius: 8px; font-size: .92rem; line-height: 1.5; }
+.ph-state { color: #cfd3e1; font-size: .85rem; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); border-top-color: #fff; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.reel-info { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.reel-top { display: flex; gap: 14px; align-items: flex-start; }
+.reel-top h3 { font-size: 1.05rem; margin: 4px 0 6px; }
+.hook-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 1.08rem; }
+.hook-tag { font-size: .72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--gradient); color: #fff; }
+.reel .clip-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 12px; border-top: 1px solid var(--border); }
+.span-all { grid-column: 1 / -1; }
+.project-layout > * { min-width: 0; }
+.card-title { flex-wrap: wrap; }
+@media (max-width: 1200px) { .reel { grid-template-columns: 190px minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .reel { grid-template-columns: 1fr; }
+  .reel-media.r-9x16 { max-width: 260px; margin: 0 auto; }
 }
 
 /* ---------- responsive ---------- */

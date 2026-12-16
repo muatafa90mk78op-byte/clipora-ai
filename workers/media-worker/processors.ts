@@ -13,7 +13,7 @@ import { transcribeMedia, type Transcriber } from './transcriber';
 export interface MediaJobData {
   jobId: string;
   projectId: string;
-  jobType: 'ingest' | 'analyze' | 'render';
+  jobType: 'ingest' | 'analyze' | 'render' | 'render_batch';
   clipId?: string;
   aspectRatio?: '9:16' | '16:9' | '1:1' | '4:5';
 }
@@ -31,6 +31,8 @@ export interface WorkerDeps {
   downloadRemote(rawUrl: string, workDir: string): Promise<string>;
   maxSourceMinutes: number;
   ffmpegPreset?: string;
+  /** Longest side of rendered clips in pixels. */
+  renderMaxSide?: number;
 }
 
 export class PermanentJobError extends Error {}
@@ -190,7 +192,7 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
 }
 
 /** Ranks clip candidates from the stored transcript with the LLM. */
-export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Promise<void> {
+export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Promise<boolean> {
   const { db } = deps;
   const project = await loadProject(db, data.projectId);
   await setProjectStatus(db, data.projectId, 'analyzing');
@@ -220,34 +222,55 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   let rank = 1;
   for (const c of clips) {
     await db.query(
-      `INSERT INTO clip_candidates (project_id, start_time, end_time, score, rationale, transcript, title, description, rank, score_breakdown)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)`,
+      `INSERT INTO clip_candidates (project_id, start_time, end_time, score, rationale, transcript, title, description, rank, score_breakdown, hook_text)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
       [data.projectId, c.startTime, c.endTime, c.score, c.rationale, c.transcript, c.title, c.description, rank++,
-       c.breakdown ? JSON.stringify(c.breakdown) : null]
+       c.breakdown ? JSON.stringify(c.breakdown) : null, c.hook ?? null]
     );
   }
   if (!clips.length) throw new PermanentJobError('NO_CLIPS_FOUND');
+
+  // Like the other sites: hand back finished reels, not just suggestions. One batch job downloads the source once.
+  if (settings.autoExport === false) return false;
+  await enqueueProjectJob(db, deps.queue, {
+    projectId: data.projectId,
+    actorUserId: project.owner_user_id,
+    actorRole: 'user',
+    jobType: 'render_batch',
+    idempotencyKey: `auto-render:${data.jobId}`,
+    payload: { aspectRatio: ASPECTS.includes(settings.aspectRatio) ? settings.aspectRatio : '9:16' },
+  });
+  return true;
 }
 
-/** Renders one clip to MP4 at the requested aspect ratio. */
-export async function processRender(deps: WorkerDeps, data: MediaJobData): Promise<void> {
-  const { db } = deps;
-  const project = await loadProject(db, data.projectId);
-  if (!data.clipId || !data.aspectRatio) throw new PermanentJobError('INVALID_RENDER_PAYLOAD');
+const ASPECTS = ['9:16', '16:9', '1:1', '4:5'];
 
-  const clipRes = await db.query(
-    `SELECT id, start_time, end_time, title FROM clip_candidates WHERE id = $1 AND project_id = $2`,
-    [data.clipId, data.projectId]
-  );
-  const clip = clipRes.rows[0];
-  if (!clip) throw new PermanentJobError('CLIP_NOT_FOUND');
+type Aspect = '9:16' | '16:9' | '1:1' | '4:5';
+type ProjectRow = Awaited<ReturnType<typeof loadProject>>;
+
+/** Renders one clip from an already-downloaded source and records the asset. */
+async function renderClipAsset(
+  deps: WorkerDeps,
+  project: ProjectRow,
+  clip: { id: string; start_time: string | number; end_time: string | number; title: string; hook_text?: string | null },
+  aspectRatio: Aspect,
+  input: string,
+  dir: string,
+  jobId: string
+): Promise<void> {
+  const { db } = deps;
+  const settings = project.settings_json ?? {};
+  const start = Number(clip.start_time);
+  const end = Number(clip.end_time);
+  const hook = settings.hookTitle !== false && clip.hook_text ? String(clip.hook_text) : undefined;
 
   // Burned-in captions (on unless the project turned them off), from the stored transcript.
   let captionsFor: ((w: number, h: number) => string | null) | undefined;
-  if ((project.settings_json ?? {}).captions !== false) {
-    const tr = await db.query(`SELECT segments FROM transcripts WHERE project_id = $1`, [data.projectId]);
-    let cues = buildCaptionCues(tr.rows[0]?.segments ?? [], Number(clip.start_time), Number(clip.end_time));
-    const target = (project.settings_json ?? {}).captionLanguage;
+  let cues: ReturnType<typeof buildCaptionCues> = [];
+  if (settings.captions !== false) {
+    const tr = await db.query(`SELECT segments, language FROM transcripts WHERE project_id = $1`, [project.id]);
+    cues = buildCaptionCues(tr.rows[0]?.segments ?? [], start, end);
+    const target = settings.captionLanguage;
     const spoken = spokenLanguageCode(tr.rows[0]?.language);
     if (cues.length && target && target !== 'original' && target !== spoken && deps.captionTranslator) {
       try {
@@ -258,52 +281,100 @@ export async function processRender(deps: WorkerDeps, data: MediaJobData): Promi
         console.error(`caption translation failed for clip ${clip.id}: ${(err as Error).message}`);
       }
     }
-    if (cues.length) captionsFor = (w, h) => buildAssSubtitles(cues, w, h);
   }
+  if (cues.length || hook) captionsFor = (w, h) => buildAssSubtitles(cues, w, h, { hook, durationSeconds: end - start });
+
+  const output = path.join(dir, `clip-${clip.id}.mp4`);
+  await renderClipMp4({
+    workDir: dir,
+    inputPath: input,
+    outputPath: output,
+    startSeconds: start,
+    endSeconds: end,
+    aspectRatio,
+    preset: deps.ffmpegPreset,
+    framing: ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'blur',
+    maxSide: deps.renderMaxSide,
+    captions: captionsFor,
+  });
+
+  const probe = await probeMediaFile(output);
+  if (Math.abs(probe.durationSeconds - (end - start)) > 1.5) throw new Error('RENDER_DURATION_MISMATCH');
+
+  const checksum = await sha256File(output);
+  const key = `projects/${project.id}/clips/${clip.id}-${aspectRatio.replace(':', 'x')}.mp4`;
+  await deps.storage.uploadFile(key, output, 'video/mp4');
+  await fs.rm(output, { force: true });
+
+  await db.query(
+    `INSERT INTO rendered_assets (clip_id, storage_key, format, resolution, duration_seconds, checksum_sha256, aspect_ratio)
+     VALUES ($1, $2, 'mp4', $3, $4, $5, $6)
+     ON CONFLICT (clip_id, aspect_ratio) DO UPDATE
+       SET storage_key = EXCLUDED.storage_key, resolution = EXCLUDED.resolution,
+           duration_seconds = EXCLUDED.duration_seconds, checksum_sha256 = EXCLUDED.checksum_sha256,
+           created_at = NOW()`,
+    [clip.id, key, `${probe.width}x${probe.height}`, probe.durationSeconds.toFixed(2), checksum, aspectRatio]
+  );
+  await db.query(
+    `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)
+     VALUES ($1, $2, $3, 'render_minutes', $4) ON CONFLICT (idempotency_key) DO NOTHING`,
+    [project.owner_user_id, project.id, `render:${jobId}:${clip.id}`, (probe.durationSeconds / 60).toFixed(3)]
+  );
+}
+
+const CLIP_COLUMNS = 'id, start_time, end_time, title, hook_text';
+
+/** Renders one clip to MP4 at the requested aspect ratio. */
+export async function processRender(deps: WorkerDeps, data: MediaJobData): Promise<void> {
+  const { db } = deps;
+  const project = await loadProject(db, data.projectId);
+  if (!data.clipId || !data.aspectRatio) throw new PermanentJobError('INVALID_RENDER_PAYLOAD');
+
+  const clipRes = await db.query(`SELECT ${CLIP_COLUMNS} FROM clip_candidates WHERE id = $1 AND project_id = $2`, [data.clipId, data.projectId]);
+  const clip = clipRes.rows[0];
+  if (!clip) throw new PermanentJobError('CLIP_NOT_FOUND');
 
   await setProjectStatus(db, data.projectId, 'rendering');
   await withWorkDir(async (dir) => {
     const input = path.join(dir, 'source');
-    const output = path.join(dir, 'clip.mp4');
     await deps.storage.downloadToFile(project.storage_key, input);
     await setJob(db, data.jobId, { progress: 30 });
-
-    await renderClipMp4({
-      workDir: dir,
-      inputPath: input,
-      outputPath: output,
-      startSeconds: Number(clip.start_time),
-      endSeconds: Number(clip.end_time),
-      aspectRatio: data.aspectRatio!,
-      preset: deps.ffmpegPreset,
-      captions: captionsFor,
-    });
-    await setJob(db, data.jobId, { progress: 75 });
-
-    await setProjectStatus(db, data.projectId, 'quality_checking');
-    const probe = await probeMediaFile(output);
-    const expected = Number(clip.end_time) - Number(clip.start_time);
-    if (Math.abs(probe.durationSeconds - expected) > 1.5) throw new Error('RENDER_DURATION_MISMATCH');
-
-    const checksum = await sha256File(output);
-    const key = `projects/${data.projectId}/clips/${clip.id}-${data.aspectRatio!.replace(':', 'x')}.mp4`;
-    await deps.storage.uploadFile(key, output, 'video/mp4');
-
-    await db.query(
-      `INSERT INTO rendered_assets (clip_id, storage_key, format, resolution, duration_seconds, checksum_sha256, aspect_ratio)
-       VALUES ($1, $2, 'mp4', $3, $4, $5, $6)
-       ON CONFLICT (clip_id, aspect_ratio) DO UPDATE
-         SET storage_key = EXCLUDED.storage_key, resolution = EXCLUDED.resolution,
-             duration_seconds = EXCLUDED.duration_seconds, checksum_sha256 = EXCLUDED.checksum_sha256,
-             created_at = NOW()`,
-      [clip.id, key, `${probe.width}x${probe.height}`, probe.durationSeconds.toFixed(2), checksum, data.aspectRatio]
-    );
-    await db.query(
-      `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)
-       VALUES ($1, $2, $3, 'render_minutes', $4) ON CONFLICT (idempotency_key) DO NOTHING`,
-      [project.owner_user_id, data.projectId, `render:${data.jobId}`, (probe.durationSeconds / 60).toFixed(3)]
-    );
+    await renderClipAsset(deps, project, clip, data.aspectRatio!, input, dir, data.jobId);
   });
+}
+
+/** Renders every clip of the project that has no file yet at this aspect ratio, downloading the source once. */
+export async function processRenderBatch(deps: WorkerDeps, data: MediaJobData): Promise<void> {
+  const { db } = deps;
+  const project = await loadProject(db, data.projectId);
+  const aspectRatio = (data.aspectRatio && ASPECTS.includes(data.aspectRatio) ? data.aspectRatio : '9:16') as Aspect;
+  const res = await db.query(
+    `SELECT ${CLIP_COLUMNS.split(', ').map((c) => 'c.' + c).join(', ')}
+       FROM clip_candidates c
+      WHERE c.project_id = $1
+        AND NOT EXISTS (SELECT 1 FROM rendered_assets a WHERE a.clip_id = c.id AND a.aspect_ratio = $2)
+      ORDER BY c.rank ASC NULLS LAST`,
+    [data.projectId, aspectRatio]
+  );
+  if (!res.rows.length) return;
+
+  await setProjectStatus(db, data.projectId, 'rendering');
+  let failed = 0;
+  await withWorkDir(async (dir) => {
+    const input = path.join(dir, 'source');
+    await deps.storage.downloadToFile(project.storage_key, input);
+    await setJob(db, data.jobId, { progress: 10 });
+    for (let i = 0; i < res.rows.length; i++) {
+      try {
+        await renderClipAsset(deps, project, res.rows[i], aspectRatio, input, dir, data.jobId);
+      } catch (err) {
+        failed++;
+        console.error(`batch render failed for clip ${res.rows[i].id}: ${(err as Error).message}`);
+      }
+      await setJob(db, data.jobId, { progress: 10 + Math.round(((i + 1) / res.rows.length) * 90) });
+    }
+  });
+  if (failed === res.rows.length) throw new Error('RENDER_FAILED');
 }
 
 function clamp(n: number, lo: number, hi: number): number {
@@ -325,13 +396,16 @@ export async function runJob(
   }, 60_000);
   heartbeat.unref?.();
   try {
+    let chained = false;
     if (data.jobType === 'ingest') await processIngest(deps, data);
-    else if (data.jobType === 'analyze') await processAnalyze(deps, data);
+    else if (data.jobType === 'analyze') chained = await processAnalyze(deps, data);
     else if (data.jobType === 'render') await processRender(deps, data);
+    else if (data.jobType === 'render_batch') await processRenderBatch(deps, data);
     else throw new PermanentJobError('UNKNOWN_JOB_TYPE');
 
     await setJob(db, data.jobId, { status: 'completed', progress: 100 });
-    if (data.jobType !== 'ingest') await setProjectStatus(db, data.projectId, 'completed');
+    // Ingest chains into analysis, and analysis into the batch export: the project stays busy until the reels exist.
+    if (data.jobType !== 'ingest') await setProjectStatus(db, data.projectId, chained ? 'rendering' : 'completed');
   } catch (err) {
     const permanent = err instanceof PermanentJobError;
     const code = err instanceof Error && /^[A-Z0-9_]+$/.test(err.message) ? err.message : 'INTERNAL_ERROR';
@@ -349,7 +423,7 @@ export async function runJob(
     if (permanent || attempt.isFinal) {
       await setJob(db, data.jobId, { status: 'failed', errorCode: code });
       // A failed render leaves the analysed project usable; other failures mark the project failed.
-      await setProjectStatus(db, data.projectId, data.jobType === 'render' ? 'completed' : 'failed');
+      await setProjectStatus(db, data.projectId, data.jobType === 'render' || data.jobType === 'render_batch' ? 'completed' : 'failed');
       if (permanent) return;
     } else {
       await setJob(db, data.jobId, { status: 'queued', errorCode: code });

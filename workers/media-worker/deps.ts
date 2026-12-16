@@ -41,5 +41,6 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
     captionTranslator: new GroqCaptionTranslator({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
     maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
     ffmpegPreset: cfg.FFMPEG_PRESET,
+    renderMaxSide: cfg.RENDER_MAX_SIDE,
   };
 }
