@@ -34,6 +34,8 @@ const EnvSchema = z.object({
   S3_SECRET_KEY: z.string().optional(),
   S3_BUCKET_PRIVATE: z.string().default('clipora-private'),
   S3_FORCE_PATH_STYLE: bool,
+  /** Largest single object the storage accepts; bigger files are stored in parts (Supabase free tier: 50 MB). */
+  S3_MAX_OBJECT_MB: z.coerce.number().int().min(5).max(5000).default(45),
 
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(2048),
   MAX_SOURCE_MINUTES: z.coerce.number().positive().default(180),
