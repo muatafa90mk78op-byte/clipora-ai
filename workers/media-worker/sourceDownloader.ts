@@ -16,9 +16,19 @@ export async function downloadRemoteSource(params: {
   workDir: string;
   ytDlpPath: string;
   maxFilesizeMb: number;
+  /** Netscape cookies.txt contents for YouTube, if the owner configured them. */
+  youtubeCookies?: string | null;
 }): Promise<string> {
   const source = await validateAndResolveMediaUrl(params.rawUrl);
   const outTemplate = path.join(params.workDir, 'source.%(ext)s');
+
+  const cookieArgs: string[] = [];
+  if (params.youtubeCookies && source.provider === 'youtube') {
+    // Private per-job copy: yt-dlp rewrites the file, and the work dir is deleted afterwards.
+    const cookiePath = path.join(params.workDir, 'cookies.txt');
+    await fs.writeFile(cookiePath, params.youtubeCookies, { mode: 0o600 });
+    cookieArgs.push('--cookies', cookiePath);
+  }
 
   await execFileAsync(
     params.ytDlpPath,
@@ -30,6 +40,7 @@ export async function downloadRemoteSource(params: {
       '--restrict-filenames',
       // YouTube needs a JavaScript runtime for its player; Node is already in the image.
       '--js-runtimes', 'node',
+      ...cookieArgs,
       '--max-filesize', `${params.maxFilesizeMb}M`,
       '-f', 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/b[height<=1080]/b',
       '--merge-output-format', 'mp4',
@@ -39,7 +50,7 @@ export async function downloadRemoteSource(params: {
     { timeout: 30 * 60_000, maxBuffer: 20 * 1024 * 1024 }
   );
 
-  const produced = (await fs.readdir(params.workDir)).find((f) => f.startsWith('source.'));
+  const produced = (await fs.readdir(params.workDir)).find((f) => f.startsWith('source.') && !f.endsWith('.part'));
   if (!produced) throw new Error('DOWNLOAD_PRODUCED_NO_FILE');
   return path.join(params.workDir, produced);
 }

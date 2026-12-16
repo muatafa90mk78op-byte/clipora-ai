@@ -47,7 +47,7 @@ function toast(msg, isError = false) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (el.hidden = true), 4000);
 }
-const fail = (e) => toast(`${t('errorGeneric')}: ${e.message}`, true);
+const fail = (e) => { const k = 'err_' + e.message; const v = t(k); toast(v === k ? `${t('errorGeneric')}: ${e.message}` : v, true); };
 
 function applyLocale() {
   const cfg = state.i18n.locales[state.locale] || state.i18n.locales.ar;
@@ -153,8 +153,40 @@ async function renderProjects() {
 
   $app.replaceChildren(
     h('div', { class: 'card' }, h('h2', { text: t('createProject') }), h('div', { class: 'row' }, title, create)),
-    h('div', { class: 'card' }, h('h2', { text: t('myProjects') }), list)
+    h('div', { class: 'card' }, h('h2', { text: t('myProjects') }), list),
+    state.user?.isOwner ? await youtubeCookiesCard() : null
   );
+}
+
+async function youtubeCookiesCard() {
+  let status = { configured: false, updatedAt: null };
+  try { status = await api('/api/admin/youtube-cookies'); } catch { /* shown as not configured */ }
+  const statusLine = h('p', { class: status.configured ? '' : 'muted', text: status.configured
+    ? `${t('ytStatusOn')} · ${t('ytUpdated')}: ${new Date(status.updatedAt).toLocaleString(state.locale)}`
+    : t('ytStatusOff') });
+  const area = h('textarea', { class: 'grow ltr', rows: '5', placeholder: t('ytPaste'), spellcheck: 'false', style: 'width:100%' });
+  const file = h('input', { type: 'file', accept: '.txt,text/plain' });
+  file.addEventListener('change', async () => { if (file.files[0]) area.value = await file.files[0].text(); });
+  const save = h('button', { class: 'btn', text: t('ytSave'), onclick: async () => {
+    if (area.value.trim().length < 20) return area.focus();
+    save.disabled = true;
+    try {
+      await api('/api/admin/youtube-cookies', { method: 'PUT', body: { cookies: area.value } });
+      area.value = '';
+      toast(t('ytSaved'));
+      route();
+    } catch (e) { fail(e); } finally { save.disabled = false; }
+  } });
+  const del = status.configured ? h('button', { class: 'btn ghost', text: t('ytDelete'), onclick: async () => {
+    try { await api('/api/admin/youtube-cookies', { method: 'DELETE' }); route(); } catch (e) { fail(e); }
+  } }) : null;
+  return h('div', { class: 'card' },
+    h('h2', { text: t('ytSection') }),
+    statusLine,
+    h('p', { class: 'muted', text: t('ytHelp') }),
+    area,
+    h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted', text: t('ytChooseFile') }), file),
+    h('div', { class: 'row', style: 'margin-top:8px' }, save, del));
 }
 
 async function renderProject(id) {

@@ -12,6 +12,13 @@ import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packag
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
 import type { AppConfig } from '../../packages/server-common/config';
 import type { VerifiedGoogleProfile } from './authGoogle';
+import {
+  YOUTUBE_COOKIES_SECRET,
+  deleteSecret,
+  normalizeYoutubeCookies,
+  saveSecret,
+  secretStatus,
+} from '../../packages/server-common/secrets';
 import { enqueueProjectJob, type JobQueue, type Queryable } from './jobsService';
 import { HttpError, loadOwnedProject } from './projectAccess';
 import {
@@ -228,7 +235,46 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { ok: true };
   });
 
-  app.get('/api/me', async (req) => ({ user: requireUser(req) }));
+  const isOwner = (user: SessionUser) => user.role === 'admin' || user.email === config.OWNER_EMAIL;
+  const requireOwner = (req: FastifyRequest): SessionUser => {
+    const user = requireUser(req);
+    if (!isOwner(user)) throw new HttpError(403, 'OWNER_ONLY');
+    return user;
+  };
+
+  app.get('/api/me', async (req) => {
+    const user = requireUser(req);
+    return { user: { ...user, isOwner: isOwner(user) } };
+  });
+
+  // ---------- owner settings: YouTube cookies (encrypted at rest, never returned) ----------
+  app.get('/api/admin/youtube-cookies', async (req) => {
+    requireOwner(req);
+    return secretStatus(db, YOUTUBE_COOKIES_SECRET);
+  });
+
+  app.put('/api/admin/youtube-cookies', { bodyLimit: 512 * 1024 }, async (req) => {
+    const user = requireOwner(req);
+    const { cookies } = z.object({ cookies: z.string().min(20).max(400_000) }).parse(req.body);
+    let normalized: string;
+    try {
+      normalized = normalizeYoutubeCookies(cookies);
+    } catch {
+      throw new HttpError(400, 'COOKIES_INVALID');
+    }
+    await saveSecret(db, config.COOKIE_SECRET, YOUTUBE_COOKIES_SECRET, normalized);
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type) VALUES ($1, 'YOUTUBE_COOKIES_UPDATED', 'app_secret')`,
+      [user.id]
+    );
+    return secretStatus(db, YOUTUBE_COOKIES_SECRET);
+  });
+
+  app.delete('/api/admin/youtube-cookies', async (req) => {
+    requireOwner(req);
+    await deleteSecret(db, YOUTUBE_COOKIES_SECRET);
+    return { configured: false, updatedAt: null };
+  });
 
   app.patch('/api/me', async (req) => {
     const user = requireUser(req);

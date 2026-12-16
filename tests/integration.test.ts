@@ -88,6 +88,36 @@ suite('integration: API + media pipeline', () => {
     expect(cfg.json().passwordAuth).toBe(true);
   });
 
+  it('lets only the owner manage YouTube cookies, stores them encrypted and never returns them', async () => {
+    const owner = await login('owner@clipora.local');
+    const other = await login('someone@example.com');
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: owner })).json().user.isOwner).toBe(true);
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: other })).json().user.isOwner).toBe(false);
+
+    const cookies = '.youtube.com\tTRUE\t/\tTRUE\t1800000000\tLOGIN_INFO\tsecret-value-123\n';
+    expect((await app.inject({ method: 'PUT', url: '/api/admin/youtube-cookies', headers: other, payload: { cookies } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/api/admin/youtube-cookies', headers: other })).statusCode).toBe(403);
+    const bad = await app.inject({ method: 'PUT', url: '/api/admin/youtube-cookies', headers: owner, payload: { cookies: 'not a cookies file at all' } });
+    expect(bad.json().error).toBe('COOKIES_INVALID');
+
+    const saved = await app.inject({ method: 'PUT', url: '/api/admin/youtube-cookies', headers: owner, payload: { cookies } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().configured).toBe(true);
+    expect(saved.body).not.toContain('secret-value-123');
+    const row = (await pool.query(`SELECT ciphertext FROM app_secrets WHERE name = 'youtube_cookies'`)).rows[0];
+    expect(row.ciphertext).not.toContain('secret-value-123');
+
+    const { loadSecret } = await import('../packages/server-common/secrets');
+    const { getConfig } = await import('../packages/server-common/config');
+    expect(await loadSecret(pool, getConfig().COOKIE_SECRET, 'youtube_cookies')).toContain('secret-value-123');
+
+    const status = await app.inject({ method: 'GET', url: '/api/admin/youtube-cookies', headers: owner });
+    expect(status.json().configured).toBe(true);
+    expect(status.body).not.toContain('secret-value-123');
+    await app.inject({ method: 'DELETE', url: '/api/admin/youtube-cookies', headers: owner });
+    expect((await app.inject({ method: 'GET', url: '/api/admin/youtube-cookies', headers: owner })).json().configured).toBe(false);
+  });
+
   it('blocks cross-origin state-changing requests (CSRF)', async () => {
     const alice = await login('alice@example.com');
     const res = await app.inject({

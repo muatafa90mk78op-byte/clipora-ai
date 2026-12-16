@@ -7,6 +7,7 @@ import { ClaudeClipScorer } from './claudeScorer';
 import { GroqClipScorer } from './groqScorer';
 import { HttpWhisperTranscriber } from './transcriber';
 import { downloadRemoteSource } from './sourceDownloader';
+import { YOUTUBE_COOKIES_SECRET, loadSecret } from '../../packages/server-common/secrets';
 import type { WorkerDeps } from './processors';
 
 export function createWorkerDeps(queue: JobQueue): WorkerDeps {
@@ -27,8 +28,14 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
       cfg.CLIP_SCORER === 'claude'
         ? new ClaudeClipScorer(cfg.ANTHROPIC_MODEL)
         : new GroqClipScorer({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
-    downloadRemote: (rawUrl, workDir) =>
-      downloadRemoteSource({ rawUrl, workDir, ytDlpPath: cfg.YTDLP_PATH, maxFilesizeMb: cfg.MAX_UPLOAD_MB }),
+    downloadRemote: async (rawUrl, workDir) =>
+      downloadRemoteSource({
+        rawUrl,
+        workDir,
+        ytDlpPath: cfg.YTDLP_PATH,
+        maxFilesizeMb: cfg.MAX_UPLOAD_MB,
+        youtubeCookies: await loadSecret(getPool(), cfg.COOKIE_SECRET, YOUTUBE_COOKIES_SECRET),
+      }),
     maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
     ffmpegPreset: cfg.FFMPEG_PRESET,
   };
