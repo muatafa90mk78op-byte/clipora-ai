@@ -11,6 +11,13 @@ export const LOCALE_CONFIG: Record<SupportedLocale, { dir: 'rtl' | 'ltr'; label:
 
 export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
   ar: {
+    err_SOURCE_BLOCKED_BY_PLATFORM: "رفضت المنصة (مثل يوتيوب) تحميل الفيديو من الخادم. حمّل الفيديو على جهازك ثم ارفعه هنا كملف.",
+    err_REMOTE_DOWNLOAD_FAILED: "تعذّر تحميل الفيديو من الرابط. تأكد أن الرابط عام وصحيح، أو ارفع الفيديو كملف.",
+    err_INVALID_OR_CORRUPT_VIDEO: "الملف ليس فيديو صالحاً أو أنه تالف.",
+    err_NO_AUDIO_TRACK: "الفيديو لا يحتوي على صوت.",
+    err_SOURCE_TOO_LONG: "الفيديو أطول من الحد المسموح.",
+    err_NO_SPEECH_DETECTED: "لم يُعثر على كلام في الفيديو.",
+    err_INTERNAL_ERROR: "حدث خطأ غير متوقع. حاول مرة أخرى.",
     password: "كلمة المرور",
     signIn: "دخول",
     appName: "CLIPORA AI",
@@ -65,6 +72,13 @@ export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     disclaimer: "التقييمات تقديرية لمساعدتك على الاختيار ولا تضمن الانتشار.",
   },
   en: {
+    err_SOURCE_BLOCKED_BY_PLATFORM: "The platform (e.g. YouTube) refused to let the server download this video. Download it to your device and upload it here as a file.",
+    err_REMOTE_DOWNLOAD_FAILED: "Could not download the video from the link. Check that it is public and correct, or upload the file instead.",
+    err_INVALID_OR_CORRUPT_VIDEO: "The file is not a valid video or is corrupt.",
+    err_NO_AUDIO_TRACK: "The video has no audio track.",
+    err_SOURCE_TOO_LONG: "The video is longer than the allowed limit.",
+    err_NO_SPEECH_DETECTED: "No speech was found in the video.",
+    err_INTERNAL_ERROR: "An unexpected error occurred. Please try again.",
     password: "Password",
     signIn: "Sign in",
     appName: "CLIPORA AI",

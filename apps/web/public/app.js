@@ -4,6 +4,7 @@ const IN_FLIGHT = ['queued', 'validating', 'importing', 'transcribing', 'analyzi
 const ASPECTS = ['9:16', '16:9', '1:1', '4:5'];
 
 const $app = document.getElementById('app');
+const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? code : v; };
 const t = (key) => state.i18n?.dictionary[state.locale]?.[key] ?? state.i18n?.dictionary.en?.[key] ?? key;
 
 function h(tag, attrs = {}, ...children) {
@@ -176,7 +177,7 @@ async function renderProject(id) {
     latestJob && (busy || latestJob.status === 'running')
       ? h('div', { class: 'progress' }, h('div', { style: `width:${latestJob.progress}%` }))
       : null,
-    latestJob?.error_code ? h('p', { class: 'error ltr', text: latestJob.error_code }) : null
+    latestJob?.error_code ? h('p', { class: 'error', text: errorText(latestJob.error_code) }) : null
   );
 
   // --- source

@@ -89,7 +89,19 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
       await deps.storage.downloadToFile(storageKey, localPath);
     } else {
       await setProjectStatus(db, data.projectId, 'importing');
-      localPath = await deps.downloadRemote(project.source_url, dir);
+      try {
+        localPath = await deps.downloadRemote(project.source_url, dir);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`remote download failed for project ${data.projectId}: ${msg.slice(-1500)}`);
+        if (/not a bot|sign in to confirm|login required|cookies|HTTP Error 403|HTTP Error 429|rate.?limit/i.test(msg)) {
+          throw new PermanentJobError('SOURCE_BLOCKED_BY_PLATFORM');
+        }
+        if (/unavailable|private video|does not exist|not found|HTTP Error 404/i.test(msg)) {
+          throw new PermanentJobError('REMOTE_DOWNLOAD_FAILED');
+        }
+        throw new Error('REMOTE_DOWNLOAD_FAILED');
+      }
       storageKey = `projects/${data.projectId}/source.mp4`;
       await deps.storage.uploadFile(storageKey, localPath, 'video/mp4');
     }
