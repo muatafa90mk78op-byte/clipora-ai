@@ -1,32 +1,42 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<script>document.documentElement.dataset.theme = localStorage.getItem('clipora.theme') || 'dark';</script>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="/theme.js"></script>
   <title>CLIPORA AI — حوّل الفيديو الطويل إلى لحظات قوية</title>
   <meta name="description" content="استوديو ذكاء اصطناعي لاستخراج أقوى اللحظات: تحليل الفيديو كاملاً، تقييم مشروح، كتابة الكلام على الفيديو بالعربية والإنجليزية، ومقاطع MP4 حقيقية." />
   <meta property="og:title" content="CLIPORA AI — Turn Long Videos Into Powerful Moments" />
   <meta property="og:description" content="Whole-video analysis, explained scores, Arabic and English captions, real MP4 clips." />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="theme-color" content="#0d0f17" />
+  <meta name="theme-color" content="#090a0f" />
   <meta name="author" content="مصطفى محمد فارس أبو معمر — Mustafa Mohammad Fares Abu Muammar" />
+  <link rel="preload" href="/fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/plex-arabic-700.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/styles.css" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237c5cff'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='white'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%238b5cf6'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='white'/%3E%3C/svg%3E" />
 </head>
 <body>
   <header class="topbar">
-    <a href="#/" class="brand"><span class="logo">▶</span> <span data-i18n="appName">CLIPORA AI</span></a>
-    <div class="topbar-actions">
-      <button id="theme-btn" class="btn ghost small icon-btn" type="button">🌓</button>
-      <select id="locale-select" aria-label="Language"></select>
-      <span id="user-name" class="muted"></span>
-      <button id="logout-btn" class="btn ghost" hidden data-i18n="signOut"></button>
+    <div class="topbar-inner">
+      <a href="#/" class="brand"><span class="logo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5l10 5.5-10 5.5z"/></svg></span><span>CLIPORA AI</span></a>
+      <nav class="nav" id="nav"></nav>
+      <div class="topbar-actions">
+        <button id="theme-btn" class="icon-btn" type="button">🌓</button>
+        <select id="locale-select" class="compact" aria-label="Language"></select>
+        <span id="user-chip" class="user-chip" hidden><span class="avatar" id="user-avatar"></span><span id="user-name"></span></span>
+        <button id="logout-btn" class="btn ghost sm" hidden data-i18n="signOut"></button>
+      </div>
     </div>
   </header>
   <main id="app" class="container"></main>
-  <footer class="dev-credit muted"><span data-i18n="developerCredit">تصميم وتطوير: مصطفى محمد فارس أبو معمر</span></footer>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span data-i18n="credit">CLIPORA AI — جميع الحقوق محفوظة</span>
+      <span><strong data-i18n="developerCredit">تصميم وتطوير: مصطفى محمد فارس أبو معمر</strong></span>
+    </div>
+  </footer>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="/app.js" type="module"></script>
 </body>
