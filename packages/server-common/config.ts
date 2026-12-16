@@ -11,6 +11,8 @@ const EnvSchema = z.object({
   HOST: z.string().default('0.0.0.0'),
   APP_ORIGIN: z.string().url().default('http://localhost:8080'),
   DATABASE_URL: z.string().min(1).default('postgres://clipora_app:clipora@localhost:5432/clipora_ai'),
+  // Optional: kept separate so hosting dashboards can store the password as its own secret.
+  DATABASE_PASSWORD: z.string().optional(),
   // 'postgres' needs no Redis (the jobs table is the queue); 'bullmq' uses Redis.
   QUEUE_DRIVER: z.enum(['postgres', 'bullmq']).default('postgres'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
@@ -60,6 +62,11 @@ export function getConfig(): AppConfig {
     if (!parsed.GOOGLE_CLIENT_ID && !parsed.ACCESS_PASSWORD) {
       throw new Error('Set GOOGLE_CLIENT_ID or ACCESS_PASSWORD in production');
     }
+  }
+  if (parsed.DATABASE_PASSWORD) {
+    const url = new URL(parsed.DATABASE_URL);
+    url.password = encodeURIComponent(parsed.DATABASE_PASSWORD);
+    parsed.DATABASE_URL = url.toString();
   }
   cached = parsed;
   return parsed;
