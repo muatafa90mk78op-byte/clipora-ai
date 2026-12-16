@@ -5,6 +5,13 @@ import path from 'node:path';
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * Container formats ffmpeg/ffprobe may open from user files. Playlist-style demuxers (hls, concat, …) are excluded:
+ * a crafted "video" that is really a playlist could otherwise make ffmpeg read local files or fetch URLs.
+ */
+export const INPUT_FORMAT_WHITELIST = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,flv,asf,mp3,wav';
+const safeInput = (filePath: string) => ['-format_whitelist', INPUT_FORMAT_WHITELIST, '-i', filePath];
+
 export interface ProbeResult {
   durationSeconds: number;
   width: number;
@@ -16,7 +23,7 @@ export interface ProbeResult {
 export async function probeMediaFile(filePath: string): Promise<ProbeResult> {
   const { stdout } = await execFileAsync(
     'ffprobe',
-    ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', filePath],
+    ['-v', 'error', '-format_whitelist', INPUT_FORMAT_WHITELIST, '-print_format', 'json', '-show_format', '-show_streams', filePath],
     { timeout: 15_000, maxBuffer: 5 * 1024 * 1024 }
   );
 
@@ -74,7 +81,7 @@ export async function renderClipMp4(params: {
         '-y',
         '-ss', params.startSeconds.toFixed(3),
         '-t', duration.toFixed(3),
-        '-i', params.inputPath,
+        ...safeInput(params.inputPath),
         '-vf', vfFilter,
         '-c:v', 'libx264',
         '-preset', params.preset ?? 'medium',
@@ -126,7 +133,7 @@ export async function extractAudioMp3(params: {
   const args = ['-y'];
   if (params.startSeconds !== undefined) args.push('-ss', params.startSeconds.toFixed(3));
   if (params.durationSeconds !== undefined) args.push('-t', params.durationSeconds.toFixed(3));
-  args.push('-i', params.inputPath, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', params.outputPath);
+  args.push(...safeInput(params.inputPath), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', params.outputPath);
   await execFileAsync('ffmpeg', args, { timeout: 30 * 60_000, maxBuffer: 10 * 1024 * 1024 });
 }
 

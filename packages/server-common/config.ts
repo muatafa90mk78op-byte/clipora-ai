@@ -10,6 +10,8 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().default(8080),
   HOST: z.string().default('0.0.0.0'),
   // Falls back to the public URL a host provides (Render sets RENDER_EXTERNAL_URL).
+  // Proxy hops in front of the app (Render: 1). Only these may set X-Forwarded-For; anything left of them is client-controlled.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
   APP_ORIGIN: z.string().url().default(process.env.RENDER_EXTERNAL_URL || 'http://localhost:8080'),
   DATABASE_URL: z.string().min(1).default('postgres://clipora_app:clipora@localhost:5432/clipora_ai'),
   // Optional: kept separate so hosting dashboards can store the password as its own secret.

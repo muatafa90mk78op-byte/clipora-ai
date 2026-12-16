@@ -84,6 +84,8 @@ const CreateProjectSchema = z.object({
   settings: SettingsSchema.optional(),
 });
 
+const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
 const idempotencyKeyFrom = (req: FastifyRequest): string => {
   const header = req.headers['idempotency-key'];
   return typeof header === 'string' && header ? header : crypto.randomUUID();
@@ -97,7 +99,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? false : { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
     bodyLimit: 64 * 1024,
-    trustProxy: true,
+    // A hop count, not `true`: with `true` the client-controlled left-most X-Forwarded-For entry became req.ip,
+    // so every per-IP rate limit could be bypassed by sending a new fake address on each request.
+    trustProxy: (_address: string, hop: number) => hop < (config.TRUST_PROXY_HOPS ?? 1),
   });
 
   await app.register(cookie, { secret: config.COOKIE_SECRET });
@@ -111,9 +115,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     reply.header('X-Frame-Options', 'DENY');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    if (config.NODE_ENV === 'production') reply.header('Strict-Transport-Security', 'max-age=31536000');
     reply.header(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: https:"
+      "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: https:"
     );
 
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -213,10 +219,20 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   if (config.ACCESS_PASSWORD) {
     const expected = crypto.createHash('sha256').update(config.ACCESS_PASSWORD).digest();
+    // Global cap on wrong owner-password guesses, independent of client IP (IP limits alone can be spread over many addresses).
+    const PASSWORD_GLOBAL_MAX_FAILURES = 30;
+    const PASSWORD_WINDOW_MS = 15 * 60_000;
+    const passwordFailures: number[] = [];
     app.post('/api/auth/password', { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } }, async (req, reply) => {
       const { password } = z.object({ password: z.string().min(1).max(200) }).parse(req.body);
+      const now = Date.now();
+      while (passwordFailures.length && passwordFailures[0] <= now - PASSWORD_WINDOW_MS) passwordFailures.shift();
+      if (passwordFailures.length >= PASSWORD_GLOBAL_MAX_FAILURES) throw new HttpError(429, 'TOO_MANY_ATTEMPTS');
       const given = crypto.createHash('sha256').update(password).digest();
-      if (!crypto.timingSafeEqual(given, expected)) throw new HttpError(401, 'WRONG_PASSWORD');
+      if (!crypto.timingSafeEqual(given, expected)) {
+        passwordFailures.push(now);
+        throw new HttpError(401, 'WRONG_PASSWORD');
+      }
       const userId = await upsertUserForIdentity(db, {
         provider: 'password',
         subject: config.OWNER_EMAIL,
@@ -669,6 +685,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const project = await loadOwnedProject(db, req.params.id, user);
     assertEditable(project);
     const { aspectRatio } = z.object({ aspectRatio: z.enum(ASPECT_RATIOS) }).parse(req.body);
+    if (!isUuid(req.params.clipId)) throw new HttpError(404, 'CLIP_NOT_FOUND');
     const clip = await db.query(`SELECT id FROM clip_candidates WHERE id = $1 AND project_id = $2`, [req.params.clipId, project.id]);
     if (!clip.rows[0]) throw new HttpError(404, 'CLIP_NOT_FOUND');
 
@@ -709,6 +726,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       const user = requireUser(req);
       const project = await loadOwnedProject(db, req.params.id, user);
       const aspectRatio = z.enum(ASPECT_RATIOS).parse(req.query.aspectRatio ?? '9:16');
+      if (!isUuid(req.params.clipId)) throw new HttpError(404, 'RENDER_NOT_FOUND');
       const asset = await db.query(
         `SELECT a.storage_key, c.title FROM rendered_assets a JOIN clip_candidates c ON c.id = a.clip_id
           WHERE a.clip_id = $1 AND c.project_id = $2 AND a.aspect_ratio = $3`,

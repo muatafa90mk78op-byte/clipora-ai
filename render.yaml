@@ -29,6 +29,9 @@ services:
         value: "3072"
       - key: MAX_SOURCE_MINUTES
         value: "300"
+      # Proxy hops in front of the app; raise to 2 only if logs show a proxy address as the client IP.
+      - key: TRUST_PROXY_HOPS
+        value: "1"
       - key: COOKIE_SECRET
         generateValue: true
       # Filled in by the owner in the Render form (never committed):

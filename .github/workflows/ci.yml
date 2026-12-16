@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# Least privilege for the workflow token: CI only reads the repository.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
