@@ -73,7 +73,7 @@ const SettingsSchema = z
     captions: z.boolean().default(true),
     captionLanguage: z.enum(['original', ...LOCALES]).default('original'),
     framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
-    hookTitle: z.boolean().default(true),
+    hookTitle: z.boolean().default(false), // kept for old saved settings; nothing is drawn over the video
     autoExport: z.boolean().default(true),
   })
   .strict()

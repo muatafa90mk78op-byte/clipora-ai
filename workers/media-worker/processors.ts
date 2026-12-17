@@ -264,7 +264,8 @@ async function renderClipAsset(
   const settings = project.settings_json ?? {};
   const start = Number(clip.start_time);
   const end = Number(clip.end_time);
-  const hook = settings.hookTitle !== false && clip.hook_text ? String(clip.hook_text) : undefined;
+  // No text is drawn over the picture: the reel itself opens on the strong line, and the speaker stays fully visible.
+  const hook: string | undefined = undefined;
 
   // Burned-in captions (on unless the project turned them off), from the stored transcript.
   let captionsFor: ((w: number, h: number) => string | null) | undefined;

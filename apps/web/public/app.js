@@ -343,7 +343,7 @@ function newProjectCard() {
       const settings = { outputLanguage: state.locale };
       for (const k of ['minDuration', 'maxDuration', 'targetCount']) if (Number.isInteger(d[k])) settings[k] = d[k];
       for (const k of ['aspectRatio', 'captionLanguage', 'framing']) if (typeof d[k] === 'string') settings[k] = d[k];
-      for (const k of ['captions', 'hookTitle', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
+      for (const k of ['captions', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
       const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings } });
       location.hash = `#/p/${project.id}`;
     } catch (e) { fail(e); }
@@ -597,7 +597,6 @@ async function renderProject(id) {
     h('option', { value: 'original', text: t('captionOriginal'), selected: (s.captionLanguage ?? 'original') === 'original' }),
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: s.captionLanguage === code })));
   const framing = framingSelect(s.framing);
-  const hookTitle = h('input', { type: 'checkbox', id: 'hook-title', checked: s.hookTitle !== false });
   const autoExport = h('input', { type: 'checkbox', id: 'auto-export', checked: s.autoExport !== false });
   const settingsCard = h('div', { class: 'card' },
     h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '⚙️' }), h('h2', { text: t('settings') }))),
@@ -611,14 +610,13 @@ async function renderProject(id) {
       h('label', { class: 'field span-all' }, h('span', { text: t('framingLabel') }), framing)),
     h('div', { class: 'stack', style: 'margin:16px 0; gap:10px' },
       h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
-      h('label', { class: 'check', for: 'hook-title' }, hookTitle, h('span', { text: t('hookTitleOn') })),
       h('label', { class: 'check', for: 'auto-export' }, autoExport, h('span', { text: t('autoExportOn') }))),
     h('button', { class: 'btn secondary', style: 'width:100%', text: t('saveSettings'), disabled: busy, onclick: async () => {
       try {
         await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: {
           minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
           aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
-          framing: framing.value, hookTitle: hookTitle.checked, autoExport: autoExport.checked } } });
+          framing: framing.value, autoExport: autoExport.checked } } });
         toast(`✓ ${t('saved')}`);
       } catch (e) { fail(e); }
     } }));
@@ -974,7 +972,7 @@ function renderAssistantPage() {
 
 // ---------------- settings ----------------
 function renderSettings() {
-  const d = { minDuration: 20, maxDuration: 60, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original', framing: 'fill', hookTitle: true, autoExport: true, ...loadDefaults() };
+  const d = { minDuration: 20, maxDuration: 60, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original', framing: 'fill', autoExport: true, ...loadDefaults() };
   const num = (v, min, max) => h('input', { type: 'number', min: String(min), max: String(max), value: String(v) });
   const minD = num(d.minDuration, 5, 180), maxD = num(d.maxDuration, 10, 300), count = num(d.targetCount, 1, 20);
   const aspect = h('select', {}, ASPECTS.map((a) => h('option', { value: a, text: a, selected: a === d.aspectRatio })));
@@ -983,7 +981,6 @@ function renderSettings() {
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: d.captionLanguage === code })));
   const captions = h('input', { type: 'checkbox', id: 'def-captions', checked: d.captions !== false });
   const framing = framingSelect(d.framing);
-  const hookTitle = h('input', { type: 'checkbox', id: 'def-hook', checked: d.hookTitle !== false });
   const autoExport = h('input', { type: 'checkbox', id: 'def-auto', checked: d.autoExport !== false });
   const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
   const seg = (current, options, onPick) => h('div', { class: 'segmented' }, options.map(([v, label]) =>
@@ -1020,10 +1017,9 @@ function renderSettings() {
           h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing)),
         h('div', { class: 'stack', style: 'margin:16px 0; gap:10px' },
           h('label', { class: 'check', for: 'def-captions' }, captions, h('span', { text: t('captionsOn') })),
-          h('label', { class: 'check', for: 'def-hook' }, hookTitle, h('span', { text: t('hookTitleOn') })),
           h('label', { class: 'check', for: 'def-auto' }, autoExport, h('span', { text: t('autoExportOn') }))),
         h('button', { class: 'btn', type: 'button', text: t('saveSettings'), onclick: () => {
-          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, framing: framing.value, hookTitle: hookTitle.checked, autoExport: autoExport.checked };
+          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, framing: framing.value, autoExport: autoExport.checked };
           if (!(v.maxDuration > v.minDuration)) return toast(t('err_VALIDATION_FAILED'), true);
           localStorage.setItem('clipora.defaults', JSON.stringify(v)); toast(`✓ ${t('saved')}`);
         } }))));
