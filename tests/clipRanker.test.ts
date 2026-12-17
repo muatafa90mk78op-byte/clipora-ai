@@ -17,6 +17,29 @@ describe('clipRanker', () => {
     }
   });
 
+  it('finds cut points in an unpunctuated (typical Arabic speech-to-text) transcript of a long video', () => {
+    // 69 minutes of 2-second Whisper segments, only 12 of them ending with punctuation (as seen in production).
+    const arabic = Array.from({ length: 2000 }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: i % 166 === 165 ? 'جملة منتهية.' : 'كلام متواصل بدون علامات' }));
+    const windows = buildCandidateWindows(arabic, 20, 60);
+    const sampled = sampleEvenly(windows, 40);
+    // Enough candidates spread over the whole video for 5 non-overlapping reels.
+    // Before the fix every window had to end on one of the 12 punctuated segments, so the model could only
+    // choose between 12 cut points (most candidates overlapping); now each candidate has its own ending.
+    expect(new Set(sampled.map((w) => w.end)).size).toBeGreaterThanOrEqual(35);
+    let lastEnd = -1, nonOverlapping = 0;
+    for (const w of sampled) if (w.start >= lastEnd) { nonOverlapping++; lastEnd = w.end; }
+    expect(nonOverlapping).toBeGreaterThanOrEqual(20);
+    expect(sampled[sampled.length - 1].start).toBeGreaterThan(3000);
+    for (const w of windows) { expect(w.end - w.start).toBeGreaterThanOrEqual(20); expect(w.end - w.start).toBeLessThanOrEqual(60); }
+  });
+
+  it('still ends clips only on full sentences when the transcript is punctuated', () => {
+    const mixed = Array.from({ length: 30 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: i % 2 ? 'End of thought.' : 'and then' }));
+    const windows = buildCandidateWindows(mixed, 20, 40);
+    expect(windows.length).toBeGreaterThan(0);
+    for (const w of windows) expect(w.text.endsWith('.')).toBe(true);
+  });
+
   it('samples candidates across the whole video, not just the start', () => {
     const sampled = sampleEvenly(Array.from({ length: 100 }, (_, i) => i), 10);
     expect(sampled).toHaveLength(10);

@@ -55,13 +55,24 @@ export interface ClipScoringProvider {
 
 const MAX_CANDIDATES_SENT = 40;
 
-/** Builds sentence-aligned windows between minDuration and maxDuration seconds. */
+const SENTENCE_END = /[.!?؟…]$/;
+/** Below this share of punctuated segments, punctuation says nothing about where thoughts end. */
+const MIN_PUNCTUATED_SHARE = 0.15;
+
+/**
+ * Builds sentence-aligned windows between minDuration and maxDuration seconds.
+ * Speech-to-text often returns Arabic (and other) speech with almost no punctuation; requiring a
+ * full stop then leaves only a handful of possible cut points for a whole video. In that case every
+ * segment end (Whisper segments are short natural phrases) is accepted as a place to end a clip.
+ */
 export function buildCandidateWindows(
   segments: TranscriptSegment[],
   minDuration: number,
   maxDuration: number
 ): CandidateWindow[] {
   const windows: CandidateWindow[] = [];
+  const punctuated = segments.filter((s) => SENTENCE_END.test(s.text.trim())).length;
+  const usePunctuation = segments.length > 0 && punctuated / segments.length >= MIN_PUNCTUATED_SHARE;
   for (let i = 0; i < segments.length; i++) {
     const start = segments[i].start;
     let combinedText = '';
@@ -70,7 +81,7 @@ export function buildCandidateWindows(
       const dur = seg.end - start;
       if (dur > maxDuration) break;
       combinedText += (combinedText ? ' ' : '') + seg.text.trim();
-      const endsSentence = /[.!?؟…]$/.test(seg.text.trim());
+      const endsSentence = !usePunctuation || SENTENCE_END.test(seg.text.trim());
       if (dur >= minDuration && (endsSentence || j === segments.length - 1)) {
         windows.push({ start, end: seg.end, text: combinedText });
       }
