@@ -60,3 +60,24 @@ describe('reel framing', () => {
     expect(framingFilter('blur', 720, 1280)).toMatch(/split=2.*boxblur.*overlay/);
   });
 });
+
+describe('speaker-following crop', () => {
+  const W = 96, H = 54;
+  /** Grey frames with a bright "person" wiggling around column cx; optional full-frame flash at frame `cut`. */
+  function frames(cx: number, n = 20, cut = -1): Buffer {
+    const buf = Buffer.alloc(W * H * n, 30);
+    for (let k = 0; k < n; k++) {
+      const shift = k % 2 ? 2 : -2;
+      for (let y = 10; y < 50; y++) for (let x = cx - 6 + shift; x < cx + 6 + shift; x++) buf[k * W * H + y * W + x] = 200;
+      if (k === cut) buf.fill(250, k * W * H, (k + 1) * W * H);
+    }
+    return buf;
+  }
+  it('centres on the moving speaker, ignores camera cuts and falls back to the middle', async () => {
+    const { subjectCenterFromFrames, framingFilter } = await import('../workers/media-worker/mediaPipeline');
+    expect(subjectCenterFromFrames(frames(20), W, H, 0.32)).toBeCloseTo(20 / W, 1);
+    expect(subjectCenterFromFrames(frames(70, 20, 9), W, H, 0.32)).toBeCloseTo(70 / W, 1);
+    expect(subjectCenterFromFrames(Buffer.alloc(W * H * 10, 30), W, H, 0.32)).toBe(0.5);
+    expect(framingFilter('fill', 720, 1280, 0.7)).toContain("iw*0.7000-ow/2");
+  });
+});

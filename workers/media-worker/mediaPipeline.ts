@@ -65,7 +65,13 @@ export async function renderClipMp4(params: {
   if (duration <= 0 || duration > 600) throw new Error('INVALID_CLIP_DURATION');
 
   const dims = outputDimensions(params.aspectRatio, params.maxSide);
-  let vfFilter = framingFilter(params.framing ?? 'blur', dims.w, dims.h);
+  const framing = params.framing ?? 'fill';
+  // For crop-to-fill, follow the speaker: find where the picture moves most and centre the crop there.
+  const focusX =
+    framing === 'fill'
+      ? await detectSubjectCenter(params.inputPath, params.startSeconds, duration, dims.w / dims.h).catch(() => 0.5)
+      : 0.5;
+  let vfFilter = framingFilter(framing, dims.w, dims.h, focusX);
   const ass = params.captions?.(dims.w, dims.h);
   if (ass) {
     const assPath = path.join(params.workDir, 'captions.ass');
@@ -110,8 +116,12 @@ export function outputDimensions(aspectRatio: '9:16' | '16:9' | '1:1' | '4:5', m
 }
 
 /** ffmpeg video filter that places any input into a w×h frame. */
-export function framingFilter(framing: 'blur' | 'fill' | 'fit', w: number, h: number): string {
-  if (framing === 'fill') return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1`;
+export function framingFilter(framing: 'blur' | 'fill' | 'fit', w: number, h: number, focusX = 0.5): string {
+  if (framing === 'fill') {
+    const f = Math.min(1, Math.max(0, Number.isFinite(focusX) ? focusX : 0.5)).toFixed(4);
+    // Centre the crop on focusX (0 = left edge, 1 = right edge), kept inside the frame.
+    return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}:'max(0,min(iw-ow,iw*${f}-ow/2))':'(ih-oh)/2',setsar=1`;
+  }
   if (framing === 'fit') return `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
   // Blurred background: blur a tiny copy (cheap) and scale it up behind the full, uncropped video.
   const sw = even(w / 8), sh = even(h / 8);
@@ -143,4 +153,81 @@ export async function sha256File(filePath: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(filePath)) hash.update(chunk as Buffer);
   return hash.digest('hex');
+}
+
+const SAMPLE_W = 192;
+const SAMPLE_H = 108;
+
+/**
+ * Where the speaker is, as a horizontal position from 0 (left) to 1 (right). Samples ~40 small grey frames of the
+ * clip and finds the crop-width strip where the picture changes most (a talking, gesturing person), ignoring
+ * camera cuts. Falls back to the centre when nothing moves. Free and fast: no face-detection model needed.
+ */
+export async function detectSubjectCenter(inputPath: string, startSeconds: number, durationSeconds: number, outAspect: number): Promise<number> {
+  const fps = Math.min(4, Math.max(0.2, 40 / Math.max(1, durationSeconds)));
+  const { stdout } = await execFileAsync(
+    'ffmpeg',
+    [
+      '-v', 'error',
+      '-ss', startSeconds.toFixed(3),
+      '-t', durationSeconds.toFixed(3),
+      ...safeInput(inputPath),
+      '-an',
+      '-vf', `fps=${fps.toFixed(4)},scale=${SAMPLE_W}:${SAMPLE_H},format=gray`,
+      '-f', 'rawvideo',
+      'pipe:1',
+    ],
+    { encoding: 'buffer', timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }
+  );
+  const probe = await probeMediaFile(inputPath).catch(() => null);
+  const srcAspect = probe && probe.width > 0 && probe.height > 0 ? probe.width / probe.height : 16 / 9;
+  return subjectCenterFromFrames(stdout as Buffer, SAMPLE_W, SAMPLE_H, Math.min(1, outAspect / srcAspect));
+}
+
+/** Pure part of detectSubjectCenter, separated for testing. cropFraction is the share of the width the crop keeps. */
+export function subjectCenterFromFrames(raw: Buffer, w: number, h: number, cropFraction: number): number {
+  const frameSize = w * h;
+  const frames = Math.floor(raw.length / frameSize);
+  if (frames < 2 || cropFraction >= 0.999) return 0.5;
+
+  // Per-pair column motion, so camera cuts (whole picture changes) can be dropped.
+  const pairs: { total: number; cols: Float64Array }[] = [];
+  for (let k = 1; k < frames; k++) {
+    const cols = new Float64Array(w);
+    let total = 0;
+    const a = (k - 1) * frameSize;
+    const b = k * frameSize;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const d = Math.abs(raw[b + y * w + x] - raw[a + y * w + x]);
+        if (d > 12) { cols[x] += d; total += d; } // ignore sensor noise and compression shimmer
+      }
+    }
+    pairs.push({ total, cols });
+  }
+  const totals = pairs.map((p) => p.total).sort((x, y) => x - y);
+  const median = totals[Math.floor(totals.length / 2)];
+  const energy = new Float64Array(w);
+  for (const p of pairs) {
+    if (median > 0 && p.total > median * 4) continue; // a camera cut or flash, not the speaker
+    for (let x = 0; x < w; x++) energy[x] += p.cols[x];
+  }
+
+  const win = Math.max(1, Math.round(w * cropFraction));
+  let sum = 0;
+  for (let x = 0; x < win; x++) sum += energy[x];
+  let best = sum;
+  let bestStart = 0;
+  let overall = sum;
+  for (let x = win; x < w; x++) {
+    sum += energy[x] - energy[x - win];
+    overall += energy[x];
+    if (sum > best) { best = sum; bestStart = x - win + 1; }
+  }
+  if (overall <= 0) return 0.5;
+  // Centre on the motion's centre of mass inside the best strip, so the speaker sits mid-frame.
+  let mass = 0;
+  let moment = 0;
+  for (let x = bestStart; x < bestStart + win; x++) { mass += energy[x]; moment += energy[x] * (x + 0.5); }
+  return mass > 0 ? moment / mass / w : (bestStart + win / 2) / w;
 }

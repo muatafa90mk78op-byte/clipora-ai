@@ -12,6 +12,12 @@ suite('postgres job queue', () => {
   let pool: pg.Pool;
   let userId: string;
 
+  /** First stretch of transcript lines lasting 10-20 seconds, as the editor model would pick it. */
+  function firstClip(lines: [number, number, string][]) {
+    const end = lines.find((l) => l[1] - lines[0][0] >= 10);
+    return end ? [{ start: lines[0][0], end: end[1], text: 'x' }] : [];
+  }
+
   async function newProjectWithTranscript() {
     const p = await pool.query(
       `INSERT INTO projects (owner_user_id, title, settings_json) VALUES ($1, 'q', '{"minDuration":10,"maxDuration":20,"targetCount":2,"autoExport":false}') RETURNING id`,
@@ -50,7 +56,7 @@ suite('postgres job queue', () => {
 
     const scorer = {
       scoreAndEnrich: async (prompt: string) =>
-        JSON.parse(prompt).candidates.slice(0, 1).map((c: any) => ({
+        firstClip(JSON.parse(prompt).lines).map((c: any) => ({
           startTime: c.start, endTime: c.end, score: 80, rationale: 'r', transcript: c.text, title: 't', description: 'd',
         })),
     };
@@ -69,7 +75,7 @@ suite('postgres job queue', () => {
     await enqueueProjectJob(pool, postgresQueue, { projectId, actorUserId: userId, actorRole: 'user', jobType: 'analyze', idempotencyKey: 'analyze-chain' });
     const scorer = {
       scoreAndEnrich: async (prompt: string) =>
-        JSON.parse(prompt).candidates.slice(0, 1).map((c: any) => ({
+        firstClip(JSON.parse(prompt).lines).map((c: any) => ({
           startTime: c.start, endTime: c.end, score: 80, rationale: 'r', transcript: c.text, title: 't', description: 'd', hook: '  "A bold hook"  ',
         })),
     };

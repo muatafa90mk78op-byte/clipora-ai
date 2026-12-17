@@ -215,6 +215,8 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
     targetCount,
     outputLanguage,
     llmProvider: deps.scorer,
+    // Long videos are read in slices (about one a minute on the free tier): move the bar from 20% to 80% as they finish.
+    onProgress: (done, total) => setJob(db, data.jobId, { progress: 20 + Math.round((60 * done) / total) }),
   });
   await setJob(db, data.jobId, { progress: 80 });
 
@@ -272,7 +274,17 @@ async function renderClipAsset(
     cues = buildCaptionCues(tr.rows[0]?.segments ?? [], start, end);
     const target = settings.captionLanguage;
     const spoken = spokenLanguageCode(tr.rows[0]?.language);
-    if (cues.length && target && target !== 'original' && target !== spoken && deps.captionTranslator) {
+    const translating = Boolean(target && target !== 'original' && target !== spoken);
+    // Speech recognition mishears words (especially in dialects): proofread the spoken-language captions first.
+    if (cues.length && deps.captionTranslator?.proofread) {
+      try {
+        const lines = await deps.captionTranslator.proofread(cues.map((c) => c.text), spoken ?? 'ar', clip.title);
+        cues = cues.map((c, i) => ({ ...c, text: lines[i] || c.text }));
+      } catch (err) {
+        console.error(`caption proofreading failed for clip ${clip.id}: ${(err as Error).message}`);
+      }
+    }
+    if (cues.length && translating && target && deps.captionTranslator) {
       try {
         const lines = await deps.captionTranslator.translate(cues.map((c) => c.text), target);
         cues = cues.map((c, i) => ({ ...c, text: lines[i] || c.text }));
@@ -293,7 +305,7 @@ async function renderClipAsset(
     endSeconds: end,
     aspectRatio,
     preset: deps.ffmpegPreset,
-    framing: ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'blur',
+    framing: ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
     maxSide: deps.renderMaxSide,
     captions: captionsFor,
   });

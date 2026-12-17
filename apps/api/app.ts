@@ -72,7 +72,7 @@ const SettingsSchema = z
     aspectRatio: z.enum(ASPECT_RATIOS).default('9:16'),
     captions: z.boolean().default(true),
     captionLanguage: z.enum(['original', ...LOCALES]).default('original'),
-    framing: z.enum(['blur', 'fill', 'fit']).default('blur'),
+    framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
     hookTitle: z.boolean().default(true),
     autoExport: z.boolean().default(true),
   })

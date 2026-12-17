@@ -1,113 +1,83 @@
 import { describe, it, expect } from 'vitest';
-import { buildCandidateWindows, generateAndRankClips, sampleEvenly, type RankedClip } from '../workers/media-worker/clipRanker';
+import { buildChunks, generateAndRankClips, sampleEvenly, type RankedClip, type TranscriptSegment } from '../workers/media-worker/clipRanker';
 
-const segments = Array.from({ length: 15 }, (_, i) => ({ start: i * 10, end: i * 10 + 10, text: `Sentence number ${i}.` }));
+/** A long, unpunctuated Arabic transcript like Whisper returns for a podcast (69 minutes, ~2-second phrases). */
+const podcast: TranscriptSegment[] = Array.from({ length: 2000 }, (_, i) => ({ start: i * 2.08, end: i * 2.08 + 2.08, text: `كلام عادي رقم ${i}` }));
 
-const clip = (startTime: number, endTime: number, score: number): RankedClip => ({
-  startTime, endTime, score, rationale: 'r', transcript: 't', title: 'x', description: 'd',
-});
-
-describe('clipRanker', () => {
-  it('builds windows within duration bounds', () => {
-    const w = buildCandidateWindows(segments, 20, 40);
-    expect(w.length).toBeGreaterThan(0);
-    for (const win of w) {
-      expect(win.end - win.start).toBeGreaterThanOrEqual(20);
-      expect(win.end - win.start).toBeLessThanOrEqual(40);
+describe('buildChunks', () => {
+  it('covers the whole video in slices that each fit one request, overlapping by the longest clip', () => {
+    const chunks = buildChunks(podcast, 60, 8000);
+    expect(chunks.length).toBeGreaterThan(5);
+    expect(chunks.length).toBeLessThanOrEqual(15);
+    expect(chunks[0].segments[0].start).toBe(0);
+    expect(chunks.at(-1)!.segments.at(-1)!.end).toBeCloseTo(podcast.at(-1)!.end);
+    for (const c of chunks) expect(c.segments.reduce((n, s) => n + s.text.length + 16, 0)).toBeLessThanOrEqual(8000 + 60);
+    for (let k = 1; k < chunks.length; k++) {
+      const prevEnd = chunks[k - 1].segments.at(-1)!.end;
+      const nextStart = chunks[k].segments[0].start;
+      expect(nextStart).toBeLessThan(prevEnd); // overlap, so no moment is split between two slices
+      expect(prevEnd - nextStart).toBeLessThanOrEqual(62);
     }
   });
 
-  it('finds cut points in an unpunctuated (typical Arabic speech-to-text) transcript of a long video', () => {
-    // 69 minutes of 2-second Whisper segments, only 12 of them ending with punctuation (as seen in production).
-    const arabic = Array.from({ length: 2000 }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: i % 166 === 165 ? 'جملة منتهية.' : 'كلام متواصل بدون علامات' }));
-    const windows = buildCandidateWindows(arabic, 20, 60);
-    const sampled = sampleEvenly(windows, 40);
-    // Enough candidates spread over the whole video for 5 non-overlapping reels.
-    // Before the fix every window had to end on one of the 12 punctuated segments, so the model could only
-    // choose between 12 cut points (most candidates overlapping); now each candidate has its own ending.
-    expect(new Set(sampled.map((w) => w.end)).size).toBeGreaterThanOrEqual(35);
-    let lastEnd = -1, nonOverlapping = 0;
-    for (const w of sampled) if (w.start >= lastEnd) { nonOverlapping++; lastEnd = w.end; }
-    expect(nonOverlapping).toBeGreaterThanOrEqual(20);
-    expect(sampled[sampled.length - 1].start).toBeGreaterThan(3000);
-    for (const w of windows) { expect(w.end - w.start).toBeGreaterThanOrEqual(20); expect(w.end - w.start).toBeLessThanOrEqual(60); }
+  it('samples at most 15 slices across a very long video', () => {
+    const long = Array.from({ length: 12000 }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: `جملة طويلة نسبيا من حلقة طويلة جدا ${i}` }));
+    const chunks = buildChunks(long, 60, 8000);
+    expect(chunks).toHaveLength(15);
+    expect(chunks.at(-1)!.segments[0].start).toBeGreaterThan(long.at(-1)!.start * 0.8);
   });
 
-  it('still ends clips only on full sentences when the transcript is punctuated', () => {
-    const mixed = Array.from({ length: 30 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: i % 2 ? 'End of thought.' : 'and then' }));
-    const windows = buildCandidateWindows(mixed, 20, 40);
-    expect(windows.length).toBeGreaterThan(0);
-    for (const w of windows) expect(w.text.endsWith('.')).toBe(true);
-  });
-
-  it('samples candidates across the whole video, not just the start', () => {
-    const sampled = sampleEvenly(Array.from({ length: 100 }, (_, i) => i), 10);
-    expect(sampled).toHaveLength(10);
-    expect(sampled[9]).toBeGreaterThanOrEqual(90);
-  });
-
-  it('drops invented timestamps, out-of-range scores, and overlaps; keeps best first', async () => {
-    let sentPrompt = '';
-    const result = await generateAndRankClips({
-      segments, minDuration: 20, maxDuration: 30, targetCount: 3, outputLanguage: 'ar',
-      llmProvider: {
-        scoreAndEnrich: async (prompt) => {
-          sentPrompt = prompt;
-          return [
-            clip(0, 20, 70),
-            clip(10, 30, 95), // overlaps the 0-20 clip but scores higher, so it wins
-            clip(100, 120, 80),
-            clip(5, 25, 99), // not a candidate window: invented
-            clip(60, 80, 150), // score out of range
-            clip(120, 140, 60),
-            clip(40, 60, 50), // beyond targetCount
-          ];
-        },
-      },
-    });
-    expect(JSON.parse(sentPrompt).outputLanguage).toBe('ar');
-    expect(result.map((c) => [c.startTime, c.score])).toEqual([[10, 95], [100, 80], [120, 60]]);
-  });
-
-  it('returns nothing for an empty transcript without calling the model', async () => {
-    const result = await generateAndRankClips({
-      segments: [], minDuration: 20, maxDuration: 30, targetCount: 3, outputLanguage: 'en',
-      llmProvider: { scoreAndEnrich: async () => { throw new Error('should not be called'); } },
-    });
-    expect(result).toEqual([]);
+  it('samples evenly across the whole list', () => {
+    expect(sampleEvenly(Array.from({ length: 100 }, (_, i) => i), 10)).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80, 90]);
   });
 });
 
-describe('fitTextBudget', () => {
-  it('keeps the request under the text budget while preserving each window start and end text', async () => {
-    const { fitTextBudget } = await import('../workers/media-worker/clipRanker');
-    const windows = Array.from({ length: 40 }, (_, i) => ({ start: i * 60, end: i * 60 + 58, text: `بداية${i} ` + 'كلام '.repeat(200) + ` نهاية${i}` }));
-    const out = fitTextBudget(windows, 9000);
-    expect(out.reduce((n, w) => n + w.text.length, 0)).toBeLessThanOrEqual(9000 + 40 * 4);
-    expect(out[7].text.startsWith('بداية7')).toBe(true);
-    expect(out[7].text.endsWith('نهاية7')).toBe(true);
-    expect(out[7].start).toBe(420);
-    const small = [{ start: 0, end: 30, text: 'قصير' }];
-    expect(fitTextBudget(small, 9000)).toBe(small);
+describe('generateAndRankClips', () => {
+  const segs: TranscriptSegment[] = Array.from({ length: 60 }, (_, i) => ({ start: i * 3, end: i * 3 + 3, text: `سطر ${i}` }));
+  const clip = (startTime: number, endTime: number, hook: number, extra: Partial<RankedClip> = {}): RankedClip => ({
+    startTime, endTime, score: 50, rationale: 'r', transcript: 'short', title: 't', description: 'd', hook: ' «هوك» ',
+    breakdown: { hook, completeness: 80, clarity: 80, standalone: 80 }, ...extra,
   });
-});
+  const run = (clips: RankedClip[], targetCount = 5) =>
+    generateAndRankClips({ segments: segs, minDuration: 20, maxDuration: 60, targetCount, outputLanguage: 'ar', llmProvider: { scoreAndEnrich: async () => clips } });
 
-describe('generateAndRankClips transcript', () => {
-  it('saves the full window transcript even when the model saw shortened text', async () => {
-    const { generateAndRankClips } = await import('../workers/media-worker/clipRanker');
-    const segments = Array.from({ length: 300 }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: `جملة طويلة رقم ${i} ` + 'كلام '.repeat(20) }));
-    let seen = '';
-    const llmProvider = {
-      async scoreAndEnrich(prompt: string) {
-        seen = prompt;
-        const c = JSON.parse(prompt).candidates[3];
-        return [{ startTime: c.start, endTime: c.end, score: 80, rationale: 'r', transcript: c.text, title: 't', description: 'd', hook: 'h' }];
-      },
-    };
-    const clips = await generateAndRankClips({ segments, minDuration: 20, maxDuration: 60, targetCount: 5, outputLanguage: 'ar', llmProvider } as never);
-    expect(seen).toContain('…');
-    expect(clips).toHaveLength(1);
-    expect(clips[0].transcript).not.toContain('…');
-    expect(clips[0].transcript.length).toBeGreaterThan(500);
+  it('snaps clips to exact transcript lines and stores their full text', async () => {
+    const [c] = await run([clip(30.04, 60.1, 90)]);
+    expect([c.startTime, c.endTime]).toEqual([30, 60]);
+    expect(c.transcript).toBe(Array.from({ length: 10 }, (_, k) => `سطر ${10 + k}`).join(' '));
+    expect(c.hook).toBe('هوك');
+  });
+
+  it('rejects clips that do not start and end on a line, or break the duration limits', async () => {
+    const out = await run([clip(31.5, 60, 90), clip(30, 61.5, 90), clip(30, 39, 90), clip(0, 120, 90)]);
+    expect(out).toEqual([]);
+  });
+
+  it('ranks by a hook-weighted score and drops overlapping clips', async () => {
+    const out = await run([clip(0, 30, 60), clip(90, 120, 95), clip(93, 120, 99), clip(150, 177, 80)]);
+    expect(out.map((c) => c.startTime)).toEqual([93, 150, 0]);
+    expect(out[0].score).toBe(Math.round(99 * 0.4 + 80 * 0.25 + 80 * 0.2 + 80 * 0.15));
+  });
+
+  it('sends every slice with timed lines and reports progress', async () => {
+    const prompts: any[] = [];
+    const progress: number[] = [];
+    await generateAndRankClips({
+      segments: podcast, minDuration: 20, maxDuration: 60, targetCount: 5, outputLanguage: 'ar',
+      llmProvider: { scoreAndEnrich: async (p) => { prompts.push(JSON.parse(p)); return []; } },
+      onProgress: (done) => { progress.push(done); },
+    });
+    expect(prompts.length).toBeGreaterThan(5);
+    expect(prompts[0].lines[0]).toEqual([0, 2.1, podcast[0].text]);
+    expect(prompts[0]).toMatchObject({ maxClips: 2, minDuration: 20, maxDuration: 60, outputLanguage: 'ar' });
+    expect(progress).toEqual(prompts.map((_, i) => i + 1));
+  });
+
+  it('survives one failed slice but fails when every slice fails', async () => {
+    let calls = 0;
+    const flaky = { scoreAndEnrich: async () => { if (calls++ === 0) throw new Error('LLM_HTTP_500'); return [] as RankedClip[]; } };
+    await expect(generateAndRankClips({ segments: podcast, minDuration: 20, maxDuration: 60, targetCount: 5, outputLanguage: 'ar', llmProvider: flaky })).resolves.toEqual([]);
+    const broken = { scoreAndEnrich: async (): Promise<RankedClip[]> => { throw new Error('LLM_RATE_LIMITED'); } };
+    await expect(generateAndRankClips({ segments: podcast, minDuration: 20, maxDuration: 60, targetCount: 5, outputLanguage: 'ar', llmProvider: broken })).rejects.toThrow('LLM_RATE_LIMITED');
   });
 });

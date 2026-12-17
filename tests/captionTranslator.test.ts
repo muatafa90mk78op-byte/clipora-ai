@@ -24,8 +24,10 @@ describe('caption translation', () => {
 
   it('rejects unsupported languages and maps rate limits', async () => {
     await expect(new GroqCaptionTranslator().translate(['a'], 'xx')).rejects.toThrow('UNSUPPORTED_CAPTION_LANGUAGE');
-    vi.stubGlobal('fetch', reply('{}', 429));
-    await expect(new GroqCaptionTranslator().translate(['a'], 'ar')).rejects.toThrow('LLM_RATE_LIMITED');
+    const limited = vi.fn(async () => new Response('{}', { status: 429 }));
+    vi.stubGlobal('fetch', limited);
+    await expect(new GroqCaptionTranslator({ retryDelayScale: 0 }).translate(['a'], 'ar')).rejects.toThrow('LLM_RATE_LIMITED');
+    expect(limited.mock.calls.length).toBeGreaterThan(1); // waited and retried before giving up
   });
 
   it('normalises Whisper language names', () => {

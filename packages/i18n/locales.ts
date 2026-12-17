@@ -13,8 +13,8 @@ export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
   ar: {
     stage_exporting: "تصدير الريلز",
     framingLabel: "شكل الفيديو داخل الريل",
-    framingBlur: "خلفية مموّهة (الأفضل للبودكاست)",
-    framingFill: "قصّ لملء الشاشة (متحدث واحد بالوسط)",
+    framingBlur: "الفيديو كامل مع خلفية مموّهة",
+    framingFill: "ملء الشاشة ويتبع المتحدث (الأفضل للريلز)",
     framingFit: "كامل مع حواف سوداء",
     hookTitleOn: "عرض عنوان الهوك أعلى الفيديو",
     autoExportOn: "تصدير كل الريلز تلقائياً بعد التحليل",
@@ -334,8 +334,8 @@ export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
   en: {
     stage_exporting: "Export reels",
     framingLabel: "Video framing in the reel",
-    framingBlur: "Blurred background (best for podcasts)",
-    framingFill: "Crop to fill (one centred speaker)",
+    framingBlur: "Full video on a blurred background",
+    framingFill: "Fill the screen, follow the speaker (best for reels)",
     framingFit: "Full frame with black bars",
     hookTitleOn: "Show the hook headline on top of the video",
     autoExportOn: "Export all reels automatically after analysis",

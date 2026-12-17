@@ -308,9 +308,9 @@ suite('integration: API + media pipeline', () => {
       },
       scorer: {
         scoreAndEnrich: async (prompt: string) => {
-          const { candidates } = JSON.parse(prompt);
-          return candidates.filter((c: any) => c.start % 15 === 0).map((c: any, i: number) => ({
-            startTime: c.start, endTime: c.end, score: 90 - i * 10, rationale: 'بداية قوية', transcript: c.text, title: `مقطع ${i + 1}`, description: 'وصف', hook: `هوك قوي ${i + 1}`,
+          const { lines } = JSON.parse(prompt);
+          return lines.filter((l: any) => l[0] % 15 === 0).map((l: any, i: number) => ({
+            startTime: l[0], endTime: l[1], score: 90 - i * 10, rationale: 'بداية قوية', transcript: l[2], title: `مقطع ${i + 1}`, description: 'وصف', hook: `هوك قوي ${i + 1}`,
             breakdown: { hook: 95, completeness: 80, clarity: 85, standalone: 70 },
           }));
         },

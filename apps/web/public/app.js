@@ -319,8 +319,8 @@ function loadScript(src) {
 }
 
 function framingSelect(value) {
-  return h('select', {}, [['blur', 'framingBlur'], ['fill', 'framingFill'], ['fit', 'framingFit']]
-    .map(([v, k]) => h('option', { value: v, text: t(k), selected: (value || 'blur') === v })));
+  return h('select', {}, [['fill', 'framingFill'], ['blur', 'framingBlur'], ['fit', 'framingFit']]
+    .map(([v, k]) => h('option', { value: v, text: t(k), selected: (value || 'fill') === v })));
 }
 
 // ---------------- home + projects ----------------
@@ -932,7 +932,7 @@ function renderAssistantPage() {
 
 // ---------------- settings ----------------
 function renderSettings() {
-  const d = { minDuration: 20, maxDuration: 60, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original', framing: 'blur', hookTitle: true, autoExport: true, ...loadDefaults() };
+  const d = { minDuration: 20, maxDuration: 60, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original', framing: 'fill', hookTitle: true, autoExport: true, ...loadDefaults() };
   const num = (v, min, max) => h('input', { type: 'number', min: String(min), max: String(max), value: String(v) });
   const minD = num(d.minDuration, 5, 180), maxD = num(d.maxDuration, 10, 300), count = num(d.targetCount, 1, 20);
   const aspect = h('select', {}, ASPECTS.map((a) => h('option', { value: a, text: a, selected: a === d.aspectRatio })));
