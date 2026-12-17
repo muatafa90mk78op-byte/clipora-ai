@@ -153,7 +153,11 @@ export async function generateAndRankClips(params: {
 
   const valid = scored
     .filter((clip) => isValidClip(clip, windows, params.minDuration, params.maxDuration))
-    .map((clip) => ({ ...clip, hook: sanitizeHook(clip.hook), breakdown: sanitizeBreakdown(clip.breakdown) }));
+    .map((clip) => {
+      // Store the window's full transcript, not the shortened text the model was shown (or echoed back).
+      const source = windows.find((w) => Math.abs(w.start - clip.startTime) < 0.5 && Math.abs(w.end - clip.endTime) < 0.5);
+      return { ...clip, transcript: source?.text ?? clip.transcript, hook: sanitizeHook(clip.hook), breakdown: sanitizeBreakdown(clip.breakdown) };
+    });
 
   const deduplicated: RankedClip[] = [];
   for (const clip of valid.sort((a, b) => b.score - a.score)) {

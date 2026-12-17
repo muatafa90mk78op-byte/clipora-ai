@@ -91,3 +91,23 @@ describe('fitTextBudget', () => {
     expect(fitTextBudget(small, 9000)).toBe(small);
   });
 });
+
+describe('generateAndRankClips transcript', () => {
+  it('saves the full window transcript even when the model saw shortened text', async () => {
+    const { generateAndRankClips } = await import('../workers/media-worker/clipRanker');
+    const segments = Array.from({ length: 300 }, (_, i) => ({ start: i * 2, end: i * 2 + 2, text: `جملة طويلة رقم ${i} ` + 'كلام '.repeat(20) }));
+    let seen = '';
+    const llmProvider = {
+      async scoreAndEnrich(prompt: string) {
+        seen = prompt;
+        const c = JSON.parse(prompt).candidates[3];
+        return [{ startTime: c.start, endTime: c.end, score: 80, rationale: 'r', transcript: c.text, title: 't', description: 'd', hook: 'h' }];
+      },
+    };
+    const clips = await generateAndRankClips({ segments, minDuration: 20, maxDuration: 60, targetCount: 5, outputLanguage: 'ar', llmProvider } as never);
+    expect(seen).toContain('…');
+    expect(clips).toHaveLength(1);
+    expect(clips[0].transcript).not.toContain('…');
+    expect(clips[0].transcript.length).toBeGreaterThan(500);
+  });
+});
