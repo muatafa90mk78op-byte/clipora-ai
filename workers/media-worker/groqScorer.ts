@@ -52,8 +52,14 @@ export class GroqClipScorer implements ClipScoringProvider {
       signal: AbortSignal.timeout(this.opts.timeoutMs ?? 120_000),
     });
     if (res.status === 429) throw new Error('LLM_RATE_LIMITED');
-    if (!res.ok) throw new Error(`LLM_HTTP_${res.status}`);
-    const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    if (!res.ok) {
+      // Groq's error body names the cause (e.g. json_validate_failed, request too large); it holds no secrets.
+      const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
+      console.error(`[groq] HTTP ${res.status}: ${detail}`);
+      throw new Error(`LLM_HTTP_${res.status}`);
+    }
+    const body = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: unknown };
+    if (process.env.GROQ_DEBUG) console.error('[groq] usage', JSON.stringify(body.usage));
     const content = body.choices?.[0]?.message?.content;
     if (!content) throw new Error('LLM_EMPTY_OUTPUT');
     let parsed: unknown;

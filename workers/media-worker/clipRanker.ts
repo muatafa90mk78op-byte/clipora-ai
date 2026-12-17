@@ -54,6 +54,24 @@ export interface ClipScoringProvider {
 }
 
 const MAX_CANDIDATES_SENT = 40;
+/**
+ * Groq's free tier caps a request at 8,000 tokens per minute (prompt + expected reply), and Arabic
+ * text costs roughly one token per 2–3 characters, so the transcript text we send has a hard budget.
+ */
+const CANDIDATE_TEXT_BUDGET = 9_000;
+
+/** Shortens each window's text (keeping its opening and ending, where hooks and payoffs live) to fit the budget. */
+export function fitTextBudget(windows: CandidateWindow[], budget = CANDIDATE_TEXT_BUDGET): CandidateWindow[] {
+  const total = windows.reduce((n, w) => n + w.text.length, 0);
+  if (total <= budget || !windows.length) return windows;
+  const perWindow = Math.max(80, Math.floor(budget / windows.length));
+  return windows.map((w) => {
+    if (w.text.length <= perWindow) return w;
+    const head = Math.ceil(perWindow * 0.65);
+    const tail = perWindow - head;
+    return { ...w, text: `${w.text.slice(0, head).trimEnd()} … ${w.text.slice(-tail).trimStart()}` };
+  });
+}
 
 const SENTENCE_END = /[.!?؟…]$/;
 /** Below this share of punctuated segments, punctuation says nothing about where thoughts end. */
@@ -121,13 +139,14 @@ export async function generateAndRankClips(params: {
     MAX_CANDIDATES_SENT
   );
   if (!windows.length) return [];
+  const sent = fitTextBudget(windows).map((w) => ({ ...w, start: Math.round(w.start * 100) / 100, end: Math.round(w.end * 100) / 100 }));
 
   const prompt = JSON.stringify({
     instruction:
       'Pick the best moments for vertical short-form reels. Prefer segments whose first sentence grabs attention (a question, a bold claim, a surprising fact, a strong emotion) and that end on a complete thought. Score hook strength, narrative completeness, clarity, and standalone value. For each clip write a punchy on-screen hook headline. Explain rationale in plain language. Never claim guaranteed virality.',
     outputLanguage: params.outputLanguage,
     maxCandidates: params.targetCount,
-    candidates: windows,
+    candidates: sent,
   });
 
   const scored = await params.llmProvider.scoreAndEnrich(prompt);

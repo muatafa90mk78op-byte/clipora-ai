@@ -77,3 +77,17 @@ describe('clipRanker', () => {
     expect(result).toEqual([]);
   });
 });
+
+describe('fitTextBudget', () => {
+  it('keeps the request under the text budget while preserving each window start and end text', async () => {
+    const { fitTextBudget } = await import('../workers/media-worker/clipRanker');
+    const windows = Array.from({ length: 40 }, (_, i) => ({ start: i * 60, end: i * 60 + 58, text: `بداية${i} ` + 'كلام '.repeat(200) + ` نهاية${i}` }));
+    const out = fitTextBudget(windows, 9000);
+    expect(out.reduce((n, w) => n + w.text.length, 0)).toBeLessThanOrEqual(9000 + 40 * 4);
+    expect(out[7].text.startsWith('بداية7')).toBe(true);
+    expect(out[7].text.endsWith('نهاية7')).toBe(true);
+    expect(out[7].start).toBe(420);
+    const small = [{ start: 0, end: 30, text: 'قصير' }];
+    expect(fitTextBudget(small, 9000)).toBe(small);
+  });
+});
