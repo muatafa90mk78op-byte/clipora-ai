@@ -514,6 +514,25 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { projects: res.rows };
   });
 
+  /** Every reel across the user's own projects, newest project first (the dashboard's "clips found" card). */
+  app.get('/api/clips', async (req) => {
+    const user = requireUser(req);
+    const res = await db.query(
+      `SELECT c.id, c.project_id, p.title AS project_title, c.start_time, c.end_time, c.score, c.title, c.hook_text, c.rank,
+              COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution))
+                       FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
+         FROM clip_candidates c
+         JOIN projects p ON p.id = c.project_id
+         LEFT JOIN rendered_assets a ON a.clip_id = c.id
+        WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL
+        GROUP BY c.id, p.id
+        ORDER BY p.updated_at DESC, c.rank ASC NULLS LAST
+        LIMIT 300`,
+      [user.id]
+    );
+    return { clips: res.rows };
+  });
+
   app.post('/api/projects', async (req, reply) => {
     const user = requireUser(req);
     const body = CreateProjectSchema.parse(req.body);

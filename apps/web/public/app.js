@@ -179,7 +179,7 @@ const isCodeAccount = (u) => /@codes\.clipora\.local$/i.test(u?.email || '');
 function navActive(href) {
   const here = location.hash || '#/';
   if (href === '#/') return here === '#/' || here === '';
-  if (href === '#/projects') return here.startsWith('#/projects') || here.startsWith('#/p/');
+  if (href === '#/projects') return here.startsWith('#/projects') || here.startsWith('#/p/') || here.startsWith('#/clips');
   if (href === '#/admin') return here === '#/admin';
   return here.startsWith(href);
 }
@@ -374,8 +374,8 @@ async function renderHome() {
         h('a', { class: 'btn lg', href: '#/projects', text: `＋ ${t('createProject')}`, onclick: (ev) => { ev.preventDefault(); scrollToId('quick-create'); document.querySelector('#quick-create input')?.focus(); } }),
         h('button', { class: 'btn secondary lg', type: 'button', text: `✨ ${t('askAssistant')}`, onclick: () => openAssistant() }))),
     h('div', { class: 'kpis four' },
-      [['📁', projects.length, 'kpiProjects'], ['✂️', totalClips, 'kpiClips'], ['⏳', busy.length, 'kpiBusy'], ['✅', done, 'kpiDone']].map(([i, n, k]) =>
-        h('div', { class: 'kpi' }, h('div', { class: 'section-icon', text: i }), h('div', {}, h('b', { text: n }), h('span', { text: t(k) }))))),
+      [['📁', projects.length, 'kpiProjects', '#/projects'], ['✂️', totalClips, 'kpiClips', '#/clips'], ['⏳', busy.length, 'kpiBusy', '#/projects?f=busy'], ['✅', done, 'kpiDone', '#/projects?f=completed']].map(([i, n, k, href]) =>
+        h('a', { class: 'kpi', href }, h('div', { class: 'section-icon', text: i }), h('div', {}, h('b', { text: n }), h('span', { text: t(k) }))))),
     h('div', { class: 'home-grid' },
       h('div', { class: 'home-main' },
         h('div', { id: 'quick-create' }, newProjectCard()),
@@ -401,12 +401,54 @@ async function renderHome() {
           h('ul', { class: 'tips' }, ['tip1', 'tip2', 'tip3', 'tip4'].map((k) => h('li', { text: t(k) })))))));
 }
 
-async function renderProjectList() {
+/** Every reel from every project in one place (opened from the dashboard's "clips found" card). */
+async function renderAllClips() {
+  const { clips } = await api('/api/clips');
+  const url = (c, a, inline) => `/api/projects/${c.project_id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(a)}${inline ? '&inline=1' : ''}`;
+  const ready = clips.filter((c) => c.renders.length).length;
+  const cards = clips.map((c) => {
+    const shown = c.renders.find((r) => r.aspectRatio === '9:16')?.aspectRatio ?? c.renders[0]?.aspectRatio;
+    const ratioClass = `r-${(shown || '9:16').replace(':', 'x')}`;
+    const durationSec = Math.round(Number(c.end_time) - Number(c.start_time));
+    return h('article', { class: 'reel' },
+      shown
+        ? h('div', { class: `reel-media ${ratioClass}` }, h('video', { src: url(c, shown, true), controls: true, preload: 'metadata', playsinline: true }))
+        : h('div', { class: `reel-media placeholder ${ratioClass}` }, h('div', { class: 'ph-hook', text: c.hook_text || c.title || '' }),
+            h('div', { class: 'ph-state' }, h('span', { text: t('reelNotExported') }))),
+      h('div', { class: 'reel-info' },
+        h('div', { class: 'reel-top' },
+          h('div', { class: 'grow' },
+            c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}` }), h('b', { text: c.hook_text })) : null,
+            h('h3', { text: c.title || '' }),
+            h('div', { class: 'chips' },
+              h('a', { class: 'chip', href: `#/p/${c.project_id}`, text: `📁 ${c.project_title}` }),
+              h('span', { class: 'chip', text: `${durationSec} ${t('seconds')}` }))),
+          scoreRing(c.score)),
+        h('div', { class: 'clip-actions' },
+          shown ? h('a', { class: 'btn sm', href: url(c, shown), text: `⬇ ${t('downloadReel')} ${shown}` }) : null,
+          h('span', { class: 'grow' }),
+          h('a', { class: 'btn ghost sm', href: `#/p/${c.project_id}`, text: t('openProject') }))));
+  });
+  $app.replaceChildren(
+    h('div', { class: 'row', style: 'margin-bottom:16px' },
+      h('a', { href: '#/', class: 'btn ghost sm', text: `→ ${t('back')}` }),
+      h('h1', { style: 'font-size:1.4rem', text: t('allClipsTitle') })),
+    h('div', { class: 'card' },
+      h('div', { class: 'card-title' },
+        h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }),
+          h('div', {}, h('h2', { text: `${t('kpiClips')} · ${clips.length}` }), h('div', { class: 'sub', text: `${ready}/${clips.length} ${t('reelsReady')}` })))),
+      clips.length ? h('div', { class: 'reels' }, cards)
+        : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎬' }), h('p', { text: t('noClipsYet') }),
+            h('a', { class: 'btn', href: '#/projects', text: t('navProjects') }))));
+}
+
+async function renderProjectList(initialFilter = 'all') {
   const { projects } = await api('/api/projects');
-  let filter = 'all';
+  let filter = initialFilter;
   const search = h('input', { type: 'search', placeholder: t('searchProjects') });
   const grid = h('div');
   const groups = { all: () => true, busy: (p) => IN_FLIGHT.includes(p.status), completed: (p) => p.status === 'completed', failed: (p) => p.status === 'failed', draft: (p) => p.status === 'draft' };
+  if (!groups[filter]) filter = 'all';
   const chips = h('div', { class: 'chips' });
   const draw = () => {
     chips.replaceChildren(...Object.keys(groups).map((g) => h('button', { type: 'button', class: `chip${filter === g ? ' on' : ''}`,
@@ -1043,6 +1085,9 @@ async function route() {
     if (hash === '#/admin') return await renderAdmin();
     if (hash === '#/admin/reports') return await renderReports();
     if (hash === '#/projects') return await renderProjectList();
+    const listFilter = hash.match(/^#\/projects\?f=([a-z]+)$/);
+    if (listFilter) return await renderProjectList(listFilter[1]);
+    if (hash === '#/clips') return await renderAllClips();
     if (hash === '#/assistant') return renderAssistantPage();
     if (hash === '#/settings') return renderSettings();
     if (hash === '#/plans') return renderPlans();
