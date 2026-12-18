@@ -250,6 +250,22 @@ const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email:
 // The server loads this file as app.js?v=<hash of the site files>; reuse it so a rebuilt video reaches visitors at once.
 const ASSET_V = new URL(import.meta.url).search;
 
+// Site colors the visitor can choose in Settings: [background, accent] for each swatch. Teal is the default.
+const PALETTES = { blue: ['#0a1020', '#2563eb'], gold: ['#0b0a08', '#d9a521'], teal: ['#071413', '#14b8a6'], white: ['#f6f8fc', '#2563eb'],
+  mono: ['#000000', '#fafafa'], crimson: ['#140709', '#e11d48'], cyan: ['#0a0d12', '#22d3ee'], emerald: ['#faf7f0', '#047857'] };
+const LIGHT_PALETTES = new Set(['white', 'emerald']);
+const currentPalette = () => (PALETTES[localStorage.getItem('clipora.palette')] ? localStorage.getItem('clipora.palette') : 'teal');
+function setPalette(key) {
+  if (!PALETTES[key]) return;
+  localStorage.setItem('clipora.palette', key);
+  if (key === 'teal') delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = key;
+  // Each set opens in the look it was designed for (white and cream are light, the rest dark); the theme switch still works afterwards.
+  const theme = LIGHT_PALETTES.has(key) ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme; localStorage.setItem('clipora.theme', theme);
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || meta.content;
+}
+
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
 function explainerVideo() {
   const v = h('video', { class: 'explainer', src: '/media/explainer.mp4' + ASSET_V, poster: '/media/explainer.jpg' + ASSET_V, controls: true, muted: true,
@@ -1704,6 +1720,10 @@ function renderSettings() {
         h('label', { class: 'field' }, h('span', { text: t('themeLabel') }),
           seg(theme, [['dark', `🌙 ${t('themeDark')}`], ['light', `☀️ ${t('themeLight')}`]], (v) => {
             document.documentElement.dataset.theme = v; localStorage.setItem('clipora.theme', v); renderSettings(); })),
+        h('div', { class: 'field', style: 'margin-top:14px', role: 'group', 'aria-labelledby': 'palette-label' }, h('span', { id: 'palette-label', text: t('paletteLabel') }),
+          h('div', { class: 'palettes' }, Object.entries(PALETTES).map(([key, [bg, acc]]) => h('button', {
+            type: 'button', class: 'palette', 'aria-pressed': String(currentPalette() === key), style: `--sw-bg:${bg};--sw-acc:${acc}`,
+            onclick: () => { setPalette(key); renderSettings(); } }, h('span', { class: 'sw', 'aria-hidden': 'true' }), h('span', { text: t('palette_' + key) }))))),
         h('label', { class: 'field', style: 'margin-top:14px' }, h('span', { text: t('interfaceLanguage') }), lang),
         h('label', { class: 'check', for: 'dhikr-on', style: 'margin-top:16px' },
           h('input', { type: 'checkbox', id: 'dhikr-on', checked: dhikrOn(), onchange: (ev) => localStorage.setItem('clipora.dhikr', ev.target.checked ? 'on' : 'off') }),
