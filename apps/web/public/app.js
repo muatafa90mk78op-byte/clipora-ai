@@ -244,14 +244,21 @@ function revealOnScroll(root) {
   [...root.children].forEach((el, i) => { if (i === 0) return; el.classList.add('reveal'); io.observe(el); });
 }
 
+// Shown at the top of the sign-in card so people can reach the developer (for a code or any problem).
+const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email: '' };
+
 async function renderLanding() {
   const cfg = await api('/api/auth/config');
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
   signin.append(h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', style: 'margin:6px 0 16px', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') }));
+  signin.append(h('div', { class: 'dev-contact' },
+    h('span', { class: 'faint', text: t('devContact') }),
+    h('b', { lang: 'ar', text: DEVELOPER.name }),
+    DEVELOPER.email ? h('a', { class: 'ltr', href: `mailto:${DEVELOPER.email}`, text: DEVELOPER.email }) : null));
 
   if (cfg.googleClientId) {
     const host = h('div', { class: 'google-host' });
-    signin.append(host);
+    signin.append(h('div', { class: 'trial-note' }, h('b', { text: t('googleTrialBadge') }), h('span', { text: t('googleTrialNote') })), host);
     loadScript('https://accounts.google.com/gsi/client').then(() => {
       window.google.accounts.id.initialize({
         client_id: cfg.googleClientId, nonce: cfg.nonce,
@@ -311,6 +318,7 @@ async function renderLanding() {
       [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'fact' }, h('dt', { class: 'ltr', text: n }), h('dd', { text: t(k) })))),
     h('section', { id: 'how' },
       h('div', { class: 'section-head' }, h('h2', { text: t('howItWorks') }), h('p', { text: t('howSub') })),
+      h('video', { class: 'explainer', src: '/media/explainer.mp4', poster: '/media/explainer.jpg', controls: true, preload: 'none', playsinline: true, 'aria-label': t('explainerLabel') }),
       h('div', { class: 'steps' }, steps.map(([n, k]) => h('div', { class: 'step' }, h('div', { class: 'num', text: n }), h('h3', { text: t(k) }), h('p', { text: t(k + 'b') }))))),
     h('section', {},
       h('div', { class: 'section-head' }, h('h2', { text: t('featuresTitle') }), h('p', { text: t('featuresSub') })),
@@ -1738,6 +1746,11 @@ async function route() {
   try {
     if (!state.user) return await renderLanding();
     if (state.user.access?.ended) return renderTrialEnded();
+    // Until they've answered, check again on each page: the survey becomes due after a few finished videos.
+    if (!state.user.isOwner && state.user.access && !state.user.access.feedbackGiven) {
+      state.user = (await api('/api/me')).user;
+      if (state.user.access?.feedbackDue) return renderTrialSurvey();
+    }
     const hash = location.hash || '#/';
     if (hash === '#/admin') return await renderAdmin();
     if (hash === '#/admin/reports') return await renderReports();
@@ -1793,8 +1806,9 @@ function renderTrialSurvey() {
     try {
       await api('/api/feedback/trial', { method: 'POST', body: { rating: Number(rating), liked: liked === 'yes', wantsContinue: cont === 'yes', comment: comment.value.trim() || null } });
       state.user.access.feedbackGiven = true;
+      state.user.access.feedbackDue = false;
       toast(`✓ ${t('trialSurveyThanks')}`);
-      renderTrialEnded();
+      if (state.user.access.ended) renderTrialEnded(); else route();
     } catch (e) { fail(e); send.disabled = false; }
   });
   $app.replaceChildren(form);
@@ -1802,7 +1816,7 @@ function renderTrialSurvey() {
 
 /** The free week is over: say so kindly, and let them ask the owner to renew it. */
 function renderTrialEnded() {
-  if (state.user?.access && !state.user.access.feedbackGiven) return renderTrialSurvey();
+  if (state.user?.access?.feedbackDue) return renderTrialSurvey();
   const msg = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('trialAskPh') });
   const send = h('button', { class: 'btn', type: 'button', text: `📨 ${t('trialAsk')}`, onclick: async () => {
     send.disabled = true;

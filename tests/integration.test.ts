@@ -414,13 +414,25 @@ suite('integration: API + media pipeline', () => {
     expect(ask.statusCode).toBe(201);
     // The end-of-trial survey: required answers, saved once per person (a second answer replaces the first).
     expect(ended.access.feedbackGiven).toBe(false);
+    expect(ended.access.feedbackDue).toBe(true);
     const bad = await app.inject({ method: 'POST', url: '/api/feedback/trial', headers: { ...g, origin: ORIGIN }, payload: { rating: 9, liked: true } });
     expect(bad.statusCode).toBe(400);
     for (const rating of [3, 5]) {
       const fb = await app.inject({ method: 'POST', url: '/api/feedback/trial', headers: { ...g, origin: ORIGIN }, payload: { rating, liked: true, wantsContinue: true, comment: 'nice' } });
       expect(fb.statusCode).toBe(201);
     }
-    expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.feedbackGiven).toBe(true);
+    const afterFb = (await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access;
+    expect(afterFb).toMatchObject({ feedbackGiven: true, feedbackDue: false });
+
+    // Someone still using the site is asked only after a few finished videos.
+    const busy = await googleLogin('surveyuser');
+    const meNow = async () => (await app.inject({ method: 'GET', url: '/api/me', headers: busy })).json().user.access;
+    expect((await meNow()).feedbackDue).toBe(false);
+    for (let i = 0; i < 3; i++) {
+      const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: { ...busy, origin: ORIGIN }, payload: { title: `done ${i}` } })).json().project.id;
+      await pool.query(`UPDATE projects SET status = 'completed' WHERE id = $1`, [id]);
+      expect((await meNow()).feedbackDue).toBe(i === 2);
+    }
 
     // Only the owner sees and renews them.
     const owner = await login('owner@clipora.local');

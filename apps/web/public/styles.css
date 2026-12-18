@@ -711,3 +711,9 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .choice-opt input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .choice-opt input:focus-visible + span { box-shadow: var(--ring); }
 .form-error { color: var(--red); min-height: 1.5em; margin: -8px 0; }
+.dev-contact { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: .9rem; padding: 12px 14px; margin-bottom: 16px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
+.dev-contact a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.trial-note { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: .95rem; }
+.trial-note b { background: var(--accent); color: var(--accent-ink); padding: 4px 12px; border-radius: 999px; font-size: .85rem; }
+.explainer { display: block; width: 100%; max-width: 880px; aspect-ratio: 16 / 9; margin: 0 auto 64px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: #0b1220; box-shadow: var(--shadow); }
+@media (max-width: 640px) { .explainer { margin-bottom: 40px; } }

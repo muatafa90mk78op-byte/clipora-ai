@@ -358,6 +358,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (why) throw new HttpError(429, why);
   };
 
+  const FEEDBACK_AFTER_VIDEOS = 3;
   app.get('/api/me', async (req) => {
     const user = requireSignedIn(req);
     const owner = isOwner(user);
@@ -365,9 +366,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const usage = owner ? null : await usageOf(db, user.id);
     const limited = !owner && user.accessUntil != null;
     const msLeft = limited ? new Date(user.accessUntil!).getTime() - Date.now() : null;
-    const feedbackGiven = limited
-      ? (await db.query(`SELECT 1 FROM trial_feedback WHERE user_id = $1`, [user.id])).rows.length > 0
-      : true;
+    // The short survey: asked once, after the person has used the site a while (3 finished videos)
+    // or when their free week ends, whichever comes first. Never asked of the owner.
+    const fb = owner
+      ? { given: true, completed: 0 }
+      : (
+          await db.query(
+            `SELECT EXISTS (SELECT 1 FROM trial_feedback WHERE user_id = $1) AS given,
+                    (SELECT COUNT(*)::int FROM projects WHERE owner_user_id = $1 AND deleted_at IS NULL AND status = 'completed') AS completed`,
+            [user.id]
+          )
+        ).rows[0];
+    const feedbackGiven = Boolean(fb.given);
     return {
       user: {
         ...user,
@@ -378,6 +388,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           until: limited ? user.accessUntil : null,
           daysLeft: limited ? Math.max(0, Math.ceil(msLeft! / 86_400_000)) : null,
           feedbackGiven,
+          feedbackDue: !feedbackGiven && ((limited && msLeft! <= 0) || fb.completed >= FEEDBACK_AFTER_VIDEOS),
         },
         limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: config.RENDER_RETENTION_DAYS },
       },
