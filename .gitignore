@@ -5,3 +5,4 @@ coverage/
 *.zip
 backups/
 scripts/explainer/.work/
+.taste-skill/
