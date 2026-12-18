@@ -5,7 +5,9 @@ const ASPECTS = ['9:16', '16:9', '1:1', '4:5'];
 
 const $app = document.getElementById('app');
 const t = (key) => state.i18n?.dictionary[state.locale]?.[key] ?? state.i18n?.dictionary.en?.[key] ?? key;
-const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? code : v; };
+/** Fills {n} / {mb} in limit messages with the user's own plan numbers. */
+const withLimits = (text) => text.replace('{n}', state.user?.limits?.dailyProcessing ?? '').replace('{mb}', state.user?.limits?.maxUploadMb ?? '');
+const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? code : withLimits(v); };
 
 // Line icons (24px grid, one stroke weight) used in place of emoji. Built with createElementNS: no innerHTML.
 const ICONS = {
@@ -128,7 +130,8 @@ async function api(path, opts = {}) {
   });
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
   if (!res.ok) {
-    const err = new Error(data?.error || `HTTP_${res.status}`);
+    const code = res.status === 429 && !/^[A-Z_]+$/.test(data?.error ?? '') ? 'RATE_LIMITED' : data?.error;
+    const err = new Error(code || `HTTP_${res.status}`);
     err.status = res.status;
     throw err;
   }
@@ -143,7 +146,7 @@ function toast(msg, isError = false) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (el.hidden = true), 4500);
 }
-const fail = (e) => { const k = 'err_' + e.message; const v = t(k); toast(v === k ? `${t('errorGeneric')}: ${e.message}` : v, true); };
+const fail = (e) => { const k = 'err_' + e.message; const v = t(k); toast(v === k ? `${t('errorGeneric')}: ${e.message}` : withLimits(v), true); };
 
 function applyLocale() {
   const cfg = state.i18n.locales[state.locale] || state.i18n.locales.ar;
@@ -518,7 +521,7 @@ const STAGES = [
   ['completed', ['completed']],
 ];
 
-function stepper(status, progress) {
+function stepper(status, progress, queue) {
   const idx = STAGES.findIndex(([, list]) => list.includes(status));
   return h('div', {},
     h('div', { class: 'stepper' }, STAGES.map(([key], i) => {
@@ -526,7 +529,9 @@ function stepper(status, progress) {
       const fill = cls === 'done' ? 100 : cls === 'current' ? Math.max(8, Number(progress) || 0) : 0;
       return h('div', { class: `s ${cls}` }, h('i', {}, h('b', { style: `width:${fill}%` })), h('span', { text: t(`stage_${key}`) }));
     })),
-    IN_FLIGHT.includes(status) ? h('div', { class: 'progress-line' }, h('span', { text: t(`status_${status}`) }), h('span', { class: 'ltr', text: `${Number(progress) || 0}%` })) : null);
+    IN_FLIGHT.includes(status) ? h('div', { class: 'progress-line' },
+      h('span', { text: status === 'queued' && queue ? `${t('status_queued')} — ${queue.ahead ? t('queueAhead').replace('{n}', queue.ahead) : t('queueNext')}` : t(`status_${status}`) }),
+      h('span', { class: 'ltr', text: `${Number(progress) || 0}%` })) : null);
 }
 
 function scoreRing(score) {
@@ -997,7 +1002,7 @@ async function renderProject(id) {
       h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: `→ ${t('back')}` }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status),
         campaignInfo ? h('a', { class: 'badge campaign', href: `#/campaigns/${campaignInfo.id}`, text: `🎯 ${campaignInfo.name}` }) : null),
       del),
-    project.status !== 'draft' ? stepper(project.status, latestJob?.progress) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
+    project.status !== 'draft' ? stepper(project.status, latestJob?.progress, data.queue) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
     latestJob?.error_code && latestJob.status !== 'completed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(latestJob.error_code) })) : null,
     latestJob?.error_code === 'NO_NEW_CLIPS' && latestJob.status === 'completed' ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }), h('span', { text: t('noNewClips') })) : null,
     campaignInfo?.check?.status === 'not_allowed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: t('srcNotAllowedProject') })) : null,
@@ -1048,6 +1053,8 @@ async function renderProject(id) {
       await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: formSettings() } });
       if (mode === 'file') {
         if (!fileInput.files[0]) { toast(t('dropTitle'), true); saveAndStart.disabled = false; return; }
+        const maxMb = state.user?.limits?.maxUploadMb;
+        if (maxMb && fileInput.files[0].size > maxMb * 1024 * 1024) { toast(errorText('FILE_TOO_LARGE'), true); saveAndStart.disabled = false; return; }
         uploadNote.textContent = t('uploading');
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part

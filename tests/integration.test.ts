@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 /**
  * End-to-end test against a real PostgreSQL database and real ffmpeg.
  * Runs only when TEST_DATABASE_URL points at a migrated, disposable database.
@@ -567,6 +568,51 @@ suite('integration: API + media pipeline', () => {
     // Out-of-range input falls back to the first page of 20 instead of dumping everything.
     expect((await app.inject({ method: 'GET', url: '/api/projects?limit=500', headers: pager })).json().projects).toHaveLength(20);
     expect((await app.inject({ method: 'GET', url: '/api/projects?cursor=garbage', headers: pager })).json().projects).toHaveLength(20);
+  });
+
+  it('applies fair-use limits per plan: daily processing, jobs at once, file size', async () => {
+    const trial = await googleLogin('limits');
+    const me = (await app.inject({ method: 'GET', url: '/api/me', headers: trial })).json().user;
+    expect(me.limits).toMatchObject({ plan: 'trial', dailyProcessing: 3, maxActiveJobs: 2, maxUploadMb: 1024, usedToday: 0 });
+    const newProject = async () => {
+      const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: trial, payload: { title: 'limit' } })).json().project.id;
+      await pool.query(`INSERT INTO source_media (project_id, provider, storage_key, rights_confirmed) VALUES ($1, 'upload', 'x', TRUE)`, [id]);
+      return id;
+    };
+    const start = (id: string, key = crypto.randomUUID()) =>
+      app.inject({ method: 'POST', url: `/api/projects/${id}/process`, headers: { ...trial, 'idempotency-key': key } });
+
+    const a = await newProject();
+    const keyA = crypto.randomUUID();
+    expect((await start(a, keyA)).statusCode).toBe(202);
+    const waiting = (await app.inject({ method: 'GET', url: `/api/projects/${a}`, headers: trial })).json();
+    expect(waiting.project.status).toBe('queued');
+    expect(typeof waiting.queue.ahead).toBe('number');
+    expect((await start(await newProject())).statusCode).toBe(202);
+    // Two already waiting: a third must wait for them.
+    const busy = await start(await newProject());
+    expect(busy.statusCode).toBe(429);
+    expect(busy.json().error).toBe('TOO_MANY_ACTIVE_JOBS');
+    // Retrying the same request while it runs says "busy", never "limit reached".
+    expect((await start(a, keyA)).json().error).toBe('PROJECT_BUSY');
+
+    // Once those finish, a third run is fine, a fourth hits the daily limit.
+    await pool.query(`UPDATE analysis_jobs SET status = 'completed' WHERE project_id IN (SELECT id FROM projects WHERE title = 'limit')`);
+    expect((await start(await newProject())).statusCode).toBe(202);
+    await pool.query(`UPDATE analysis_jobs SET status = 'completed' WHERE project_id IN (SELECT id FROM projects WHERE title = 'limit')`);
+    const daily = await start(await newProject());
+    expect(daily.statusCode).toBe(429);
+    expect(daily.json().error).toBe('DAILY_LIMIT_REACHED');
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: trial })).json().user.limits.usedToday).toBe(3);
+
+    // A file bigger than the plan allows is refused before it is stored.
+    const big = await app.inject({
+      method: 'POST', url: `/api/projects/${await newProject()}/source/upload`,
+      headers: { ...trial, 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(1025 * 1024 * 1024) },
+      payload: '--x--',
+    });
+    expect(big.statusCode).toBe(413);
+    expect(big.json().error).toBe('FILE_TOO_LARGE');
   });
 
   it('requires a rights confirmation and a valid URL before accepting a source', async () => {

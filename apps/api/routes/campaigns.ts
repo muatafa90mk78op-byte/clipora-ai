@@ -1,3 +1,4 @@
+import { captureError } from '../../../packages/server-common/monitoring';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { SessionUser } from '../sessions';
@@ -72,6 +73,8 @@ const MAX_SOURCE_VIDEOS = 120;
  * Works out the campaign's rules from its terms, adds links found in the terms to its sources, and lists the videos in
  * those sources so the user can pick which to clip. Runs in the background; the campaign's analysis_status tells the page.
  */
+const MAX_PARALLEL_ANALYSES = 3;
+
 export async function runCampaignAnalysis(db: Queryable, analyzer: CampaignAnalyzer, campaignId: string, language: string): Promise<void> {
   try {
     const row = (await db.query(`SELECT * FROM campaigns WHERE id = $1`, [campaignId])).rows[0] as (CampaignRow & { rules_text: string }) | undefined;
@@ -122,6 +125,7 @@ export async function runCampaignAnalysis(db: Queryable, analyzer: CampaignAnaly
       ]
     );
   } catch (e) {
+    captureError(e, { where: 'campaign-analysis' });
     await db
       .query(`UPDATE campaigns SET analysis_status = 'failed', analysis_error = $2, updated_at = NOW() WHERE id = $1`, [
         campaignId,
@@ -140,6 +144,8 @@ export function registerCampaignRoutes(
   const running = new Map<string, Promise<void>>();
   const startAnalysis = async (campaign: CampaignRow, language: string) => {
     if (!ctx.analyzer) throw new HttpError(503, 'ANALYZER_UNAVAILABLE');
+    // These run inside the web server: a few at once at most, so the site stays responsive for everyone.
+    if (running.size >= MAX_PARALLEL_ANALYSES) throw new HttpError(429, 'ANALYZER_BUSY');
     const claimed = await db.query(
       `UPDATE campaigns SET analysis_status = 'running', analysis_started_at = NOW(), analysis_error = NULL
         WHERE id = $1 AND (analysis_status <> 'running' OR analysis_started_at < NOW() - make_interval(secs => $2)) RETURNING id`,
@@ -259,7 +265,7 @@ export function registerCampaignRoutes(
   });
 
   /** Reads its sources and terms: rules, extra links, and the videos to pick from. Runs in the background. */
-  app.post<{ Params: { id: string } }>('/api/campaigns/:id/analyze', async (req, reply) => {
+  app.post<{ Params: { id: string } }>('/api/campaigns/:id/analyze', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req, reply) => {
     const { user, campaign } = await owned(req);
     const { lang } = z.object({ lang: z.enum(['ar', 'en', 'es', 'fr', 'de', 'tr']).optional() }).parse(req.body ?? {});
     const started = await startAnalysis(campaign, lang ?? (user.preferredLocale || 'ar'));

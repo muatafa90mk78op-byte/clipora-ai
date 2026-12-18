@@ -1,4 +1,4 @@
-import { S3Client, GetObjectCommand, HeadBucketCommand, CreateBucketCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, GetObjectCommand, HeadBucketCommand, CreateBucketCommand, PutObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createWriteStream } from 'node:fs';
 import { once } from 'node:events';
@@ -170,4 +170,20 @@ export async function openObjectStream(key: string): Promise<Readable> {
       }
     })()
   );
+}
+
+/** Deletes a stored file together with its parts (if it was stored in pieces). Missing files are ignored. */
+export async function deleteStored(key: string): Promise<void> {
+  const s3 = getS3();
+  const Bucket = getConfig().S3_BUCKET_PRIVATE;
+  const keys = [key];
+  let token: string | undefined;
+  do {
+    const page = await s3.send(new ListObjectsV2Command({ Bucket, Prefix: `${key}.part`, ContinuationToken: token }));
+    for (const o of page.Contents ?? []) if (o.Key) keys.push(o.Key);
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  for (let i = 0; i < keys.length; i += 1000) {
+    await s3.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true } }));
+  }
 }

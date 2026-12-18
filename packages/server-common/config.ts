@@ -42,6 +42,11 @@ const EnvSchema = z.object({
   /** Error alerts (sentry.io, free plan). Leave unset to switch monitoring off. */
   SENTRY_DSN: z.string().url().optional(),
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(2048),
+  // Fair use per plan (see apps/api/usageLimits.ts). The owner has no limits.
+  TRIAL_MAX_UPLOAD_MB: z.coerce.number().int().positive().default(1024),
+  TRIAL_DAILY_PROCESSING: z.coerce.number().int().min(0).default(3),
+  FULL_DAILY_PROCESSING: z.coerce.number().int().min(0).default(15),
+  MAX_ACTIVE_JOBS_PER_USER: z.coerce.number().int().min(1).default(2),
   MAX_SOURCE_MINUTES: z.coerce.number().positive().default(300),
 
   // 'groq' (free tier, default) or 'claude' (paid, higher quality).

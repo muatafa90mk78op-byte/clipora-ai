@@ -1,7 +1,7 @@
 import { getConfig } from '../../packages/server-common/config';
 import { getPool, closePool } from '../../packages/server-common/db';
 import { getJobQueue } from '../../packages/server-common/jobQueue';
-import { downloadToFile, ensureBucket, openObjectStream, presignDownload, uploadStream } from '../../packages/server-common/storage';
+import { deleteStored, downloadToFile, ensureBucket, openObjectStream, presignDownload, uploadStream } from '../../packages/server-common/storage';
 import { migrateLegacyCampaign } from '../../packages/server-common/campaignStore';
 import { mediaLink } from '../../packages/server-common/social';
 import { verifyGoogleIdToken } from './authGoogle';
@@ -20,7 +20,7 @@ const app = await buildApp({
   config,
   db: getPool(),
   queue,
-  storage: { uploadStream, presignDownload, openStream: openObjectStream },
+  storage: { uploadStream, presignDownload, openStream: openObjectStream, remove: deleteStored },
   verifyGoogleIdToken,
   captionWriter: config.GROQ_API_KEY ? groqCaptionWriter({ apiKey: config.GROQ_API_KEY, model: config.GROQ_MODEL }) : undefined,
   campaignAnalyzer: createCampaignAnalyzer({

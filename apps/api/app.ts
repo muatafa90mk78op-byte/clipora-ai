@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { Transform, type Readable } from 'node:stream';
 import { z } from 'zod';
 import { captureError, scrubText } from '../../packages/server-common/monitoring';
+import { checkJobAllowed, limitsFor, usageOf } from './usageLimits';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
 import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
@@ -59,6 +60,7 @@ export interface AppDeps {
     uploadStream(key: string, body: Readable, contentType: string): Promise<void>;
     presignDownload(key: string, filename: string, expiresInSeconds?: number, inline?: boolean): Promise<string>;
     openStream?(key: string): Promise<Readable>;
+    remove?(key: string): Promise<void>;
   };
   verifyGoogleIdToken(idToken: string, nonce: string): Promise<VerifiedGoogleProfile>;
   validateMediaUrl?: typeof validateAndResolveMediaUrl;
@@ -350,9 +352,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   const pageResult = <T>(rows: T[], total: number, page: { limit: number; offset: number }) => ({ total, hasMore: page.offset + rows.length < total });
 
+  /** Throws 429 with a clear reason when the user's plan doesn't allow another job right now. */
+  const assertJobAllowed = async (user: SessionUser, projectId: string, idempotencyKey: string, countsAsProcessing: boolean) => {
+    const why = await checkJobAllowed(db, user, limitsFor(user, isOwner(user), config), { projectId, idempotencyKey, countsAsProcessing });
+    if (why) throw new HttpError(429, why);
+  };
+
   app.get('/api/me', async (req) => {
     const user = requireSignedIn(req);
     const owner = isOwner(user);
+    const limits = limitsFor(user, owner, config);
+    const usage = owner ? null : await usageOf(db, user.id);
     const limited = !owner && user.accessUntil != null;
     const msLeft = limited ? new Date(user.accessUntil!).getTime() - Date.now() : null;
     return {
@@ -365,6 +375,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           until: limited ? user.accessUntil : null,
           daysLeft: limited ? Math.max(0, Math.ceil(msLeft! / 86_400_000)) : null,
         },
+        limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0 },
       },
     };
   });
@@ -737,7 +748,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { clips: res.rows, ready: totals.ready, ...pageResult(res.rows, totals.total, page) };
   });
 
-  app.post('/api/projects', async (req, reply) => {
+  app.post('/api/projects', { config: { rateLimit: { max: 60, timeWindow: '1 hour' } } }, async (req, reply) => {
     const user = requireUser(req);
     const body = CreateProjectSchema.parse(req.body);
     const settings = await checkedSettings(user, SettingsSchema.parse(body.settings ?? {}));
@@ -785,7 +796,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       return { ...c, captions: cap.captions, caption_issues: cap.issues, caption_edited: cap.edited, hashtags: cap.hashtags,
         file_base: clipFileBase(c.title), youtube_title: youtubeTitle(c.title ?? '') };
     });
-    return { project: publicProject, source: source.rows[0] ?? null, jobs: jobs.rows, clips: clipRows, campaign: campaignInfo };
+    // While waiting: how many jobs (everyone's) are ahead, so "queued" never looks stuck.
+    const waiting = jobs.rows.find((j) => j.status === 'queued');
+    const queue = waiting
+      ? (
+          await db.query(
+            `SELECT (SELECT COUNT(*)::int FROM analysis_jobs WHERE status = 'queued' AND created_at < $1)
+                  + (SELECT COUNT(*)::int FROM analysis_jobs WHERE status = 'running') AS ahead`,
+            [waiting.created_at]
+          )
+        ).rows[0]
+      : null;
+    return { project: publicProject, source: source.rows[0] ?? null, jobs: jobs.rows, clips: clipRows, campaign: campaignInfo, queue };
   });
 
   app.patch<{ Params: { id: string } }>('/api/projects/:id', async (req) => {
@@ -815,7 +837,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
 
   // ---------- source media ----------
-  app.post<{ Params: { id: string } }>('/api/projects/:id/source/url', async (req) => {
+  app.post<{ Params: { id: string } }>('/api/projects/:id/source/url', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req) => {
     const user = requireUser(req);
     const project = await loadOwnedProject(db, req.params.id, user);
     assertEditable(project);
@@ -854,13 +876,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.post<{ Params: { id: string } }>(
     '/api/projects/:id/source/upload',
-    { bodyLimit: config.MAX_UPLOAD_MB * 1024 * 1024 },
+    { bodyLimit: config.MAX_UPLOAD_MB * 1024 * 1024, config: { rateLimit: { max: 20, timeWindow: '1 hour' } } },
     async (req) => {
       const user = requireUser(req);
       const project = await loadOwnedProject(db, req.params.id, user);
       assertEditable(project);
 
-      const file = await req.file();
+      // Per-plan size: refused before any bytes are stored when the browser announces the size,
+      // and cut off mid-stream otherwise.
+      const maxBytes = limitsFor(user, isOwner(user), config).maxUploadMb * 1024 * 1024;
+      if (Number(req.headers['content-length'] ?? 0) > maxBytes + 64 * 1024) throw new HttpError(413, 'FILE_TOO_LARGE');
+      const file = await req.file({ limits: { fileSize: maxBytes } });
       if (!file) throw new HttpError(400, 'FILE_REQUIRED');
       const rightsField = file.fields.rightsConfirmed as { value?: unknown } | undefined;
       if (rightsField?.value !== 'true') {
@@ -883,7 +909,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       });
       file.file.on('error', (e) => counter.destroy(e));
       await deps.storage.uploadStream(storageKey, file.file.pipe(counter), file.mimetype);
-      if (file.file.truncated) throw new HttpError(413, 'FILE_TOO_LARGE');
+      if (file.file.truncated) {
+        await deps.storage.remove?.(storageKey).catch(() => {}); // don't keep the cut-off part
+        throw new HttpError(413, 'FILE_TOO_LARGE');
+      }
 
       await db.query(
         `INSERT INTO source_media (project_id, provider, storage_key, original_filename, size_bytes, rights_confirmed, rights_confirmed_at)
@@ -913,12 +942,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!src.rows[0]) throw new HttpError(400, 'SOURCE_MISSING');
     if (!src.rows[0].rights_confirmed) throw new HttpError(400, 'RIGHTS_NOT_CONFIRMED');
 
+    const idempotencyKey = idempotencyKeyFrom(req);
+    await assertJobAllowed(user, project.id, idempotencyKey, true);
     const result = await enqueueProjectJob(db, deps.queue, {
       projectId: project.id,
       actorUserId: user.id,
       actorRole: user.role,
       jobType: 'ingest',
-      idempotencyKey: idempotencyKeyFrom(req),
+      idempotencyKey,
     });
     if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
     return reply.code(202).send(result);
@@ -933,12 +964,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const tr = await db.query(`SELECT 1 FROM transcripts WHERE project_id = $1`, [project.id]);
     if (!tr.rows[0]) throw new HttpError(400, 'TRANSCRIPT_MISSING');
 
+    const idempotencyKey = idempotencyKeyFrom(req);
+    await assertJobAllowed(user, project.id, idempotencyKey, true);
     const result = await enqueueProjectJob(db, deps.queue, {
       projectId: project.id,
       actorUserId: user.id,
       actorRole: user.role,
       jobType: 'analyze',
-      idempotencyKey: idempotencyKeyFrom(req),
+      idempotencyKey,
       payload: { mode: 'more', count },
     });
     if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
@@ -954,12 +987,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const clip = await db.query(`SELECT id FROM clip_candidates WHERE id = $1 AND project_id = $2`, [req.params.clipId, project.id]);
     if (!clip.rows[0]) throw new HttpError(404, 'CLIP_NOT_FOUND');
 
+    const idempotencyKey = idempotencyKeyFrom(req);
+    await assertJobAllowed(user, project.id, idempotencyKey, false);
     const result = await enqueueProjectJob(db, deps.queue, {
       projectId: project.id,
       actorUserId: user.id,
       actorRole: user.role,
       jobType: 'render',
-      idempotencyKey: idempotencyKeyFrom(req),
+      idempotencyKey,
       payload: { clipId: clip.rows[0].id, aspectRatio },
     });
     if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
@@ -973,12 +1008,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const { aspectRatio } = z.object({ aspectRatio: z.enum(ASPECT_RATIOS) }).parse(req.body);
     const clips = await db.query(`SELECT 1 FROM clip_candidates WHERE project_id = $1 LIMIT 1`, [project.id]);
     if (!clips.rows[0]) throw new HttpError(404, 'CLIP_NOT_FOUND');
+    const idempotencyKey = idempotencyKeyFrom(req);
+    await assertJobAllowed(user, project.id, idempotencyKey, false);
     const result = await enqueueProjectJob(db, deps.queue, {
       projectId: project.id,
       actorUserId: user.id,
       actorRole: user.role,
       jobType: 'render_batch',
-      idempotencyKey: idempotencyKeyFrom(req),
+      idempotencyKey,
       payload: { aspectRatio },
     });
     if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
