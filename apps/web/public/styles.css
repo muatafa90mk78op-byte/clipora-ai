@@ -902,3 +902,62 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
   animation: playhead 1.6s cubic-bezier(.4, 0, .2, 1) .3s both; }
 @keyframes playhead { from { inset-inline-start: 0; } to { inset-inline-start: 72%; } }
 @media (prefers-reduced-motion: reduce) { .hero-track b { animation: none; inset-inline-start: 72%; } }
+
+/* ---- sidebar: each section has its own color tile ---- */
+.side-icon { width: 32px; height: 32px; border-radius: 10px; flex: none; color: var(--nav-c);
+  background: color-mix(in srgb, var(--nav-c) 13%, transparent); border: 1px solid color-mix(in srgb, var(--nav-c) 22%, transparent); transition: background .15s, color .15s; }
+.side-link.active .side-icon { background: var(--nav-c); color: var(--bg); border-color: transparent; }
+.side-link.active { background: color-mix(in srgb, var(--nav-c) 9%, var(--surface)); border-color: color-mix(in srgb, var(--nav-c) 32%, transparent); }
+.side-link:hover .side-icon { background: color-mix(in srgb, var(--nav-c) 22%, transparent); }
+.side-link.active .side-icon .i { color: inherit; }
+@media (max-width: 760px) { .side-icon { width: 28px; height: 28px; border-radius: 9px; } }
+
+/* ---- project cards: the status color runs through the card ---- */
+.project-card { --st: var(--faint); }
+.project-card.st-done { --st: var(--green); }
+.project-card.st-busy { --st: var(--amber); }
+.project-card.st-failed { --st: var(--red); }
+.project-card:hover { border-color: color-mix(in srgb, var(--st) 55%, transparent); }
+.project-thumb { background:
+  repeating-linear-gradient(90deg, transparent 0 22px, color-mix(in srgb, var(--st) 5%, transparent) 22px 24px),
+  linear-gradient(180deg, color-mix(in srgb, var(--st) 14%, var(--surface-2)), var(--surface-2)); }
+.project-thumb > span { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--st) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--st) 30%, transparent); }
+.project-thumb > span .i { color: var(--st); width: 26px; height: 26px; }
+.project-card.st-busy .project-thumb::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 3px;
+  background: linear-gradient(90deg, transparent, var(--st), transparent); background-size: 50% 100%; background-repeat: no-repeat;
+  animation: sweep 1.8s ease-in-out infinite; }
+@keyframes sweep { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+@media (prefers-reduced-motion: reduce) { .project-card.st-busy .project-thumb::after { animation: none; background-size: 100% 100%; } }
+
+/* ---- landing: highlighter stroke on the key phrase ---- */
+.hl-mark { color: inherit; background: linear-gradient(transparent 64%, color-mix(in srgb, var(--accent) 42%, transparent) 64% 92%, transparent 92%);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; padding-inline: .08em; }
+
+/* ---- landing: drawn sketch, one long video becomes three ranked vertical clips ---- */
+.hero-demo { display: grid; grid-template-columns: 1.5fr auto 1.25fr; align-items: center; gap: 16px; margin-top: 28px; max-width: 560px;
+  padding: 16px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: color-mix(in srgb, var(--surface) 80%, transparent); }
+.demo-long { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; background: var(--surface-3); overflow: hidden; display: grid; place-items: center; }
+.demo-wave { position: absolute; inset-inline: 10px; bottom: 16px; height: 34%; display: flex; align-items: flex-end; gap: 2px; opacity: .55; }
+.demo-wave i { flex: 1; border-radius: 2px; background: var(--muted); }
+.demo-bar { position: absolute; inset-inline: 10px; bottom: 8px; height: 3px; border-radius: 3px; background: var(--border-strong); }
+.demo-bar i { display: block; width: 38%; height: 100%; border-radius: 3px; background: var(--accent); }
+.demo-play { width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--text) 88%, transparent); position: relative; z-index: 1; }
+.demo-play::after { content: ""; position: absolute; inset-inline-start: 12px; top: 9px; border-inline-start: 9px solid var(--bg); border-block: 6px solid transparent; }
+[dir=rtl] .demo-play::after { inset-inline-start: auto; inset-inline-end: 12px; transform: scaleX(-1); }
+.demo-arrow { width: 28px; height: 2px; background: var(--muted); position: relative; }
+.demo-arrow::after { content: ""; position: absolute; inset-inline-end: -1px; top: -4px; width: 8px; height: 8px; border-top: 2px solid var(--muted); border-inline-end: 2px solid var(--muted); transform: rotate(45deg); }
+[dir=rtl] .demo-arrow::after { transform: rotate(-45deg); }
+.demo-clips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.demo-clip { --k: var(--accent); position: relative; aspect-ratio: 9 / 16; border-radius: 8px; background: var(--surface-3); border: 1px solid color-mix(in srgb, var(--k) 45%, transparent);
+  display: grid; place-items: center; overflow: hidden; }
+.demo-clip.c2 { --k: var(--c2); } .demo-clip.c3 { --k: var(--c3); }
+.demo-clip b { position: absolute; top: 5px; inset-inline-start: 5px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .7rem; background: var(--k); color: var(--pop-ink); }
+.demo-clip .demo-play { width: 22px; height: 22px; }
+.demo-clip .demo-play::after { inset-inline-start: 9px; top: 6px; border-inline-start-width: 7px; border-block-width: 5px; }
+[dir=rtl] .demo-clip .demo-play::after { inset-inline-end: 9px; }
+.demo-cap { position: absolute; inset-inline: 6px; bottom: 8px; display: grid; gap: 3px; justify-items: center; }
+.demo-cap i { height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--text) 70%, transparent); width: 80%; }
+.demo-cap i + i { width: 55%; background: var(--k); }
+@media (max-width: 760px) { .hero-demo { gap: 10px; padding: 12px; } .demo-arrow { width: 16px; } }

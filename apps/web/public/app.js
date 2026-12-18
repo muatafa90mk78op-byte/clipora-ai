@@ -189,6 +189,9 @@ const NAV = [
   ['#/plans', '💎', 'navPlans'],
 ];
 // User reports open from the control panel (its "reports" card); their count shows on this item.
+// Each section keeps its own color in the sidebar, so people find their way by color as well as by name.
+const NAV_COLORS = { '#/': 'var(--accent)', '#/projects': 'var(--blue)', '#/campaigns': 'var(--c3)', '#/clips': 'var(--c3)', '#/assistant': 'var(--accent)',
+  '#/settings': 'var(--muted)', '#/plans': 'var(--c2)', '#/accounts': 'var(--blue)', '#/admin': 'var(--red)' };
 const OWNER_NAV = [
   ['#/admin', '🛡️', 'adminPanel'],
 ];
@@ -217,7 +220,7 @@ function renderNav() {
   const fab = document.getElementById('assistant-fab');
   fab.hidden = !signedIn || (location.hash || '').startsWith('#/assistant');
   if (!signedIn) { closeAssistant(); return side.replaceChildren(); }
-  const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}` },
+  const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}`, style: `--nav-c:${NAV_COLORS[href] || 'var(--accent)'}` },
     h('span', { class: 'side-icon', text: icon }), h('span', { class: 'side-text', text: t(key) }),
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
   side.replaceChildren(
@@ -264,6 +267,23 @@ function setPalette(key) {
   document.documentElement.dataset.theme = theme; localStorage.setItem('clipora.theme', theme);
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || meta.content;
+}
+
+/** The headline with one phrase marked like a highlighter stroke (the phrase comes from the dictionary, per language). */
+function markedHeading(text, mark) {
+  const at = mark ? text.indexOf(mark) : -1;
+  if (at < 0) return h('h1', { text });
+  return h('h1', {}, text.slice(0, at), h('mark', { class: 'hl-mark', text: mark }), text.slice(at + mark.length));
+}
+
+/** Drawn sketch of what the product does: one long video becomes a few ranked vertical clips. No numbers, no stock faces. */
+function heroDemo() {
+  const bars = Array.from({ length: 28 }, (_, i) => h('i', { style: `height:${20 + Math.round(60 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * .45)))}%` }));
+  const clip = (n) => h('div', { class: `demo-clip c${n}` }, h('b', { text: String(n) }), h('span', { class: 'demo-play' }), h('span', { class: 'demo-cap' }, h('i'), h('i')));
+  return h('div', { class: 'hero-demo', 'aria-hidden': 'true' },
+    h('div', { class: 'demo-long' }, h('span', { class: 'demo-play' }), h('div', { class: 'demo-wave' }, bars), h('div', { class: 'demo-bar' }, h('i'))),
+    h('span', { class: 'demo-arrow' }),
+    h('div', { class: 'demo-clips' }, clip(1), clip(2), clip(3)));
 }
 
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
@@ -337,13 +357,14 @@ async function renderLanding() {
   $app.replaceChildren(h('div', { class: 'landing' },
     h('section', { class: 'hero' },
       h('div', {},
-        h('h1', { text: t('tagline') }),
+        markedHeading(t('tagline'), t('taglineMark')),
         h('div', { class: 'hero-track', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('b')),
         h('p', { class: 'lead', text: t('landingLead') }),
         h('div', { class: 'hero-cta' },
           h('button', { class: 'btn lg', text: t('getStarted'), onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }),
           h('button', { class: 'btn secondary lg', text: t('howItWorks'), onclick: () => scrollToId('watch') })),
-        h('div', { class: 'hero-note' }, h('span', { text: t('note1') }), h('span', { text: t('note2') }), h('span', { text: t('note3') }), h('span', { text: t('heroPill') }))),
+        h('div', { class: 'hero-note' }, h('span', { text: t('note1') }), h('span', { text: t('note2') }), h('span', { text: t('note3') }), h('span', { text: t('heroPill') })),
+        heroDemo()),
       signin),
     h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s))),
     h('dl', { class: 'lfacts' },
@@ -409,7 +430,8 @@ function framingSelect(value) {
 const loadDefaults = () => { try { return JSON.parse(localStorage.getItem('clipora.defaults') || '{}'); } catch { return {}; } };
 
 function projectCard(p) {
-  return h('a', { class: 'project-card', href: `#/p/${p.id}` },
+  const st = p.status === 'completed' ? 'done' : p.status === 'failed' ? 'failed' : IN_FLIGHT.includes(p.status) ? 'busy' : 'draft';
+  return h('a', { class: `project-card st-${st}`, href: `#/p/${p.id}` },
     h('div', { class: 'project-thumb' }, statusBadge(p.status), h('span', { text: p.status === 'completed' ? '🎬' : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
     h('div', { class: 'project-body' },
       h('h3', { text: p.title }),
