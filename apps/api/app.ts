@@ -120,7 +120,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   await app.register(cookie, { secret: config.COOKIE_SECRET });
-  await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  // Page files (HTML/CSS/JS/fonts) don't count toward the limit: only API calls do, so
+  // moving around the site quickly on a phone or tablet never gets a "too many requests" page.
+  await app.register(rateLimit, {
+    max: 300,
+    timeWindow: '1 minute',
+    allowList: (req) => req.method === 'GET' && !req.url.startsWith('/api/'),
+  });
   await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: 5 } });
 
   app.decorateRequest('user', null);

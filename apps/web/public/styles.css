@@ -602,3 +602,33 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
   .src-row > input:nth-child(2) { grid-column: 1 / 2; }
   .tag-row { grid-template-columns: 1fr; }
 }
+
+/* ---- spacing: menus and form fields (one rhythm everywhere) ---- */
+@media (min-width: 961px) {
+  .sidebar { gap: 24px; }
+  .side-group { gap: 6px; }
+  .side-label { padding: 0 12px 8px; letter-spacing: .02em; }
+  .side-link { padding: 11px 12px; }
+}
+.stack { gap: 14px; }
+.fields { gap: 18px 16px; }
+.field { gap: 8px; }
+.card > * + * { margin-top: 18px; }
+.card > .card-title { margin-bottom: 20px; }
+.card > .card-title + * { margin-top: 0; }
+.campaign-box { gap: 12px; padding: 18px; }
+.tag-grid { gap: 14px; }
+.src-list { gap: 12px; }
+.cap-actions, .clip-actions { gap: 8px; }
+.pub-target + .pub-target { margin-top: 4px; }
+
+/* ---- responsive: tabs scroll instead of overflowing on small screens ---- */
+.tabs, .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tabs::-webkit-scrollbar, .segmented::-webkit-scrollbar { display: none; }
+.tabs button, .segmented button { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 600px) {
+  .tabs button { padding: 7px 10px; font-size: .84rem; }
+  .card { padding: 16px; }
+  .fields { grid-template-columns: 1fr; }
+  .cap-actions .btn, .clip-actions .btn { flex: 1 1 auto; justify-content: center; }
+}
