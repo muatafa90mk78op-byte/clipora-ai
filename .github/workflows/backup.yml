@@ -1,0 +1,45 @@
+name: daily-db-backup
+on:
+  schedule:
+    - cron: '17 2 * * *'   # every day 02:17 UTC
+  workflow_dispatch: {}     # "Run workflow" button for a manual backup
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL 17 client (matches Supabase)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Back up and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Add the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE secrets (see docs/BACKUP.md)"; exit 1
+          fi
+          scripts/backup-db.sh backups
+      - name: Test the backup restores
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          docker run -d --name restore-check -e POSTGRES_PASSWORD=check -p 5433:5432 postgres:17-alpine
+          for i in $(seq 1 30); do docker exec restore-check pg_isready -U postgres && break; sleep 2; done
+          TARGET_DATABASE_URL=postgres://postgres:check@localhost:5433/postgres scripts/restore-db.sh backups/*.gpg
+      # The repository is public, so the file is encrypted; it is kept 30 days, then GitHub deletes it.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clipora-db-${{ github.run_number }}
+          path: backups/*.gpg
+          retention-days: 30
+          if-no-files-found: error
