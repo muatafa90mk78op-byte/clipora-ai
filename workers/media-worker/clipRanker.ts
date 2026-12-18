@@ -113,6 +113,9 @@ function snapToLines(clip: RankedClip, segments: TranscriptSegment[], minDuratio
 }
 
 /** Overall score weighted toward the opening: on short-form video the first seconds decide whether anyone stays. */
+/** Minimum hook score (0–100) for a reel; the editor prompt scores a generic or slow opening below 50. */
+export const HOOK_FLOOR = 55;
+
 function weightedScore(clip: RankedClip): number {
   const b = clip.breakdown;
   if (!b) return Math.max(0, Math.min(100, Math.round(clip.score)));
@@ -134,12 +137,19 @@ export async function generateAndRankClips(params: {
   acceptClip?: (clip: RankedClip) => boolean;
   /** Last rewrite of a kept clip's text fields (e.g. campaign-safe wording). */
   rewriteClip?: (clip: RankedClip) => RankedClip;
+  /** Moments already turned into reels ([start, end] seconds): never picked again, so "more reels" are always new. */
+  usedRanges?: Array<[number, number]>;
 }): Promise<RankedClip[]> {
-  const segments = params.segments.filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.text?.trim());
+  const used = (params.usedRanges ?? []).filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && e > s);
+  const isUsed = (start: number, end: number) => used.some(([s, e]) => Math.max(s, start) < Math.min(e, end) - 1);
+  // Lines inside a used moment are hidden from the model, so it spends its picks on the rest of the video.
+  const segments = params.segments.filter(
+    (s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.text?.trim() && !isUsed(s.start, s.end)
+  );
   if (!segments.length) return [];
 
   const chunks = buildChunks(segments, params.maxDuration);
-  const perChunk = Math.min(4, Math.max(2, Math.ceil((params.targetCount * 2) / chunks.length)));
+  const perChunk = Math.min(5, Math.max(2, Math.ceil((params.targetCount * 2) / chunks.length)));
   const found: RankedClip[] = [];
   let firstError: unknown;
   let failures = 0;
@@ -162,6 +172,7 @@ export async function generateAndRankClips(params: {
         if (!snapped) continue;
         const breakdown = sanitizeBreakdown(snapped.breakdown);
         let ready: RankedClip = { ...snapped, hook: sanitizeHook(snapped.hook), breakdown };
+        if (isUsed(ready.startTime, ready.endTime)) continue; // could span the gap a hidden moment left
         if (params.acceptClip && !params.acceptClip(ready)) continue;
         if (params.rewriteClip) ready = params.rewriteClip(ready);
         found.push({ ...ready, score: weightedScore(ready) });
@@ -175,11 +186,16 @@ export async function generateAndRankClips(params: {
   }
   if (failures === chunks.length && firstError) throw firstError;
 
-  const chosen: RankedClip[] = [];
-  for (const clip of found.sort((a, b) => b.score - a.score)) {
-    const overlaps = chosen.some((k) => Math.max(k.startTime, clip.startTime) < Math.min(k.endTime, clip.endTime));
-    if (!overlaps) chosen.push(clip);
-    if (chosen.length >= params.targetCount) break;
-  }
-  return chosen;
+  // Only moments that really stop the scroll: a weak opening (hook score under the floor) is not worth a reel.
+  // If a video has none at all, its best two are still returned rather than nothing.
+  const pick = (pool: RankedClip[], limit: number) => {
+    const chosen: RankedClip[] = [];
+    for (const clip of [...pool].sort((a, b) => b.score - a.score)) {
+      if (chosen.length >= limit) break;
+      if (!chosen.some((k) => Math.max(k.startTime, clip.startTime) < Math.min(k.endTime, clip.endTime))) chosen.push(clip);
+    }
+    return chosen;
+  };
+  const strong = pick(found.filter((c) => (c.breakdown?.hook ?? 100) >= HOOK_FLOOR), params.targetCount);
+  return strong.length ? strong : pick(found, Math.min(2, params.targetCount));
 }

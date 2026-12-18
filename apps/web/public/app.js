@@ -527,6 +527,7 @@ async function renderCampaign() {
   for (const p of projects) if (p.video_id && !byVideo.has(p.video_id)) byVideo.set(p.video_id, p);
 
   const boxes = [];
+  const howMany = h('select', { id: 'camp-count' }, [5, 8, 10, 12, 15].map((n) => h('option', { value: String(n), text: String(n), selected: n === 8 })));
   const rows = ALI_SOURCES.map((vid, i) => {
     const url = `https://youtu.be/${vid}`;
     const done = byVideo.get(vid);
@@ -539,7 +540,14 @@ async function renderCampaign() {
           h('a', { class: 'ltr faint', href: url, target: '_blank', rel: 'noopener', text: url }))),
       done ? h('div', { class: 'row' }, statusBadge(done.status),
         done.clip_count ? h('small', { class: 'muted', text: `${done.clip_count} ${t('kpiClips')}` }) : null,
-        h('a', { class: 'btn secondary sm', href: `#/p/${done.id}`, text: t('openProject') })) : null);
+        h('a', { class: 'btn secondary sm', href: `#/p/${done.id}`, text: t('openProject') }),
+        done.clip_count && !IN_FLIGHT.includes(done.status) ? h('button', { class: 'btn sm', type: 'button', text: `✨ ${t('moreBtn')}`, onclick: async (ev) => {
+          ev.currentTarget.disabled = true;
+          try {
+            await api(`/api/projects/${done.id}/more`, { method: 'POST', body: { count: Number(howMany.value) }, headers: { 'Idempotency-Key': `more-${crypto.randomUUID()}` } });
+            toast(t('processingStarted')); route();
+          } catch (e) { fail(e); ev.currentTarget.disabled = false; }
+        } }) : null) : null);
   });
 
   const osouly = h('input', { type: 'checkbox', id: 'camp-osouly', checked: true });
@@ -552,7 +560,7 @@ async function renderCampaign() {
     try {
       for (const [k, b] of picked.entries()) {
         note.textContent = `${t('campStarting')} ${k + 1}/${picked.length}…`;
-        const settings = { minDuration: 30, maxDuration: 50, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original',
+        const settings = { minDuration: 30, maxDuration: 50, targetCount: Number(howMany.value), aspectRatio: '9:16', captions: true, captionLanguage: 'original',
           framing: 'fill', autoExport: true, campaign: ALI_CAMPAIGN, osoulyWatermark: osouly.checked };
         const { project } = await api('/api/projects', { method: 'POST', body: { title: `${t('campTitle')} · ${t('campEpisode')} ${b.n}`, settings } });
         try {
@@ -571,6 +579,7 @@ async function renderCampaign() {
         h('div', {}, h('h2', { text: t('campPageTitle') }), h('small', { class: 'muted', text: t('campPageSub') })))),
       h('div', { class: 'stack' }, rows),
       h('div', { class: 'campaign-box' },
+        h('label', { class: 'row', for: 'camp-count' }, h('span', { text: t('campHowMany') }), howMany),
         h('label', { class: 'check', for: 'camp-osouly' }, osouly, h('span', { text: t('campOsouly') })),
         !wm.configured ? h('small', { class: 'campaign-warn' }, h('span', { text: `${t('campNoWatermark')} ` }), h('a', { href: '#/admin', text: t('adminPanel') })) : null,
         h('small', { class: 'faint', text: t('campQuotaNote') })),
@@ -605,7 +614,8 @@ async function renderProject(id) {
         s.campaign === ALI_CAMPAIGN ? h('span', { class: 'badge campaign', text: `🎯 ${t('campBadge')}` }) : null),
       del),
     project.status !== 'draft' ? stepper(project.status, latestJob?.progress) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
-    latestJob?.error_code && latestJob.status !== 'completed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(latestJob.error_code) })) : null);
+    latestJob?.error_code && latestJob.status !== 'completed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(latestJob.error_code) })) : null,
+    latestJob?.error_code === 'NO_NEW_CLIPS' && latestJob.status === 'completed' ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }), h('span', { text: t('noNewClips') })) : null);
 
   // ---- source
   const rights = h('input', { type: 'checkbox', id: 'rights' });
@@ -677,7 +687,13 @@ async function renderProject(id) {
   const retry = source && !busy && project.status === 'failed'
     ? h('button', { class: 'btn secondary', style: 'width:100%', text: `↻ ${t('retry')}`, onclick: async (ev) => {
         ev.target.disabled = true;
-        try { await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } }); route(); }
+        // A failed "more reels" run is retried as one: a full rerun would replace the reels already made.
+        const moreRun = latestJob?.job_type === 'analyze' && latestJob.payload?.mode === 'more';
+        try {
+          await api(`/api/projects/${id}/${moreRun ? 'more' : 'process'}`, { method: 'POST', ...(moreRun ? { body: { count: latestJob.payload.count || 5 } } : {}),
+            headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
+          route();
+        }
         catch (e) { fail(e); ev.target.disabled = false; }
       } })
     : null;
@@ -797,10 +813,24 @@ async function renderProject(id) {
     catch (e) { fail(e); }
   } }) : null;
 
+  // More reels from the same video: new moments only, the ones already made stay.
+  const moreCount = h('select', { 'aria-label': t('moreCount') }, [3, 5, 8, 10].map((n) => h('option', { value: String(n), text: String(n), selected: n === 5 })));
+  const moreBar = clips.length && !busy ? h('div', { class: 'more-bar' },
+    h('div', {}, h('b', { text: `✨ ${t('moreTitle')}` }), h('small', { class: 'muted', text: t('moreSub') })),
+    h('div', { class: 'row' }, moreCount,
+      h('button', { class: 'btn sm', type: 'button', text: t('moreBtn'), onclick: async (ev) => {
+        ev.currentTarget.disabled = true;
+        try {
+          await api(`/api/projects/${id}/more`, { method: 'POST', body: { count: Number(moreCount.value) }, headers: { 'Idempotency-Key': `more-${crypto.randomUUID()}` } });
+          toast(t('processingStarted')); route();
+        } catch (e) { fail(e); ev.currentTarget.disabled = false; }
+      } }))) : null;
+
   const clipsSection = h('div', { class: 'card' },
     h('div', { class: 'card-title' },
       h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }), h('div', {}, h('h2', { text: t('reelsTitle') }), h('div', { class: 'sub', text: clips.length ? `${readyCount}/${clips.length} ${t('reelsReady')} · ${t('disclaimer')}` : t('disclaimer') }))),
       h('div', { class: 'row' }, exportAll, downloadAll)),
+    moreBar,
     clips.length ? h('div', { class: 'reels' }, clipCards)
       : h('div', { class: 'empty' }, h('div', { class: 'big', text: busy ? '⏳' : '🎬' }), h('p', { text: busy ? t('clipsComing') : t('noClipsYet') })));
 

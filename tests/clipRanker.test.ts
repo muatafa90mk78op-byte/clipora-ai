@@ -48,6 +48,24 @@ describe('generateAndRankClips', () => {
     expect(c.hook).toBe('هوك');
   });
 
+  it('keeps only strong hooks, but never returns nothing when a video has none', async () => {
+    const out = await run([clip(0, 30, 40), clip(60, 90, 70), clip(120, 150, 90)]);
+    expect(out.map((c) => c.startTime)).toEqual([120, 60]);
+    const weakOnly = await run([clip(0, 30, 30), clip(60, 90, 40), clip(120, 150, 20)]);
+    expect(weakOnly.map((c) => c.startTime)).toEqual([60, 0]);
+  });
+
+  it('never picks a moment already made into a reel, and hides those lines from the model', async () => {
+    let sent = '';
+    const out = await generateAndRankClips({
+      segments: segs, minDuration: 20, maxDuration: 60, targetCount: 5, outputLanguage: 'ar', usedRanges: [[30, 60]],
+      llmProvider: { scoreAndEnrich: async (prompt) => { sent = prompt; return [clip(30, 60, 99), clip(24, 66, 99), clip(90, 120, 80)]; } },
+    });
+    expect(out.map((c) => [c.startTime, c.endTime])).toEqual([[90, 120]]);
+    const lines = JSON.parse(sent).lines as Array<[number, number, string]>;
+    expect(lines.some(([a]) => a >= 30 && a < 60)).toBe(false);
+  });
+
   it('rejects clips that do not start and end on a line, or break the duration limits', async () => {
     const out = await run([clip(31.5, 60, 90), clip(30, 61.5, 90), clip(30, 39, 90), clip(0, 120, 90)]);
     expect(out).toEqual([]);

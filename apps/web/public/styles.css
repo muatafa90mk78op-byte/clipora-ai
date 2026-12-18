@@ -545,3 +545,6 @@ button.chip.on { background: var(--gradient); color: #fff; border-color: transpa
 .camp-src .check > span { display: flex; flex-direction: column; gap: 2px; }
 .camp-src .check a { font-size: .82rem; word-break: break-all; }
 .camp-src.done { opacity: .85; background: var(--surface-2, var(--surface)); }
+.more-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 16px; padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+.more-bar > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.more-bar select, .campaign-box select { width: auto; min-width: 70px; }

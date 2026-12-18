@@ -80,4 +80,37 @@ describe('speaker-following crop', () => {
     expect(subjectCenterFromFrames(Buffer.alloc(W * H * 10, 30), W, H, 0.32)).toBe(0.5);
     expect(framingFilter('fill', 720, 1280, 0.7)).toContain("iw*0.7000-ow/2");
   });
+
+  it('moves the crop to the person in each camera shot, switching right at the cut', async () => {
+    const { cropTrackFromFrames, framingFilter } = await import('../workers/media-worker/mediaPipeline');
+    // 3 s on a speaker at the left, a cut (new background), then 3 s on another person at the right. 10 samples/s.
+    const shotA = frames(20, 30);
+    const shotB = Buffer.from(frames(75, 30).map((v) => (v === 30 ? 90 : v)));
+    const track = cropTrackFromFrames(Buffer.concat([shotA, shotB]), W, H, 10, 0.32);
+    expect(track).toHaveLength(2);
+    expect(track[0]).toMatchObject({ start: 0 });
+    expect(track[0].focus).toBeCloseTo(20 / W, 1);
+    expect(track[1].start).toBeCloseTo(2.95, 2);
+    expect(track[1].focus).toBeCloseTo(75 / W, 1);
+    // One shot only: a single position, as before.
+    expect(cropTrackFromFrames(frames(40, 30), W, H, 10, 0.32)).toHaveLength(1);
+    // A one-frame flash is not a shot of its own.
+    expect(cropTrackFromFrames(frames(40, 30, 12), W, H, 10, 0.32)).toHaveLength(1);
+    const vf = framingFilter('fill', 720, 1280, track);
+    expect(vf).toContain(`if(lt(t,2.950),max(0,min(iw-ow,iw*${track[0].focus.toFixed(4)}-ow/2)),max(0,min(iw-ow,iw*${track[1].focus.toFixed(4)}-ow/2)))`);
+  });
+
+  it('keeps a whole person inside the crop instead of cutting through them', async () => {
+    const { subjectCenterFromFrames } = await import('../workers/media-worker/mediaPipeline');
+    // A wide person (columns 30..56) next to a small fidget at column 62: the strip must hold the whole person.
+    const n = 20, buf = Buffer.alloc(W * H * n, 30);
+    for (let k = 0; k < n; k++) {
+      const shift = k % 2 ? 2 : -2;
+      for (let y = 8; y < 52; y++) for (let x = 30 + shift; x < 56 + shift; x++) if ((x + k) % 3) buf[k * W * H + y * W + x] = 200;
+      for (let y = 20; y < 30; y++) for (let x = 61 + shift; x < 64 + shift; x++) buf[k * W * H + y * W + x] = 200;
+    }
+    const win = Math.round(W * 0.32), c = subjectCenterFromFrames(buf, W, H, 0.32) * W;
+    expect(c - win / 2).toBeLessThanOrEqual(28);
+    expect(c + win / 2).toBeGreaterThanOrEqual(58);
+  });
 });

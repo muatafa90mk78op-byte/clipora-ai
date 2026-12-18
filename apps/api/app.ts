@@ -757,6 +757,27 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return reply.code(202).send(result);
   });
 
+  /** New reels from the same video: keeps the existing ones and only picks moments not used before. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/more', async (req, reply) => {
+    const user = requireUser(req);
+    const project = await loadOwnedProject(db, req.params.id, user);
+    assertEditable(project);
+    const { count } = z.object({ count: z.number().int().min(1).max(20).default(5) }).parse(req.body ?? {});
+    const tr = await db.query(`SELECT 1 FROM transcripts WHERE project_id = $1`, [project.id]);
+    if (!tr.rows[0]) throw new HttpError(400, 'TRANSCRIPT_MISSING');
+
+    const result = await enqueueProjectJob(db, deps.queue, {
+      projectId: project.id,
+      actorUserId: user.id,
+      actorRole: user.role,
+      jobType: 'analyze',
+      idempotencyKey: idempotencyKeyFrom(req),
+      payload: { mode: 'more', count },
+    });
+    if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
+    return reply.code(202).send(result);
+  });
+
   app.post<{ Params: { id: string; clipId: string } }>('/api/projects/:id/clips/:clipId/render', async (req, reply) => {
     const user = requireUser(req);
     const project = await loadOwnedProject(db, req.params.id, user);

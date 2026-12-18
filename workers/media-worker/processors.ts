@@ -23,6 +23,9 @@ export interface MediaJobData {
   jobType: 'ingest' | 'analyze' | 'render' | 'render_batch';
   clipId?: string;
   aspectRatio?: '9:16' | '16:9' | '1:1' | '4:5';
+  /** analyze: 'more' keeps the project's reels and adds new ones from moments not used before. */
+  mode?: 'more';
+  count?: number;
 }
 
 export interface WorkerDeps {
@@ -224,7 +227,13 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   const campaign = settings.campaign === ALI_CAMPAIGN;
   const minDuration = clamp(Number(settings.minDuration ?? 20), campaign ? CAMPAIGN_MIN_CLIP_SECONDS : 5, 180);
   const maxDuration = clamp(Number(settings.maxDuration ?? 60), minDuration + 5, 300);
-  const targetCount = clamp(Number(settings.targetCount ?? 5), 1, 20);
+  const more = data.mode === 'more';
+  const targetCount = clamp(Number((more ? data.count : undefined) ?? settings.targetCount ?? 5), 1, 20);
+  // "More reels": every moment already made into a reel is off-limits, so each request brings new ones.
+  const existing = more
+    ? (await db.query(`SELECT start_time, end_time, rank FROM clip_candidates WHERE project_id = $1`, [data.projectId])).rows
+    : [];
+  const usedRanges = existing.map((r): [number, number] => [Number(r.start_time), Number(r.end_time)]);
   const outputLanguage: SupportedLocale = settings.outputLanguage ?? project.preferred_locale ?? 'ar';
 
   await setJob(db, data.jobId, { progress: 20 });
@@ -236,6 +245,7 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
     outputLanguage,
     llmProvider: deps.scorer,
     // Long videos are read in slices (about one a minute on the free tier): move the bar from 20% to 80% as they finish.
+    usedRanges,
     onProgress: (done, total) => setJob(db, data.jobId, { progress: 20 + Math.round((60 * done) / total) }),
     ...(campaign
       ? {
@@ -254,8 +264,13 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   });
   await setJob(db, data.jobId, { progress: 80 });
 
-  await db.query(`DELETE FROM clip_candidates WHERE project_id = $1`, [data.projectId]);
-  let rank = 1;
+  if (more && !clips.length) {
+    // Nothing new left worth a reel: the existing reels stay as they are.
+    await setJob(db, data.jobId, { errorCode: 'NO_NEW_CLIPS' });
+    return false;
+  }
+  if (!more) await db.query(`DELETE FROM clip_candidates WHERE project_id = $1`, [data.projectId]);
+  let rank = more ? Math.max(0, ...existing.map((r) => Number(r.rank) || 0)) + 1 : 1;
   for (const c of clips) {
     await db.query(
       `INSERT INTO clip_candidates (project_id, start_time, end_time, score, rationale, transcript, title, description, rank, score_breakdown, hook_text)

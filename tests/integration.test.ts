@@ -408,6 +408,40 @@ suite('integration: API + media pipeline', () => {
 
     const asset = await pool.query('SELECT checksum_sha256 FROM rendered_assets WHERE clip_id = $1', [clipId]);
     expect(asset.rows[0].checksum_sha256).toMatch(/^[a-f0-9]{64}$/);
+
+    // ---- "new reels" later: the reels already made stay, and only moments not used before are picked.
+    const before = detail.clips.map((c: any) => [c.id, Number(c.start_time), Number(c.end_time)]);
+    const moreRes = await app.inject({ method: 'POST', url: `/api/projects/${id}/more`, headers: { ...alice, 'idempotency-key': 'more-key-0001' }, payload: { count: 2 } });
+    expect(moreRes.statusCode, moreRes.body).toBe(202);
+    const more = queued.find((q) => q.name === 'analyze' && q.data.mode === 'more' && q.data.projectId === id)!;
+    const everyLine = {
+      scoreAndEnrich: async (prompt: string) => JSON.parse(prompt).lines.map((l: any, i: number) => ({
+        startTime: l[0], endTime: l[1] + 5, score: 80, rationale: 'r', transcript: l[2], title: `جديد ${i + 1}`, description: 'd', hook: 'هوك',
+        breakdown: { hook: 90 - i, completeness: 80, clarity: 80, standalone: 80 },
+      })),
+    };
+    await runJob({ ...deps, scorer: everyLine }, more.data, { isFinal: false });
+    detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
+    expect(detail.clips).toHaveLength(4);
+    for (const [oldId] of before) expect(detail.clips.some((c: any) => c.id === oldId)).toBe(true);
+    const fresh = detail.clips.filter((c: any) => !before.some(([oldId]: any) => oldId === c.id));
+    expect(fresh.map((c: any) => c.rank).sort()).toEqual([3, 4]);
+    for (const c of fresh) for (const [, s, e] of before) expect(Math.max(s, Number(c.start_time)) < Math.min(e, Number(c.end_time)) - 1).toBe(false);
+    // Its export renders only the new reels.
+    const moreBatch = queued.find((q) => q.name === 'render_batch' && q.data.projectId === id && q !== batch)!;
+    await runJob({ ...deps, renderMaxSide: 1280 }, moreBatch.data, { isFinal: false });
+    detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
+    expect(detail.project.status).toBe('completed');
+    expect(detail.clips.every((c: any) => c.renders.some((r: any) => r.aspectRatio === '9:16'))).toBe(true);
+
+    // Nothing new left: the reels stay and the run says so instead of failing.
+    await app.inject({ method: 'POST', url: `/api/projects/${id}/more`, headers: { ...alice, 'idempotency-key': 'more-key-0002' }, payload: { count: 2 } });
+    const none = queued.filter((q) => q.name === 'analyze' && q.data.mode === 'more' && q.data.projectId === id).at(-1)!;
+    await runJob({ ...deps, scorer: { scoreAndEnrich: async () => [] } }, none.data, { isFinal: false });
+    detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
+    expect(detail.project.status).toBe('completed');
+    expect(detail.clips).toHaveLength(4);
+    expect(detail.jobs[0]).toMatchObject({ status: 'completed', error_code: 'NO_NEW_CLIPS' });
   });
 
   it('marks the project failed with a clear code on a corrupt upload', async () => {

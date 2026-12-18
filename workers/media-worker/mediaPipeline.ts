@@ -68,12 +68,13 @@ export async function renderClipMp4(params: {
 
   const dims = outputDimensions(params.aspectRatio, params.maxSide);
   const framing = params.framing ?? 'fill';
-  // For crop-to-fill, follow the speaker: find where the picture moves most and centre the crop there.
-  const focusX =
+  // For crop-to-fill, follow the person on screen shot by shot: after every camera cut the crop moves to whoever is
+  // in the new shot, so nobody is left half outside the frame.
+  const focus =
     framing === 'fill'
-      ? await detectSubjectCenter(params.inputPath, params.startSeconds, duration, dims.w / dims.h).catch(() => 0.5)
+      ? await detectCropTrack(params.inputPath, params.startSeconds, duration, dims.w / dims.h).catch(() => 0.5)
       : 0.5;
-  let vfFilter = framingFilter(framing, dims.w, dims.h, focusX);
+  let vfFilter = framingFilter(framing, dims.w, dims.h, focus);
   const ass = params.captions?.(dims.w, dims.h);
   if (ass) {
     const assPath = path.join(params.workDir, 'captions.ass');
@@ -142,11 +143,20 @@ export function outputDimensions(aspectRatio: '9:16' | '16:9' | '1:1' | '4:5', m
 }
 
 /** ffmpeg video filter that places any input into a w×h frame. */
-export function framingFilter(framing: 'blur' | 'fill' | 'fit', w: number, h: number, focusX = 0.5): string {
+export function framingFilter(framing: 'blur' | 'fill' | 'fit', w: number, h: number, focus: number | CropShot[] = 0.5): string {
   if (framing === 'fill') {
-    const f = Math.min(1, Math.max(0, Number.isFinite(focusX) ? focusX : 0.5)).toFixed(4);
-    // Centre the crop on focusX (0 = left edge, 1 = right edge), kept inside the frame.
-    return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}:'max(0,min(iw-ow,iw*${f}-ow/2))':'(ih-oh)/2',setsar=1`;
+    const fx = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0.5)).toFixed(4);
+    // Centre the crop on the focus (0 = left edge, 1 = right edge), kept inside the frame.
+    const at = (v: number) => `max(0,min(iw-ow,iw*${fx(v)}-ow/2))`;
+    let x: string;
+    if (Array.isArray(focus) && focus.length > 1) {
+      // One position per camera shot, switched at each cut (t = seconds into the clip).
+      x = at(focus[focus.length - 1].focus);
+      for (let k = focus.length - 2; k >= 0; k--) x = `if(lt(t,${focus[k + 1].start.toFixed(3)}),${at(focus[k].focus)},${x})`;
+    } else {
+      x = at(Array.isArray(focus) ? (focus[0]?.focus ?? 0.5) : focus);
+    }
+    return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}:'${x}':'(ih-oh)/2',setsar=1`;
   }
   if (framing === 'fit') return `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
   // Blurred background: blur a tiny copy (cheap) and scale it up behind the full, uncropped video.
@@ -184,13 +194,18 @@ export async function sha256File(filePath: string): Promise<string> {
 const SAMPLE_W = 192;
 const SAMPLE_H = 108;
 
+/** One camera shot inside a clip: from `start` seconds (clip time) the crop is centred on `focus` (0–1 of the width). */
+export interface CropShot {
+  start: number;
+  focus: number;
+}
+
 /**
- * Where the speaker is, as a horizontal position from 0 (left) to 1 (right). Samples ~40 small grey frames of the
- * clip and finds the crop-width strip where the picture changes most (a talking, gesturing person), ignoring
- * camera cuts. Falls back to the centre when nothing moves. Free and fast: no face-detection model needed.
+ * Crop positions for every camera shot of the clip. Samples small grey frames (up to 10 a second), splits them at
+ * camera cuts and finds the person in each shot, so a cut to another speaker or angle moves the crop with it.
  */
-export async function detectSubjectCenter(inputPath: string, startSeconds: number, durationSeconds: number, outAspect: number): Promise<number> {
-  const fps = Math.min(4, Math.max(0.2, 40 / Math.max(1, durationSeconds)));
+export async function detectCropTrack(inputPath: string, startSeconds: number, durationSeconds: number, outAspect: number): Promise<CropShot[]> {
+  const fps = Math.min(10, Math.max(0.5, 600 / Math.max(1, durationSeconds)));
   const { stdout } = await execFileAsync(
     'ffmpeg',
     [
@@ -203,18 +218,73 @@ export async function detectSubjectCenter(inputPath: string, startSeconds: numbe
       '-f', 'rawvideo',
       'pipe:1',
     ],
-    { encoding: 'buffer', timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }
+    { encoding: 'buffer', timeout: 180_000, maxBuffer: 96 * 1024 * 1024 }
   );
   const probe = await probeMediaFile(inputPath).catch(() => null);
   const srcAspect = probe && probe.width > 0 && probe.height > 0 ? probe.width / probe.height : 16 / 9;
-  return subjectCenterFromFrames(stdout as Buffer, SAMPLE_W, SAMPLE_H, Math.min(1, outAspect / srcAspect));
+  return cropTrackFromFrames(stdout as Buffer, SAMPLE_W, SAMPLE_H, fps, Math.min(1, outAspect / srcAspect));
 }
 
-/** Pure part of detectSubjectCenter, separated for testing. cropFraction is the share of the width the crop keeps. */
-export function subjectCenterFromFrames(raw: Buffer, w: number, h: number, cropFraction: number): number {
+/** Shortest shot (seconds) that gets its own crop; shorter flashes keep the neighbouring shot's position. */
+const MIN_SHOT_SECONDS = 0.6;
+/** At most this many crop changes per clip (keeps the ffmpeg expression small). */
+const MAX_SHOTS = 40;
+
+/** Pure part of detectCropTrack, separated for testing. */
+export function cropTrackFromFrames(raw: Buffer, w: number, h: number, fps: number, cropFraction: number): CropShot[] {
   const frameSize = w * h;
   const frames = Math.floor(raw.length / frameSize);
-  if (frames < 2 || cropFraction >= 0.999) return 0.5;
+  if (frames < 2 || cropFraction >= 0.999) return [{ start: 0, focus: 0.5 }];
+
+  // Mean picture change between consecutive frames; a camera cut changes most of the picture at once.
+  const diff: number[] = [];
+  for (let k = 1; k < frames; k++) {
+    const a = (k - 1) * frameSize, b = k * frameSize;
+    let sum = 0;
+    for (let i = 0; i < frameSize; i += 2) sum += Math.abs(raw[b + i] - raw[a + i]);
+    diff.push(sum / (frameSize / 2));
+  }
+  const sorted = [...diff].sort((x, y) => x - y);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const isCut = (d: number) => d > Math.max(18, median * 3.5);
+
+  // Shot boundaries as frame indexes; very short shots are merged into the previous one.
+  const minFrames = Math.max(2, Math.round(MIN_SHOT_SECONDS * fps));
+  const starts = [0];
+  for (let k = 1; k < frames; k++) {
+    if (isCut(diff[k - 1]) && k - starts[starts.length - 1] >= minFrames) starts.push(k);
+  }
+  if (starts.length > 1 && frames - starts[starts.length - 1] < minFrames) starts.pop();
+
+  const whole = subjectCenterFromFrames(raw, w, h, cropFraction);
+  if (starts.length === 1) return [{ start: 0, focus: whole }];
+
+  const shots: CropShot[] = starts.map((s, i) => {
+    const end = i + 1 < starts.length ? starts[i + 1] : frames;
+    const part = raw.subarray(s * frameSize, end * frameSize);
+    const focus = end - s >= 2 ? subjectCenterFromFrames(part, w, h, cropFraction, whole) : whole;
+    // Switch half a sample before the first frame of the new shot: the cut happened between the two samples.
+    return { start: i === 0 ? 0 : Math.max(0, (s - 0.5) / fps), focus };
+  });
+  // Neighbouring shots that sit in the same place (e.g. a cut between two angles of one wide shot) need no jump.
+  const merged: CropShot[] = [];
+  for (const shot of shots) {
+    const prev = merged[merged.length - 1];
+    if (prev && Math.abs(prev.focus - shot.focus) < 0.03) continue;
+    merged.push(shot);
+  }
+  return merged.slice(0, MAX_SHOTS);
+}
+
+/**
+ * Where the speaker is, 0 (left) to 1 (right), in a run of frames. cropFraction is the share of the width the crop
+ * keeps; fallback is returned when nothing moves (e.g. a still shot). The crop strip is placed where the picture moves
+ * most, avoiding strips whose edges cut through movement (half a face or a body at the border).
+ */
+export function subjectCenterFromFrames(raw: Buffer, w: number, h: number, cropFraction: number, fallback = 0.5): number {
+  const frameSize = w * h;
+  const frames = Math.floor(raw.length / frameSize);
+  if (frames < 2 || cropFraction >= 0.999) return fallback;
 
   // Per-pair column motion, so camera cuts (whole picture changes) can be dropped.
   const pairs: { total: number; cols: Float64Array }[] = [];
@@ -240,20 +310,50 @@ export function subjectCenterFromFrames(raw: Buffer, w: number, h: number, cropF
   }
 
   const win = Math.max(1, Math.round(w * cropFraction));
-  let sum = 0;
-  for (let x = 0; x < win; x++) sum += energy[x];
-  let best = sum;
-  let bestStart = 0;
-  let overall = sum;
-  for (let x = win; x < w; x++) {
-    sum += energy[x] - energy[x - win];
-    overall += energy[x];
-    if (sum > best) { best = sum; bestStart = x - win + 1; }
+  let overall = energy.reduce((a, v) => a + v, 0);
+  if (overall <= 0) {
+    // A still shot (someone listening): use where the picture has detail, i.e. the person, not a flat background.
+    const mid = Math.floor(frames / 2) * frameSize;
+    for (let y = 0; y < h; y++) {
+      for (let x = 1; x < w; x++) {
+        const g = Math.abs(raw[mid + y * w + x] - raw[mid + y * w + x - 1]);
+        if (g > 12) energy[x] += g;
+      }
+    }
+    overall = energy.reduce((a, v) => a + v, 0);
+    // Detail spread evenly over the whole width says nothing about where a person is.
+    const peak = Math.max(...energy);
+    if (overall <= 0 || peak < (overall / w) * 3) return fallback;
   }
-  if (overall <= 0) return 0.5;
-  // Centre on the motion's centre of mass inside the best strip, so the speaker sits mid-frame.
+  // Score every strip: movement inside it, minus movement right at its two edges (that would be a person cut in half).
+  const edge = Math.max(2, Math.round(w * 0.02));
+  const prefix = new Float64Array(w + 1);
+  for (let x = 0; x < w; x++) prefix[x + 1] = prefix[x] + energy[x];
+  const range = (a: number, b: number) => prefix[Math.min(w, Math.max(0, b))] - prefix[Math.min(w, Math.max(0, a))];
+  let best = -Infinity;
+  let bestStart = 0;
+  for (let start = 0; start + win <= w; start++) {
+    const inside = range(start, start + win);
+    // A frame border is not a cut: only penalise edges that fall inside the picture.
+    const leftCut = start > 0 ? range(start - edge, start + edge) : 0;
+    const rightCut = start + win < w ? range(start + win - edge, start + win + edge) : 0;
+    const score = inside - 1.5 * (leftCut + rightCut);
+    if (score > best) { best = score; bestStart = start; }
+  }
+  // The speaker should sit mid-frame: among strips scoring (almost) as well, take the one centred closest to the
+  // movement's centre of mass inside the best strip.
   let mass = 0;
   let moment = 0;
   for (let x = bestStart; x < bestStart + win; x++) { mass += energy[x]; moment += energy[x] * (x + 0.5); }
-  return mass > 0 ? moment / mass / w : (bestStart + win / 2) / w;
+  const target = mass > 0 ? moment / mass : bestStart + win / 2;
+  let chosen = bestStart;
+  for (let start = 0; start + win <= w; start++) {
+    const inside = range(start, start + win);
+    const leftCut = start > 0 ? range(start - edge, start + edge) : 0;
+    const rightCut = start + win < w ? range(start + win - edge, start + win + edge) : 0;
+    if (inside - 1.5 * (leftCut + rightCut) < best - 0.03 * overall) continue;
+    if (Math.abs(start + win / 2 - target) < Math.abs(chosen + win / 2 - target)) chosen = start;
+  }
+  // The crop is kept inside the picture by the filter; return the strip's centre as a share of the width.
+  return (chosen + win / 2) / w;
 }
