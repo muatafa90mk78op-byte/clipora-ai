@@ -247,9 +247,22 @@ function revealOnScroll(root) {
 async function renderLanding() {
   const cfg = await api('/api/auth/config');
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
-  signin.append(h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', style: 'margin:6px 0 16px', text: t('signInSub') }));
+  signin.append(h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', style: 'margin:6px 0 16px', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') }));
+
+  if (cfg.googleClientId) {
+    const host = h('div', { class: 'google-host' });
+    signin.append(host);
+    loadScript('https://accounts.google.com/gsi/client').then(() => {
+      window.google.accounts.id.initialize({
+        client_id: cfg.googleClientId, nonce: cfg.nonce,
+        callback: async ({ credential }) => { try { await api('/api/auth/google', { method: 'POST', body: { credential } }); await boot(); } catch (e) { fail(e); } },
+      });
+      window.google.accounts.id.renderButton(host, { theme: 'filled_black', size: 'large', shape: 'pill', width: 320, text: 'signin_with', locale: state.locale });
+    }).catch(() => {});
+  }
 
   if (cfg.passwordAuth || cfg.codeAuth) {
+    if (cfg.googleClientId) signin.append(h('div', { class: 'divider', text: t('orHaveCode') }));
     const input = h('input', { type: 'password', placeholder: t('codeOrPassword'), class: 'ltr', autocomplete: 'current-password', id: 'signin-input' });
     const submit = async () => {
       const v = input.value.trim();
@@ -265,18 +278,6 @@ async function renderLanding() {
     input.addEventListener('keydown', (ev) => ev.key === 'Enter' && submit());
     signin.append(h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('codeOrPassword') }), input), btn),
       h('p', { class: 'muted', style: 'margin-top:16px;font-size:.85rem', text: t('noCodeYet') }));
-  }
-
-  if (cfg.googleClientId) {
-    const host = h('div', { style: 'margin-top:14px;display:flex;justify-content:center' });
-    signin.append(h('div', { class: 'divider', text: t('or') }), host);
-    loadScript('https://accounts.google.com/gsi/client').then(() => {
-      window.google.accounts.id.initialize({
-        client_id: cfg.googleClientId, nonce: cfg.nonce,
-        callback: async ({ credential }) => { try { await api('/api/auth/google', { method: 'POST', body: { credential } }); await boot(); } catch (e) { fail(e); } },
-      });
-      window.google.accounts.id.renderButton(host, { theme: 'filled_black', size: 'large', text: 'signin_with', locale: state.locale });
-    }).catch(() => {});
   }
 
   if (cfg.devAuth) {
@@ -1288,11 +1289,12 @@ async function renderProject(id) {
 // ---------------- owner panel ----------------
 async function renderAdmin() {
   if (!state.user.isOwner) { location.hash = '#/'; return; }
-  const [codePage, ov, yt, userPage] = await Promise.all([
+  const [codePage, ov, yt, userPage, fbPage] = await Promise.all([
     api('/api/admin/codes?limit=20'),
     api('/api/admin/overview').catch(() => null),
     api('/api/admin/youtube-cookies').catch(() => ({ configured: false, updatedAt: null })),
     api('/api/admin/users?limit=20').catch(() => ({ users: [], hasMore: false })),
+    api('/api/admin/feedback?limit=20').catch(() => ({ feedback: [], summary: { n: 0 } })),
   ]);
   const { codes } = codePage;
   const trialUsers = userPage.users;
@@ -1380,6 +1382,24 @@ async function renderAdmin() {
           }, userPage.hasMore))
       : h('div', { class: 'empty' }, h('div', { class: 'big', text: '👥' }), h('p', { text: t('trialUsersEmpty') })));
 
+  // ---- what people said when their free week ended
+  const fs = fbPage.summary || { n: 0 };
+  const yesNo = (v) => h('span', { class: `badge ${v ? 'completed' : 'failed'}`, text: v ? t('trialYes') : t('trialNo') });
+  const feedbackCard = h('div', { class: 'card' },
+    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '💬' }),
+      h('div', {}, h('h2', { text: t('feedbackTitle') }), h('div', { class: 'sub', text: t('feedbackSub') })))),
+    fs.n
+      ? h('div', { class: 'stack' },
+          h('p', { class: 'muted', text: `${t('feedbackAvg')}: ${fs.avg} / 5 · ${t('feedbackLikedN')}: ${fs.liked} / ${fs.n} · ${t('feedbackContinueN')}: ${fs.wants_continue} / ${fs.n}` }),
+          h('div', { class: 'table-wrap' }, h('table', {},
+            h('thead', {}, h('tr', {}, [t('thName'), t('trialQRating'), t('trialQLiked'), t('trialQContinue'), t('trialQComment')].map((x) => h('th', { text: x })))),
+            h('tbody', {}, fbPage.feedback.map((f) => h('tr', {},
+              h('td', {}, h('div', { text: f.display_name }), h('div', { class: 'faint ltr', text: f.email })),
+              h('td', { text: '★'.repeat(f.rating) }),
+              h('td', {}, yesNo(f.liked)), h('td', {}, yesNo(f.wants_continue)),
+              h('td', { dir: 'auto', text: f.comment || '—' })))))))
+      : h('div', { class: 'empty' }, h('p', { text: t('feedbackEmpty') })));
+
   // ---- YouTube cookies
   const area = h('textarea', { class: 'ltr', rows: '4', placeholder: t('ytPaste'), spellcheck: 'false' });
   const cookieFile = h('input', { type: 'file', accept: '.txt,text/plain' });
@@ -1406,6 +1426,7 @@ async function renderAdmin() {
       h('div', { id: 'code-reveal' }, reveal),
       h('div', { style: 'margin-top:18px' }, table)),
     usersCard,
+    feedbackCard,
     h('div', { class: 'card' },
       h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '▶' }),
         h('div', {}, h('h2', { text: t('ytSection') }), h('div', { class: 'sub', text: t('ytHelp') })))),
@@ -1742,8 +1763,46 @@ async function route() {
   }
 }
 
+/** A required yes/no or 1–5 choice, built from real radio buttons so keyboards and screen readers work. */
+function choiceGroup(name, label, options) {
+  return h('fieldset', { class: 'choice' }, h('legend', { text: label }),
+    h('div', { class: 'choice-row' }, options.map(([value, text]) =>
+      h('label', { class: 'choice-opt' }, h('input', { type: 'radio', name, value, required: true }), h('span', { text })))));
+}
+
+/** End of the free week: three required questions before anything else (answers go to the owner). */
+function renderTrialSurvey() {
+  const form = h('form', { class: 'card trial-survey', novalidate: true });
+  const comment = h('textarea', { dir: 'auto', rows: '3', class: 'prose', name: 'comment', maxlength: '2000' });
+  const err = h('p', { class: 'form-error', role: 'alert' });
+  const send = h('button', { class: 'btn lg', type: 'submit', text: t('trialSurveySend') });
+  form.append(
+    h('h1', { text: t('trialSurveyTitle') }),
+    h('p', { class: 'muted', text: t('trialSurveySub') }),
+    choiceGroup('rating', t('trialQRating'), [1, 2, 3, 4, 5].map((n) => [String(n), '★'.repeat(n)])),
+    choiceGroup('liked', t('trialQLiked'), [['yes', t('trialYes')], ['no', t('trialNo')]]),
+    choiceGroup('cont', t('trialQContinue'), [['yes', t('trialYes')], ['no', t('trialNo')]]),
+    h('label', { class: 'field' }, h('span', { text: t('trialQComment') }), comment),
+    err, send);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const pick = (n) => form.querySelector(`input[name="${n}"]:checked`)?.value;
+    const rating = pick('rating'), liked = pick('liked'), cont = pick('cont');
+    if (!rating || !liked || !cont) { err.textContent = t('trialSurveyMissing'); return; }
+    err.textContent = ''; send.disabled = true;
+    try {
+      await api('/api/feedback/trial', { method: 'POST', body: { rating: Number(rating), liked: liked === 'yes', wantsContinue: cont === 'yes', comment: comment.value.trim() || null } });
+      state.user.access.feedbackGiven = true;
+      toast(`✓ ${t('trialSurveyThanks')}`);
+      renderTrialEnded();
+    } catch (e) { fail(e); send.disabled = false; }
+  });
+  $app.replaceChildren(form);
+}
+
 /** The free week is over: say so kindly, and let them ask the owner to renew it. */
 function renderTrialEnded() {
+  if (state.user?.access && !state.user.access.feedbackGiven) return renderTrialSurvey();
   const msg = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('trialAskPh') });
   const send = h('button', { class: 'btn', type: 'button', text: `📨 ${t('trialAsk')}`, onclick: async () => {
     send.disabled = true;

@@ -412,6 +412,15 @@ suite('integration: API + media pipeline', () => {
     // They can still ask the owner to renew.
     const ask = await app.inject({ method: 'POST', url: '/api/support/reports', headers: { ...g, origin: ORIGIN }, payload: { message: 'please renew' } });
     expect(ask.statusCode).toBe(201);
+    // The end-of-trial survey: required answers, saved once per person (a second answer replaces the first).
+    expect(ended.access.feedbackGiven).toBe(false);
+    const bad = await app.inject({ method: 'POST', url: '/api/feedback/trial', headers: { ...g, origin: ORIGIN }, payload: { rating: 9, liked: true } });
+    expect(bad.statusCode).toBe(400);
+    for (const rating of [3, 5]) {
+      const fb = await app.inject({ method: 'POST', url: '/api/feedback/trial', headers: { ...g, origin: ORIGIN }, payload: { rating, liked: true, wantsContinue: true, comment: 'nice' } });
+      expect(fb.statusCode).toBe(201);
+    }
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.feedbackGiven).toBe(true);
 
     // Only the owner sees and renews them.
     const owner = await login('owner@clipora.local');
@@ -419,6 +428,11 @@ suite('integration: API + media pipeline', () => {
     const list = (await app.inject({ method: 'GET', url: '/api/admin/users', headers: owner })).json().users;
     const row = list.find((u: any) => u.email.startsWith('trialuser'));
     expect(row.status).toBe('ended');
+    expect((await app.inject({ method: 'GET', url: '/api/admin/feedback', headers: g })).statusCode).not.toBe(200);
+    const fbList = (await app.inject({ method: 'GET', url: '/api/admin/feedback', headers: owner })).json();
+    expect(fbList.feedback.filter((f: any) => f.email.startsWith('trialuser'))).toHaveLength(1);
+    expect(fbList.feedback.find((f: any) => f.email.startsWith('trialuser')).rating).toBe(5);
+    expect(fbList.summary.n).toBeGreaterThanOrEqual(1);
     const renew = await app.inject({ method: 'PATCH', url: `/api/admin/users/${row.id}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'extend', days: 7 } });
     expect(renew.statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(200);

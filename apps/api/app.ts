@@ -365,6 +365,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const usage = owner ? null : await usageOf(db, user.id);
     const limited = !owner && user.accessUntil != null;
     const msLeft = limited ? new Date(user.accessUntil!).getTime() - Date.now() : null;
+    const feedbackGiven = limited
+      ? (await db.query(`SELECT 1 FROM trial_feedback WHERE user_id = $1`, [user.id])).rows.length > 0
+      : true;
     return {
       user: {
         ...user,
@@ -374,6 +377,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           ended: limited && msLeft! <= 0,
           until: limited ? user.accessUntil : null,
           daysLeft: limited ? Math.max(0, Math.ceil(msLeft! / 86_400_000)) : null,
+          feedbackGiven,
         },
         limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: config.RENDER_RETENTION_DAYS },
       },
@@ -615,6 +619,47 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       return reply.code(201).send({ id: res.rows[0].id });
     }
   );
+
+  // The short survey a free-trial user answers when their week ends (allowed after the trial ended).
+  app.post('/api/feedback/trial', { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const user = requireSignedIn(req);
+    const body = z
+      .object({
+        rating: z.number().int().min(1).max(5),
+        liked: z.boolean(),
+        wantsContinue: z.boolean(),
+        comment: z.string().trim().max(2000).nullable().optional(),
+      })
+      .parse(req.body);
+    await db.query(
+      `INSERT INTO trial_feedback (user_id, rating, liked, wants_continue, comment)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (user_id) DO UPDATE
+         SET rating = EXCLUDED.rating, liked = EXCLUDED.liked, wants_continue = EXCLUDED.wants_continue,
+             comment = EXCLUDED.comment, updated_at = NOW()`,
+      [user.id, body.rating, body.liked, body.wantsContinue, body.comment || null]
+    );
+    return reply.code(201).send({ ok: true });
+  });
+
+  app.get('/api/admin/feedback', async (req) => {
+    requireOwner(req);
+    const page = pageOf(req);
+    const res = await db.query(
+      `SELECT f.rating, f.liked, f.wants_continue, f.comment, f.updated_at, u.id AS user_id, u.display_name, u.email
+         FROM trial_feedback f JOIN users u ON u.id = f.user_id
+        ORDER BY f.updated_at DESC, u.id LIMIT $1 OFFSET $2`,
+      [page.limit, page.offset]
+    );
+    const sum = (
+      await db.query(
+        `SELECT COUNT(*)::int AS n, ROUND(AVG(rating)::numeric, 1)::float AS avg,
+                COUNT(*) FILTER (WHERE liked)::int AS liked, COUNT(*) FILTER (WHERE wants_continue)::int AS wants_continue
+           FROM trial_feedback`
+      )
+    ).rows[0];
+    return { feedback: res.rows, summary: sum, ...pageResult(res.rows, sum.n, page) };
+  });
 
   app.get('/api/admin/reports', async (req) => {
     requireOwner(req);
