@@ -919,9 +919,8 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .project-card.st-failed { --st: var(--red); }
 .project-card:hover { border-color: color-mix(in srgb, var(--st) 55%, transparent); }
 .project-thumb { background:
-  repeating-linear-gradient(90deg, transparent 0 22px, color-mix(in srgb, var(--st) 5%, transparent) 22px 24px),
   linear-gradient(180deg, color-mix(in srgb, var(--st) 14%, var(--surface-2)), var(--surface-2)); }
-.project-thumb > span { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
+.project-thumb > span:not(.badge) { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
   background: color-mix(in srgb, var(--st) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--st) 30%, transparent); }
 .project-thumb > span .i { color: var(--st); width: 26px; height: 26px; }
 .project-card.st-busy .project-thumb::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 3px;
@@ -943,8 +942,7 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .demo-bar { position: absolute; inset-inline: 10px; bottom: 8px; height: 3px; border-radius: 3px; background: var(--border-strong); }
 .demo-bar i { display: block; width: 38%; height: 100%; border-radius: 3px; background: var(--accent); }
 .demo-play { width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--text) 88%, transparent); position: relative; z-index: 1; }
-.demo-play::after { content: ""; position: absolute; inset-inline-start: 12px; top: 9px; border-inline-start: 9px solid var(--bg); border-block: 6px solid transparent; }
-[dir=rtl] .demo-play::after { inset-inline-start: auto; inset-inline-end: 12px; transform: scaleX(-1); }
+.demo-play::after { content: ""; position: absolute; inset: 30% 30% 30% 38%; background: var(--bg); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .demo-arrow { width: 28px; height: 2px; background: var(--muted); position: relative; }
 .demo-arrow::after { content: ""; position: absolute; inset-inline-end: -1px; top: -4px; width: 8px; height: 8px; border-top: 2px solid var(--muted); border-inline-end: 2px solid var(--muted); transform: rotate(45deg); }
 [dir=rtl] .demo-arrow::after { transform: rotate(-45deg); }
@@ -955,8 +953,6 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .demo-clip b { position: absolute; top: 5px; inset-inline-start: 5px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
   font-size: .7rem; background: var(--k); color: var(--pop-ink); }
 .demo-clip .demo-play { width: 22px; height: 22px; }
-.demo-clip .demo-play::after { inset-inline-start: 9px; top: 6px; border-inline-start-width: 7px; border-block-width: 5px; }
-[dir=rtl] .demo-clip .demo-play::after { inset-inline-end: 9px; }
 .demo-cap { position: absolute; inset-inline: 6px; bottom: 8px; display: grid; gap: 3px; justify-items: center; }
 .demo-cap i { height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--text) 70%, transparent); width: 80%; }
 .demo-cap i + i { width: 55%; background: var(--k); }
