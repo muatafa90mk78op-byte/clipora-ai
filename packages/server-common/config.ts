@@ -47,6 +47,9 @@ const EnvSchema = z.object({
   TRIAL_DAILY_PROCESSING: z.coerce.number().int().min(0).default(3),
   FULL_DAILY_PROCESSING: z.coerce.number().int().min(0).default(15),
   MAX_ACTIVE_JOBS_PER_USER: z.coerce.number().int().min(1).default(2),
+  // Automatic clean-up: original videos and exported reel files are deleted after these many days.
+  SOURCE_RETENTION_DAYS: z.coerce.number().int().min(1).default(7),
+  RENDER_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
   MAX_SOURCE_MINUTES: z.coerce.number().positive().default(300),
 
   // 'groq' (free tier, default) or 'claude' (paid, higher quality).

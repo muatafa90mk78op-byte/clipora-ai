@@ -140,6 +140,7 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     let localPath: string;
     let storageKey: string = project.storage_key;
 
+    if (project.provider === 'upload' && !storageKey) throw new PermanentJobError('SOURCE_EXPIRED');
     if (project.provider === 'upload' || storageKey) {
       // Uploads, and link sources already imported by an earlier attempt, come from our storage.
       localPath = path.join(dir, 'source');
@@ -448,6 +449,7 @@ export async function processRender(deps: WorkerDeps, data: MediaJobData): Promi
   const clip = clipRes.rows[0];
   if (!clip) throw new PermanentJobError('CLIP_NOT_FOUND');
 
+  if (!project.storage_key) throw new PermanentJobError('SOURCE_EXPIRED');
   await setProjectStatus(db, data.projectId, 'rendering');
   await withWorkDir(async (dir) => {
     const input = path.join(dir, 'source');
@@ -471,6 +473,7 @@ export async function processRenderBatch(deps: WorkerDeps, data: MediaJobData): 
     [data.projectId, aspectRatio]
   );
   if (!res.rows.length) return;
+  if (!project.storage_key) throw new PermanentJobError('SOURCE_EXPIRED');
 
   await setProjectStatus(db, data.projectId, 'rendering');
   let failed = 0;

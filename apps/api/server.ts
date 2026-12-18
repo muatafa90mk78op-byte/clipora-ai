@@ -72,6 +72,19 @@ if (config.RUN_WORKER_IN_PROCESS) {
     }
   }, 4 * 60_000);
   keepAwake.unref();
+
+  // Automatic clean-up of temp folders, old videos and reels, deleted projects and old sessions: hourly.
+  const { runCleanup } = await import('../../workers/media-worker/cleanup');
+  const clean = () =>
+    runCleanup({
+      db: getPool(),
+      remove: deleteStored,
+      sourceRetentionDays: config.SOURCE_RETENTION_DAYS,
+      renderRetentionDays: config.RENDER_RETENTION_DAYS,
+      log: (m) => app.log.info(m),
+    }).catch((e) => app.log.error({ err: { message: String((e as Error)?.message) } }, 'cleanup failed'));
+  setTimeout(clean, 60_000).unref();
+  setInterval(clean, 3600_000).unref();
 }
 
 await app.listen({ host: config.HOST, port: config.PORT });

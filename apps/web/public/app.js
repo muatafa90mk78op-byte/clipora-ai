@@ -1124,7 +1124,8 @@ async function renderProject(id) {
       h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
       h('label', { class: 'check', for: 'auto-export' }, autoExport, h('span', { text: t('autoExportOn') })),
       h('label', { class: 'check', for: 'rights' }, rights, h('span', { text: t('rightsConfirm') }))),
-    h('div', { class: 'stack' }, saveAndStart, retry, uploadNote, h('div', { class: 'row center' }, saveOnly)),
+    h('div', { class: 'stack' }, saveAndStart, retry, uploadNote, h('div', { class: 'row center' }, saveOnly),
+      state.user?.limits?.keepVideoDays ? h('small', { class: 'faint center', text: t('retentionNote').replace('{v}', state.user.limits.keepVideoDays).replace('{r}', state.user.limits.keepReelDays) }) : null),
   ];
   const setupTitle = h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎥' }), h('h2', { text: t('videoAndSettings') }));
   // Before the first reels the setup is open; afterwards it folds away under the reels.

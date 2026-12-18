@@ -375,7 +375,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           until: limited ? user.accessUntil : null,
           daysLeft: limited ? Math.max(0, Math.ceil(msLeft! / 86_400_000)) : null,
         },
-        limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0 },
+        limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: config.RENDER_RETENTION_DAYS },
       },
     };
   });
@@ -836,6 +836,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (IN_FLIGHT.has(project.status)) throw new HttpError(409, 'PROJECT_BUSY');
   };
 
+  /** The stored copy of a project's previous video, to delete once a new one replaces it. */
+  const previousSourceKey = async (projectId: string): Promise<string | null> =>
+    (await db.query(`SELECT storage_key FROM source_media WHERE project_id = $1`, [projectId])).rows[0]?.storage_key ?? null;
+  const dropFile = (key: string | null) => {
+    if (key) void deps.storage.remove?.(key).catch(() => {});
+  };
+
   // ---------- source media ----------
   app.post<{ Params: { id: string } }>('/api/projects/:id/source/url', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req) => {
     const user = requireUser(req);
@@ -852,6 +859,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : 'INVALID_URL');
     }
+    const oldKey = await previousSourceKey(project.id);
     await db.query(
       `INSERT INTO source_media (project_id, provider, provider_video_id, source_url, rights_confirmed, rights_confirmed_at)
        VALUES ($1, $2, $3, $4, TRUE, NOW())
@@ -861,6 +869,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          channel_id = NULL, channel_handle = NULL, source_title = NULL, campaign_check = NULL`,
       [project.id, source.provider, source.videoId, source.canonicalUrl]
     );
+    dropFile(oldKey);
     const check = campaign
       ? checkSource(campaign.allowed_sources ?? [], { provider: source.provider, videoId: source.videoId, url: source.canonicalUrl })
       : null;
@@ -914,6 +923,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         throw new HttpError(413, 'FILE_TOO_LARGE');
       }
 
+      const oldKey = await previousSourceKey(project.id);
       await db.query(
         `INSERT INTO source_media (project_id, provider, storage_key, original_filename, size_bytes, rights_confirmed, rights_confirmed_at)
          VALUES ($1, 'upload', $2, $3, $4, TRUE, NOW())
@@ -923,6 +933,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
            channel_id = NULL, channel_handle = NULL, source_title = NULL, campaign_check = NULL`,
         [project.id, storageKey, file.filename.slice(0, 255), bytes]
       );
+      dropFile(oldKey);
       await db.query(`DELETE FROM transcript_chunks WHERE project_id = $1`, [project.id]);
       await db.query(
         `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)

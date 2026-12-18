@@ -1,0 +1,130 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { Queryable } from '../../apps/api/jobsService';
+
+/**
+ * Automatic clean-up, run every hour by the server (one instance at a time, via a database lock):
+ *  - temporary work folders left behind by a crash (older than 12 hours)
+ *  - original videos after SOURCE_RETENTION_DAYS (the reels and texts stay; new exports need the video again)
+ *  - exported reel files after RENDER_RETENTION_DAYS (the reel stays listed and can be exported again)
+ *  - deleted projects (after one day), with all their files
+ *  - expired sign-in sessions and unfinished sign-in attempts
+ * Nothing runs while the project is being processed, and files waiting to be posted are kept.
+ */
+export interface CleanupDeps {
+  db: Queryable;
+  remove(key: string): Promise<void>;
+  sourceRetentionDays: number;
+  renderRetentionDays: number;
+  tmpRoot?: string;
+  log?: (msg: string) => void;
+}
+
+export interface CleanupReport {
+  tempDirs: number;
+  sources: number;
+  renders: number;
+  deletedProjects: number;
+  sessions: number;
+}
+
+const TEMP_PREFIXES = ['clipora-', 'camp-', 'doc-'];
+const TEMP_MAX_AGE_MS = 12 * 3600_000;
+const BATCH = 200;
+const LOCK_ID = 7_310_442; // any constant: makes sure two servers never clean at the same time
+const IN_FLIGHT = `('queued','validating','importing','transcribing','analyzing','rendering','quality_checking')`;
+
+async function removeAll(deps: CleanupDeps, keys: (string | null | undefined)[]): Promise<boolean> {
+  let ok = true;
+  for (const key of keys) {
+    if (!key) continue;
+    try {
+      await deps.remove(key);
+    } catch {
+      ok = false; // try again next hour
+    }
+  }
+  return ok;
+}
+
+export async function cleanTempDirs(root = os.tmpdir(), now = Date.now()): Promise<number> {
+  let removed = 0;
+  for (const name of await fs.readdir(root).catch(() => [] as string[])) {
+    if (!TEMP_PREFIXES.some((p) => name.startsWith(p))) continue;
+    const full = path.join(root, name);
+    const stat = await fs.stat(full).catch(() => null);
+    if (!stat?.isDirectory() || now - stat.mtimeMs < TEMP_MAX_AGE_MS) continue;
+    await fs.rm(full, { recursive: true, force: true }).catch(() => {});
+    removed++;
+  }
+  return removed;
+}
+
+export async function runCleanup(deps: CleanupDeps): Promise<CleanupReport | null> {
+  const { db } = deps;
+  const lock = await db.query(`SELECT pg_try_advisory_lock($1) AS got`, [LOCK_ID]);
+  if (!lock.rows[0]?.got) return null;
+  try {
+    const report: CleanupReport = { tempDirs: 0, sources: 0, renders: 0, deletedProjects: 0, sessions: 0 };
+    report.tempDirs = await cleanTempDirs(deps.tmpRoot);
+
+    // Original videos past their time (projects not being processed right now).
+    const sources = await db.query(
+      `SELECT s.project_id, s.storage_key, s.audio_storage_key
+         FROM source_media s JOIN projects p ON p.id = s.project_id
+        WHERE s.storage_key IS NOT NULL AND p.status NOT IN ${IN_FLIGHT}
+          AND GREATEST(s.created_at, p.updated_at) < NOW() - make_interval(days => $1)
+        LIMIT ${BATCH}`,
+      [deps.sourceRetentionDays]
+    );
+    for (const s of sources.rows) {
+      if (!(await removeAll(deps, [s.storage_key, s.audio_storage_key]))) continue;
+      await db.query(`UPDATE source_media SET storage_key = NULL, audio_storage_key = NULL WHERE project_id = $1`, [s.project_id]);
+      report.sources++;
+    }
+
+    // Exported reel files past their time, unless a post still needs them.
+    const renders = await db.query(
+      `SELECT a.id, a.storage_key
+         FROM rendered_assets a
+        WHERE a.created_at < NOW() - make_interval(days => $1)
+          AND NOT EXISTS (SELECT 1 FROM social_posts sp WHERE sp.storage_key = a.storage_key AND sp.status IN ('scheduled','publishing'))
+        LIMIT ${BATCH}`,
+      [deps.renderRetentionDays]
+    );
+    for (const r of renders.rows) {
+      if (!(await removeAll(deps, [r.storage_key]))) continue;
+      await db.query(`DELETE FROM rendered_assets WHERE id = $1`, [r.id]);
+      report.renders++;
+    }
+
+    // Projects the user deleted more than a day ago: their files, then the rows.
+    const gone = await db.query(
+      `SELECT p.id, s.storage_key, s.audio_storage_key,
+              COALESCE((SELECT array_agg(a.storage_key) FROM rendered_assets a JOIN clip_candidates c ON c.id = a.clip_id WHERE c.project_id = p.id), '{}') AS renders
+         FROM projects p LEFT JOIN source_media s ON s.project_id = p.id
+        WHERE p.deleted_at < NOW() - INTERVAL '1 day'
+          AND NOT EXISTS (SELECT 1 FROM analysis_jobs j WHERE j.project_id = p.id AND j.status = 'running')
+          AND NOT EXISTS (SELECT 1 FROM social_posts sp WHERE sp.project_id = p.id AND sp.status IN ('scheduled','publishing'))
+        LIMIT ${BATCH}`
+    );
+    for (const p of gone.rows) {
+      if (!(await removeAll(deps, [p.storage_key, p.audio_storage_key, ...(p.renders as string[])]))) continue;
+      await db.query(`DELETE FROM projects WHERE id = $1 AND deleted_at IS NOT NULL`, [p.id]);
+      report.deletedProjects++;
+    }
+
+    const sessions = await db.query(
+      `WITH s AS (DELETE FROM sessions WHERE expires_at < NOW() - INTERVAL '1 day' RETURNING 1)
+       SELECT COUNT(*)::int AS n FROM s`
+    );
+    await db.query(`DELETE FROM oauth_states WHERE created_at < NOW() - INTERVAL '1 day'`).catch(() => {});
+    report.sessions = sessions.rows[0]?.n ?? 0;
+
+    if (Object.values(report).some((n) => n > 0)) deps.log?.(`cleanup: ${JSON.stringify(report)}`);
+    return report;
+  } finally {
+    await db.query(`SELECT pg_advisory_unlock($1)`, [LOCK_ID]).catch(() => {});
+  }
+}
