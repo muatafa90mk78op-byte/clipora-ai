@@ -717,3 +717,23 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .trial-note b { background: var(--accent); color: var(--accent-ink); padding: 4px 12px; border-radius: 999px; font-size: .85rem; }
 .explainer { display: block; width: 100%; max-width: 880px; aspect-ratio: 16 / 9; margin: 0 auto 64px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: #0b1220; box-shadow: var(--shadow); }
 @media (max-width: 640px) { .explainer { margin-bottom: 40px; } }
+
+/* caption look picker (same font files the video renderer burns in) */
+@font-face { font-family: "Cap Sans"; font-display: swap; src: url(/fonts/captions/NotoSansArabic-Bold.ttf) format("truetype"); }
+@font-face { font-family: "Cap Ruqaa"; font-display: swap; src: url(/fonts/captions/ArefRuqaa-Bold.ttf) format("truetype"); }
+@font-face { font-family: "Cap Kufi"; font-display: swap; src: url(/fonts/captions/NotoKufiArabic-Bold.ttf) format("truetype"); }
+@font-face { font-family: "Cap Amiri"; font-display: swap; src: url(/fonts/captions/Amiri-Bold.ttf) format("truetype"); }
+@font-face { font-family: "Cap Bold"; font-display: swap; src: url(/fonts/captions/Lalezar-Regular.ttf) format("truetype"); }
+.cap-font-sans, .cap-preview[data-font=sans] span { font-family: "Cap Sans", sans-serif; }
+.cap-font-ruqaa, .cap-preview[data-font=ruqaa] span { font-family: "Cap Ruqaa", serif; }
+.cap-font-kufi, .cap-preview[data-font=kufi] span { font-family: "Cap Kufi", sans-serif; }
+.cap-font-amiri, .cap-preview[data-font=amiri] span { font-family: "Cap Amiri", serif; }
+.cap-font-bold, .cap-preview[data-font=bold] span { font-family: "Cap Bold", sans-serif; }
+.cap-style { display: grid; gap: 16px; padding: 16px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-2); }
+.cap-style .choice-opt span { font-size: 1.05rem; }
+.cap-preview { min-height: 120px; border-radius: var(--radius-sm); display: grid; place-items: center; padding: 24px 16px; text-align: center;
+  background: linear-gradient(135deg, #3a4a6b, #b08a5a); }
+.cap-preview span { font-size: clamp(1.4rem, 3vw, 2rem); line-height: 1.6; color: #fff; -webkit-text-stroke: 5px #000; paint-order: stroke fill; }
+.cap-preview[data-font=ruqaa] span, .cap-preview[data-font=amiri] span { font-size: clamp(1.7rem, 3.6vw, 2.4rem); }
+.cap-preview[data-color=black] span { color: #141414; -webkit-text-stroke-color: #fff; }
+.cap-style .choice-opt span.cap-font-ruqaa, .cap-style .choice-opt span.cap-font-amiri { font-size: 1.3rem; }

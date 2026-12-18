@@ -343,6 +343,29 @@ function loadScript(src) {
   });
 }
 
+// Caption look: five fonts (files in /fonts/captions, same ones the video renderer uses) and white or black text.
+const CAPTION_FONT_KEYS = [['sans', 'fontSans'], ['ruqaa', 'fontRuqaa'], ['kufi', 'fontKufi'], ['amiri', 'fontAmiri'], ['bold', 'fontBold']];
+let captionPickerSeq = 0;
+function captionStylePicker(font = 'sans', color = 'white') {
+  const id = ++captionPickerSeq;
+  const preview = h('div', { class: 'cap-preview', 'aria-hidden': 'true' }, h('span', { text: t('captionSample') }));
+  const paint = () => {
+    const f = el.querySelector(`input[name="cf${id}"]:checked`)?.value || 'sans';
+    const c = el.querySelector(`input[name="cc${id}"]:checked`)?.value || 'white';
+    preview.dataset.font = f; preview.dataset.color = c;
+  };
+  const radio = (name, value, checked, label, extra = {}) =>
+    h('label', { class: 'choice-opt' }, h('input', { type: 'radio', name, value, checked, onchange: paint }), h('span', { ...extra, text: label }));
+  const el = h('div', { class: 'cap-style span-all' },
+    h('fieldset', { class: 'choice' }, h('legend', { text: t('captionFontLabel') }),
+      h('div', { class: 'choice-row' }, CAPTION_FONT_KEYS.map(([v, k]) => radio(`cf${id}`, v, v === font, t(k), { class: `cap-font-${v}` })))),
+    h('fieldset', { class: 'choice' }, h('legend', { text: t('captionColorLabel') }),
+      h('div', { class: 'choice-row' }, radio(`cc${id}`, 'white', color !== 'black', t('colorWhite')), radio(`cc${id}`, 'black', color === 'black', t('colorBlack')))),
+    preview);
+  paint();
+  return { el, value: () => ({ captionFont: preview.dataset.font, captionColor: preview.dataset.color }) };
+}
+
 function framingSelect(value) {
   return h('select', {}, [['fill', 'framingFill'], ['blur', 'framingBlur'], ['fit', 'framingFit']]
     .map(([v, k]) => h('option', { value: v, text: t(k), selected: (value || 'fill') === v })));
@@ -367,7 +390,7 @@ function newProjectCard() {
       const d = loadDefaults();
       const settings = { outputLanguage: state.locale };
       for (const k of ['minDuration', 'maxDuration', 'targetCount']) if (Number.isInteger(d[k])) settings[k] = d[k];
-      for (const k of ['aspectRatio', 'captionLanguage', 'framing']) if (typeof d[k] === 'string') settings[k] = d[k];
+      for (const k of ['aspectRatio', 'captionLanguage', 'captionFont', 'captionColor', 'framing']) if (typeof d[k] === 'string') settings[k] = d[k];
       for (const k of ['captions', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
       const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings } });
       location.hash = `#/p/${project.id}`;
@@ -553,7 +576,7 @@ function scoreBars(b) {
 }
 
 /** The saved settings the API accepts (optionally only some keys), so a partial save never drops the others. */
-const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'framing', 'autoExport', 'campaign'];
+const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'autoExport', 'campaign'];
 const settingsFrom = (s, keys = SETTING_KEYS) => Object.fromEntries(keys.filter((k) => s[k] !== undefined && s[k] !== null).map((k) => [k, s[k]]));
 
 // ---------------- Campaign Mode ----------------
@@ -1098,12 +1121,13 @@ async function renderProject(id) {
     h('option', { value: 'original', text: t('captionOriginal'), selected: (s.captionLanguage ?? 'original') === 'original' }),
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: s.captionLanguage === code })));
   const framing = framingSelect(s.framing);
+  const capStyle = captionStylePicker(s.captionFont, s.captionColor);
   const autoExport = h('input', { type: 'checkbox', id: 'auto-export', checked: s.autoExport !== false });
   function formSettings() {
     return {
       minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
       aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
-      framing: framing.value, autoExport: autoExport.checked, ...campaignSettings(),
+      ...capStyle.value(), framing: framing.value, autoExport: autoExport.checked, ...campaignSettings(),
     };
   }
   const saveOnly = h('button', { class: 'btn ghost sm', type: 'button', text: t('saveSettings'), disabled: busy, onclick: async () => {
@@ -1122,6 +1146,7 @@ async function renderProject(id) {
       h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
       h('label', { class: 'field' }, h('span', { text: t('outputLanguage') }), lang),
       h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
+      capStyle.el,
       campaignField ? h('div', { class: 'span-all' }, campaignField) : null),
     h('div', { class: 'checks' },
       h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
@@ -1638,6 +1663,7 @@ function renderSettings() {
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: d.captionLanguage === code })));
   const captions = h('input', { type: 'checkbox', id: 'def-captions', checked: d.captions !== false });
   const framing = framingSelect(d.framing);
+  const capStyle = captionStylePicker(d.captionFont, d.captionColor);
   const autoExport = h('input', { type: 'checkbox', id: 'def-auto', checked: d.autoExport !== false });
   const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
   const seg = (current, options, onPick) => h('div', { class: 'segmented' }, options.map(([v, label]) =>
@@ -1671,12 +1697,13 @@ function renderSettings() {
           h('label', { class: 'field' }, h('span', { text: t('targetCount') }), count),
           h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), aspect),
           h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
-          h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing)),
+          h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
+          capStyle.el),
         h('div', { class: 'stack', style: 'margin:16px 0; gap:10px' },
           h('label', { class: 'check', for: 'def-captions' }, captions, h('span', { text: t('captionsOn') })),
           h('label', { class: 'check', for: 'def-auto' }, autoExport, h('span', { text: t('autoExportOn') }))),
         h('button', { class: 'btn', type: 'button', text: t('saveSettings'), onclick: () => {
-          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, framing: framing.value, autoExport: autoExport.checked };
+          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, ...capStyle.value(), framing: framing.value, autoExport: autoExport.checked };
           if (!(v.maxDuration > v.minDuration)) return toast(t('err_VALIDATION_FAILED'), true);
           localStorage.setItem('clipora.defaults', JSON.stringify(v)); toast(`✓ ${t('saved')}`);
         } }))));

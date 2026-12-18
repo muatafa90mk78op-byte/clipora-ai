@@ -16,7 +16,7 @@ import { checkSource, findForbiddenWords } from '../../packages/shared-types/cam
 import { loadCampaign, type CampaignRow } from '../../packages/server-common/campaignStore';
 import type { DownloadedSource } from './sourceDownloader';
 import { probeMediaFile, renderClipMp4, sha256File } from './mediaPipeline';
-import { buildAssSubtitles, buildCaptionCues } from './captions';
+import { buildAssSubtitles, buildCaptionCues, CAPTION_FONTS } from './captions';
 import type { CaptionTranslator } from './captionTranslator';
 import { transcribeMedia, type Transcriber } from './transcriber';
 
@@ -396,7 +396,13 @@ async function renderClipAsset(
       }
     }
   }
-  if (cues.length || hook) captionsFor = (w, h) => buildAssSubtitles(cues, w, h, { hook, durationSeconds: end - start });
+  if (cues.length || hook) captionsFor = (w, h) =>
+      buildAssSubtitles(cues, w, h, {
+        hook,
+        durationSeconds: end - start,
+        font: settings.captionFont in CAPTION_FONTS ? settings.captionFont : 'sans',
+        color: settings.captionColor === 'black' ? 'black' : 'white',
+      });
 
   const output = path.join(dir, `clip-${clip.id}.mp4`);
   await renderClipMp4({

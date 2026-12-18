@@ -52,14 +52,28 @@ const assTime = (t: number) => {
 const assText = (text: string) =>
   text.replace(/[\r\n]+/g, ' ').replace(/\\/g, '⧵').replace(/\{/g, '(').replace(/\}/g, ')');
 
+/** Caption fonts the user can pick (files in apps/web/public/fonts/captions, SIL OFL). `scale` evens out visual size. */
+export const CAPTION_FONTS = {
+  sans: { family: 'Noto Sans Arabic', bold: true, scale: 1 },
+  ruqaa: { family: 'Aref Ruqaa', bold: false, scale: 1.25 },
+  kufi: { family: 'Noto Kufi Arabic', bold: true, scale: 0.92 },
+  amiri: { family: 'Amiri', bold: false, scale: 1.45 },
+  bold: { family: 'Lalezar', bold: false, scale: 1.05 },
+} as const;
+export type CaptionFont = keyof typeof CAPTION_FONTS;
+export type CaptionColor = 'white' | 'black';
+
 export function buildAssSubtitles(
   cues: CaptionCue[],
   width: number,
   height: number,
-  opts: { hook?: string; durationSeconds?: number } = {}
+  opts: { hook?: string; durationSeconds?: number; font?: CaptionFont; color?: CaptionColor } = {}
 ): string {
   const vertical = height > width;
-  const fontSize = Math.round(Math.min(width, height) * (vertical ? 0.078 : 0.068));
+  const font = CAPTION_FONTS[opts.font ?? 'sans'] ?? CAPTION_FONTS.sans;
+  // White text with a black outline, or black text with a white outline.
+  const [textColour, edgeColour] = opts.color === 'black' ? ['&H00141414', '&H00FFFFFF'] : ['&H00FFFFFF', '&H00000000'];
+  const fontSize = Math.round(Math.min(width, height) * (vertical ? 0.078 : 0.068) * font.scale);
   const marginV = Math.round(height * (vertical ? 0.2 : 0.08));
   const outline = Math.max(3, Math.round(fontSize * 0.11));
   const hookSize = Math.round(Math.min(width, height) * (vertical ? 0.07 : 0.052));
@@ -79,7 +93,7 @@ export function buildAssSubtitles(
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Default,Noto Sans Arabic,${fontSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H78000000,-1,0,0,0,100,100,0,0,1,${outline},2,2,${side},${side},${marginV},1`,
+    `Style: Default,${font.family},${fontSize},${textColour},${textColour},${edgeColour},&H78000000,${font.bold ? -1 : 0},0,0,0,100,100,0,0,1,${outline},${opts.color === 'black' ? 0 : 2},2,${side},${side},${marginV},1`,
     // Hook headline: dark text on a white box, top centre (BorderStyle 3 draws the box in OutlineColour).
     `Style: Hook,Noto Sans Arabic,${hookSize},&H00141414,&H00141414,&H00FFFFFF,&H00000000,-1,0,0,0,100,100,0,0,3,${Math.round(hookSize * 0.35)},0,8,${side},${side},${hookMarginV},1`,
     '',

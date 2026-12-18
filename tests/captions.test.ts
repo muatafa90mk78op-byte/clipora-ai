@@ -34,6 +34,22 @@ describe('captions', () => {
   });
 });
 
+describe('caption look', () => {
+  it('uses the chosen font and white or black text', () => {
+    const style = (o: Parameters<typeof buildAssSubtitles>[3]) =>
+      buildAssSubtitles([{ start: 0, end: 1, text: 'مرحبا' }], 1080, 1920, o).split('\n').find((l) => l.startsWith('Style: Default'))!;
+    expect(style({})).toContain('Noto Sans Arabic,');
+    expect(style({})).toContain('&H00FFFFFF,&H00FFFFFF,&H00000000');
+    expect(style({ font: 'ruqaa' })).toContain('Aref Ruqaa,');
+    expect(style({ font: 'amiri' })).toContain('Amiri,');
+    expect(style({ font: 'bold' })).toContain('Lalezar,');
+    expect(style({ font: 'kufi' })).toContain('Noto Kufi Arabic,');
+    expect(style({ color: 'black' })).toContain('&H00141414,&H00141414,&H00FFFFFF');
+    // An unknown font name falls back to the regular one.
+    expect(style({ font: 'comic' as never })).toContain('Noto Sans Arabic,');
+  });
+});
+
 describe('score breakdown', () => {
   it('clamps and rounds valid breakdowns and drops incomplete ones', () => {
     expect(sanitizeBreakdown({ hook: 120, completeness: -5, clarity: 70.6, standalone: 50 })).toEqual({

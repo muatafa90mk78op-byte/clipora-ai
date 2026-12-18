@@ -93,6 +93,8 @@ const SettingsSchema = z
     aspectRatio: z.enum(ASPECT_RATIOS).default('9:16'),
     captions: z.boolean().default(true),
     captionLanguage: z.enum(['original', ...LOCALES]).default('original'),
+    captionFont: z.enum(['sans', 'ruqaa', 'kufi', 'amiri', 'bold']).default('sans'),
+    captionColor: z.enum(['white', 'black']).default('white'),
     framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
     hookTitle: z.boolean().default(false), // kept for old saved settings; nothing is drawn over the video
     // Campaign Mode: 'none' or the id of one of the user's saved campaigns.

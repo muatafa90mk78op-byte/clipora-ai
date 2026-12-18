@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const execFileAsync = promisify(execFile);
 
@@ -78,7 +79,8 @@ export async function renderClipMp4(params: {
     const assPath = path.join(params.workDir, 'captions.ass');
     if (!/^[A-Za-z0-9_\/.-]+$/.test(assPath)) throw new Error('UNSAFE_WORKDIR_PATH');
     await fs.writeFile(assPath, ass, 'utf8');
-    vfFilter += `,ass=${assPath}`;
+    // fontsdir: the caption fonts shipped with the app (Ruqaa, Amiri, Lalezar…); system fonts still work too.
+    vfFilter += `,ass=${assPath}${/^[A-Za-z0-9_\/.-]+$/.test(CAPTION_FONTS_DIR) ? `:fontsdir=${CAPTION_FONTS_DIR}` : ''}`;
   }
 
   try {
@@ -105,6 +107,9 @@ export async function renderClipMp4(params: {
     await fs.rm(path.join(params.workDir, 'tmp'), { recursive: true, force: true }).catch(() => {});
   }
 }
+
+/** The caption fonts shipped with the web app (also used by the settings preview). */
+const CAPTION_FONTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../apps/web/public/fonts/captions');
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 

@@ -195,6 +195,10 @@ suite('integration: API + media pipeline', () => {
     expect((await app.inject({ method: 'GET', url: `/api/campaigns/${campaign.id}`, headers: other })).statusCode).toBe(404);
     expect((await app.inject({ method: 'PATCH', url: `/api/campaigns/${campaign.id}`, headers: other, payload: { name: 'x' } })).statusCode).toBe(404);
     expect((await app.inject({ method: 'DELETE', url: `/api/campaigns/${campaign.id}`, headers: other })).statusCode).toBe(404);
+    const styled = await app.inject({ method: 'POST', url: '/api/projects', headers: other, payload: { title: 'x', settings: { captionFont: 'ruqaa', captionColor: 'black' } } });
+    expect(styled.json().project.settings_json ?? styled.json().project.settings).toMatchObject({ captionFont: 'ruqaa', captionColor: 'black' });
+    const badFont = await app.inject({ method: 'POST', url: '/api/projects', headers: other, payload: { title: 'x', settings: { captionFont: 'comic' } } });
+    expect(badFont.statusCode).toBe(400);
     const stolen = await app.inject({ method: 'POST', url: '/api/projects', headers: other, payload: { title: 'x', settings: { campaign: campaign.id } } });
     expect(stolen.json().error).toBe('CAMPAIGN_NOT_FOUND');
     // Old settings (the former built-in campaign and its watermark) are ignored, not errors.
