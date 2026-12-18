@@ -7,6 +7,8 @@ import { mediaLink } from '../../packages/server-common/social';
 import { verifyGoogleIdToken } from './authGoogle';
 import { buildApp } from './app';
 import { groqCaptionWriter } from '../../workers/media-worker/captionWriter';
+import { createCampaignAnalyzer } from '../../workers/media-worker/campaignAnalyzer';
+import { YOUTUBE_COOKIES_SECRET, loadSecret } from '../../packages/server-common/secrets';
 
 const config = getConfig();
 await ensureBucket();
@@ -19,6 +21,12 @@ const app = await buildApp({
   storage: { uploadStream, presignDownload, openStream: openObjectStream },
   verifyGoogleIdToken,
   captionWriter: config.GROQ_API_KEY ? groqCaptionWriter({ apiKey: config.GROQ_API_KEY, model: config.GROQ_MODEL }) : undefined,
+  campaignAnalyzer: createCampaignAnalyzer({
+    groqApiKey: config.GROQ_API_KEY,
+    groqModel: config.GROQ_MODEL,
+    ytDlpPath: config.YTDLP_PATH ?? 'yt-dlp',
+    youtubeCookies: () => loadSecret(getPool(), config.COOKIE_SECRET, YOUTUBE_COOKIES_SECRET),
+  }),
 });
 
 // The first (owner-only) Ali Al-Hamed campaign becomes a saved campaign in Campaign Mode; runs once.

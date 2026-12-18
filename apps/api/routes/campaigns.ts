@@ -4,6 +4,9 @@ import type { SessionUser } from '../sessions';
 import type { Queryable } from '../jobsService';
 import { HttpError } from '../projectAccess';
 import { loadCampaign, type CampaignRow } from '../../../packages/server-common/campaignStore';
+import type { CampaignAnalyzer } from '../../../workers/media-worker/campaignAnalyzer';
+import { extractLinks, type SourceVideo } from '../../../packages/shared-types/campaignDiscovery';
+import { extractDocText, MAX_DOC_BYTES } from '../docText';
 import { PLATFORMS, buildCaption, captionIssues, requiredHashtags, checkSource, isShortsLink, parseSourceRef, splitList } from '../../../packages/shared-types/campaignKit';
 
 const SourceSchema = z.object({
@@ -12,11 +15,11 @@ const SourceSchema = z.object({
 });
 const TagSchema = z.string().trim().max(100).regex(/^@?[\p{L}\p{N}._-]*$/u, 'TAG_INVALID');
 
-const CampaignSchema = z
+const CampaignFields = z
   .object({
     name: z.string().trim().min(1).max(120),
     allowedSources: z.array(SourceSchema).max(60).default([]),
-    rulesText: z.string().max(8000).default(''),
+    rulesText: z.string().max(40000).default(''),
     forbiddenWords: z.union([z.array(z.string().trim().max(100)).max(300), z.string().max(12000)]).default([]),
     blockShorts: z.boolean().default(true),
     minDuration: z.number().int().min(5).max(180).nullable().default(null),
@@ -26,9 +29,18 @@ const CampaignSchema = z
     hashtags: z.string().max(1000).default(''),
     accountTags: z.object(Object.fromEntries([...PLATFORMS, 'default'].map((p) => [p, TagSchema.optional()])) as Record<(typeof PLATFORMS)[number] | 'default', z.ZodOptional<typeof TagSchema>>).default({}),
   })
-  .strict()
+  .strict();
+const sourcesOk = (list?: { url: string }[]) => (list ?? []).every((s) => parseSourceRef(s.url));
+const CampaignSchema = CampaignFields
   .refine((c) => c.minDuration == null || c.maxDuration == null || c.maxDuration > c.minDuration, { message: 'maxDuration must exceed minDuration' })
-  .refine((c) => c.allowedSources.every((s) => parseSourceRef(s.url)), { message: 'SOURCE_URL_INVALID' });
+  .refine((c) => sourcesOk(c.allowedSources), { message: 'SOURCE_URL_INVALID' });
+/** Editing changes only what is sent (the simple form sends name, sources and terms; the rest comes from the analysis). */
+const CampaignPatchSchema = z
+  .object(Object.fromEntries(Object.entries(CampaignFields.shape).map(([k, v]) => [k, (v instanceof z.ZodDefault ? (v.unwrap() as z.ZodTypeAny) : (v as z.ZodTypeAny)).optional()])) as {
+    [K in keyof typeof CampaignFields.shape]: z.ZodOptional<z.ZodTypeAny>;
+  })
+  .strict()
+  .refine((c) => sourcesOk(c.allowedSources as { url: string }[] | undefined), { message: 'SOURCE_URL_INVALID' });
 
 type CampaignInput = z.infer<typeof CampaignSchema>;
 
@@ -52,8 +64,93 @@ export function publicCampaign(row: CampaignRow) {
   return rest;
 }
 
-export function registerCampaignRoutes(app: FastifyInstance, ctx: { db: Queryable; requireUser: (req: FastifyRequest) => SessionUser }) {
+/** Analysis older than this that never finished (e.g. the server restarted) may be started again. */
+const STALE_ANALYSIS_MS = 10 * 60_000;
+const MAX_SOURCE_VIDEOS = 120;
+
+/**
+ * Works out the campaign's rules from its terms, adds links found in the terms to its sources, and lists the videos in
+ * those sources so the user can pick which to clip. Runs in the background; the campaign's analysis_status tells the page.
+ */
+export async function runCampaignAnalysis(db: Queryable, analyzer: CampaignAnalyzer, campaignId: string, language: string): Promise<void> {
+  try {
+    const row = (await db.query(`SELECT * FROM campaigns WHERE id = $1`, [campaignId])).rows[0] as (CampaignRow & { rules_text: string }) | undefined;
+    if (!row) return;
+    const { discovery, ai } = await analyzer.discover({ terms: row.rules_text ?? '', sources: row.allowed_sources ?? [], language });
+
+    const sources = [...(row.allowed_sources ?? [])];
+    const known = new Set(sources.map((s) => s.url));
+    for (const link of discovery.links) if (!known.has(link) && sources.length < 60) { sources.push({ url: link, label: '' }); known.add(link); }
+
+    const videos: SourceVideo[] = [];
+    const failed: string[] = [];
+    const seen = new Set<string>();
+    for (const s of sources) {
+      if (videos.length >= MAX_SOURCE_VIDEOS) break;
+      const ref = parseSourceRef(s.url);
+      let found: SourceVideo[] = [];
+      try { found = await analyzer.listVideos(s.url, 25); } catch { found = []; }
+      if (!found.length && ref?.kind === 'video') found = [{ url: s.url, id: ref.id, title: '', duration: null, from: s.url }];
+      if (!found.length) failed.push(s.url);
+      for (const v of found) {
+        if (seen.has(v.id)) continue;
+        if (discovery.blockShorts && ref?.kind === 'channel' && v.duration != null && v.duration <= 60) continue;
+        seen.add(v.id);
+        videos.push({ ...v, title: v.title || s.label || '' });
+      }
+    }
+
+    const tags: Record<string, string> = { ...(row.account_tags ?? {}) };
+    if (discovery.mainTag) tags.default = discovery.mainTag;
+    for (const [p, tag] of Object.entries(discovery.platformTags)) if (tag) tags[p] = tag;
+    await db.query(
+      `UPDATE campaigns SET
+         allowed_sources = $2::jsonb,
+         caption_first_line = CASE WHEN $3 <> '' THEN $3 ELSE caption_first_line END,
+         hashtags = CASE WHEN $4 <> '' THEN $4 ELSE hashtags END,
+         forbidden_words = CASE WHEN jsonb_array_length($5::jsonb) > 0 THEN $5::jsonb ELSE forbidden_words END,
+         min_duration = COALESCE($6, min_duration), max_duration = COALESCE($7, max_duration),
+         block_shorts = $8, account_tags = $9::jsonb,
+         discovered = $10::jsonb, source_videos = $11::jsonb,
+         analysis_status = 'done', analysis_error = NULL, analyzed_at = NOW(), updated_at = NOW()
+       WHERE id = $1`,
+      [
+        campaignId, JSON.stringify(sources), discovery.firstLine, discovery.hashtags, JSON.stringify(discovery.forbiddenWords),
+        discovery.minDuration, discovery.maxDuration, discovery.blockShorts, JSON.stringify(tags),
+        JSON.stringify({ notes: discovery.notes, ai, failedSources: failed, addedSources: sources.length - (row.allowed_sources ?? []).length }),
+        JSON.stringify(videos),
+      ]
+    );
+  } catch (e) {
+    await db
+      .query(`UPDATE campaigns SET analysis_status = 'failed', analysis_error = $2, updated_at = NOW() WHERE id = $1`, [
+        campaignId,
+        (e instanceof Error ? e.message : 'ANALYSIS_FAILED').slice(0, 120),
+      ])
+      .catch(() => {});
+  }
+}
+
+export function registerCampaignRoutes(
+  app: FastifyInstance,
+  ctx: { db: Queryable; requireUser: (req: FastifyRequest) => SessionUser; analyzer?: CampaignAnalyzer }
+) {
   const { db, requireUser } = ctx;
+  /** Analyses in flight in this process (tests await them). */
+  const running = new Map<string, Promise<void>>();
+  const startAnalysis = async (campaign: CampaignRow, language: string) => {
+    if (!ctx.analyzer) throw new HttpError(503, 'ANALYZER_UNAVAILABLE');
+    const claimed = await db.query(
+      `UPDATE campaigns SET analysis_status = 'running', analysis_started_at = NOW(), analysis_error = NULL
+        WHERE id = $1 AND (analysis_status <> 'running' OR analysis_started_at < NOW() - make_interval(secs => $2)) RETURNING id`,
+      [campaign.id, STALE_ANALYSIS_MS / 1000]
+    );
+    if (!claimed.rows[0]) return false;
+    const job = runCampaignAnalysis(db, ctx.analyzer, campaign.id, language).finally(() => running.delete(campaign.id));
+    running.set(campaign.id, job);
+    return true;
+  };
+  (app as FastifyInstance & { campaignAnalyses?: Map<string, Promise<void>> }).campaignAnalyses = running;
   const owned = async (req: FastifyRequest<{ Params: { id: string } }>) => {
     const user = requireUser(req);
     const campaign = await loadCampaign(db, req.params.id, user.id);
@@ -127,15 +224,57 @@ export function registerCampaignRoutes(app: FastifyInstance, ctx: { db: Queryabl
 
   app.patch<{ Params: { id: string } }>('/api/campaigns/:id', async (req) => {
     const { campaign } = await owned(req);
-    const body = CampaignSchema.parse(req.body);
+    const body = CampaignPatchSchema.parse(req.body) as Partial<CampaignInput>;
+    const merged = CampaignSchema.parse({
+      name: campaign.name,
+      allowedSources: campaign.allowed_sources ?? [],
+      rulesText: campaign.rules_text ?? '',
+      forbiddenWords: campaign.forbidden_words ?? [],
+      blockShorts: campaign.block_shorts,
+      minDuration: campaign.min_duration,
+      maxDuration: campaign.max_duration,
+      captionFirstLine: campaign.caption_first_line ?? '',
+      captionTemplate: campaign.caption_template ?? '',
+      hashtags: campaign.hashtags ?? '',
+      accountTags: campaign.account_tags ?? {},
+      ...Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)),
+    });
     const res = await db.query(
       `UPDATE campaigns SET name = $2, allowed_sources = $3::jsonb, rules_text = $4, forbidden_words = $5::jsonb, block_shorts = $6,
          min_duration = $7, max_duration = $8, caption_first_line = $9, caption_template = $10, hashtags = $11,
          account_tags = $12::jsonb, updated_at = NOW()
        WHERE id = $1 RETURNING *`,
-      [campaign.id, ...columnsFrom(body)]
+      [campaign.id, ...columnsFrom(merged)]
     );
     return { campaign: publicCampaign(res.rows[0] as CampaignRow) };
+  });
+
+  /** Reads its sources and terms: rules, extra links, and the videos to pick from. Runs in the background. */
+  app.post<{ Params: { id: string } }>('/api/campaigns/:id/analyze', async (req, reply) => {
+    const { user, campaign } = await owned(req);
+    const { lang } = z.object({ lang: z.enum(['ar', 'en', 'es', 'fr', 'de', 'tr']).optional() }).parse(req.body ?? {});
+    const started = await startAnalysis(campaign, lang ?? (user.preferredLocale || 'ar'));
+    return reply.code(202).send({ started });
+  });
+
+  /** Text (and the video links in it) from an uploaded terms or sources file: PDF, Word or text. Nothing is stored. */
+  app.post('/api/campaigns/extract-text', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req) => {
+    requireUser(req);
+    const file = await req.file({ limits: { fileSize: MAX_DOC_BYTES, files: 1 } });
+    if (!file) throw new HttpError(400, 'FILE_REQUIRED');
+    let data: Buffer;
+    try {
+      data = await file.toBuffer();
+    } catch {
+      throw new HttpError(413, 'DOC_TOO_LARGE');
+    }
+    let text: string;
+    try {
+      text = await extractDocText(data, file.filename ?? '');
+    } catch (e) {
+      throw new HttpError(e instanceof Error && e.message === 'UNSUPPORTED_DOC_TYPE' ? 415 : 400, e instanceof Error ? e.message : 'DOC_UNREADABLE');
+    }
+    return { text, links: extractLinks(text) };
   });
 
   app.delete<{ Params: { id: string } }>('/api/campaigns/:id', async (req) => {

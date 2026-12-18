@@ -44,6 +44,16 @@ suite('integration: API + media pipeline', () => {
 
   const assistantCalls: { ctx: any; history: any; image: any }[] = [];
   const captionWrites: { hook: string; body: string }[] = [];
+  const analyzedUrls: string[] = [];
+
+  /** Signs in through the Google route (with its one-time nonce cookie). */
+  async function googleLogin(who: string) {
+    const cfg = await app.inject({ method: 'GET', url: '/api/auth/config' });
+    const nonce = cfg.cookies.find((c) => c.name === 'clipora_g_nonce')!;
+    const res = await app.inject({ method: 'POST', url: '/api/auth/google', headers: { origin: ORIGIN, cookie: `clipora_g_nonce=${nonce.value}` }, payload: { credential: `google-${who}-token-xxxxxxxx` } });
+    expect(res.statusCode).toBe(200);
+    return { cookie: `clipora_session=${res.cookies.find((c) => c.name === 'clipora_session')!.value}` };
+  }
 
   beforeAll(async () => {
     Object.assign(process.env, {
@@ -61,7 +71,29 @@ suite('integration: API + media pipeline', () => {
       db: pool,
       queue,
       storage,
-      verifyGoogleIdToken: async () => { throw new Error('not used'); },
+      verifyGoogleIdToken: async (credential: string) => {
+        if (!credential.startsWith('google-')) throw new Error('bad token');
+        const who = credential.slice(7, 40);
+        return { sub: `sub-${who}`, email: `${who}@gmail.com`, emailVerified: true, name: who };
+      },
+      campaignAnalyzer: {
+        discover: async ({ terms }) => {
+          const { basicDiscovery, mergeDiscovery } = await import('../packages/shared-types/campaignDiscovery');
+          // The "assistant" invents a hashtag that is not in the terms: it must be dropped.
+          return { ai: true, discovery: mergeDiscovery(terms, basicDiscovery(terms), {
+            firstLine: 'تابع الحساب الرسمي', mainTag: '@ali_official', hashtags: ['#علي_الحامد', '#مخترع'], forbiddenWords: ['السياسة'],
+            notes: ['انشر ريلز من قناة علي فقط'], blockShorts: true } ) };
+        },
+        listVideos: async (url: string) => {
+          analyzedUrls.push(url);
+          if (url.includes('@alihamed')) return [
+            { url: 'https://www.youtube.com/watch?v=AAAAAAAAAAA', id: 'AAAAAAAAAAA', title: 'حلقة طويلة', duration: 3600, from: url },
+            { url: 'https://www.youtube.com/watch?v=BBBBBBBBBBB', id: 'BBBBBBBBBBB', title: 'شورت', duration: 40, from: url },
+          ];
+          if (url.includes('broken')) throw new Error('yt-dlp failed');
+          return [];
+        },
+      },
       captionWriter: { write: async () => { const next = captionWrites.shift(); if (!next) throw new Error('none'); return next; } },
       socialFetch: (async (input: any) => {
         const url = String(input);
@@ -359,6 +391,111 @@ suite('integration: API + media pipeline', () => {
     const overview = (await app.inject({ method: 'GET', url: '/api/admin/overview', headers: owner })).json();
     expect(overview.projects).toBeGreaterThan(0);
     expect(overview.open_reports).toBe(0);
+  });
+
+  it('gives Google sign-ins one free week, then blocks them until the owner renews', async () => {
+    const g = await googleLogin('trialuser');
+    const me = (await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user;
+    expect(me.access.limited).toBe(true);
+    expect(me.access.ended).toBe(false);
+    expect(me.access.daysLeft).toBe(7);
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(200);
+
+    // Signing in again does not restart the week.
+    await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 minute' WHERE email LIKE 'trialuser%'`);
+    const again = await googleLogin('trialuser');
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: again })).statusCode).toBe(402);
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).json().error).toBe('TRIAL_ENDED');
+    const ended = (await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user;
+    expect(ended.access.ended).toBe(true);
+    // They can still ask the owner to renew.
+    const ask = await app.inject({ method: 'POST', url: '/api/support/reports', headers: { ...g, origin: ORIGIN }, payload: { message: 'please renew' } });
+    expect(ask.statusCode).toBe(201);
+
+    // Only the owner sees and renews them.
+    const owner = await login('owner@clipora.local');
+    expect((await app.inject({ method: 'GET', url: '/api/admin/users', headers: g })).statusCode).not.toBe(200);
+    const list = (await app.inject({ method: 'GET', url: '/api/admin/users', headers: owner })).json().users;
+    const row = list.find((u: any) => u.email.startsWith('trialuser'));
+    expect(row.status).toBe('ended');
+    const renew = await app.inject({ method: 'PATCH', url: `/api/admin/users/${row.id}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'extend', days: 7 } });
+    expect(renew.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(200);
+    await app.inject({ method: 'PATCH', url: `/api/admin/users/${row.id}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'unlimited' } });
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.limited).toBe(false);
+    // A later sign-in never puts an unlimited account back on a trial.
+    await googleLogin('trialuser');
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.limited).toBe(false);
+    await app.inject({ method: 'PATCH', url: `/api/admin/users/${row.id}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'stop' } });
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(402);
+    // The owner is never limited, and the owner account is not in the list.
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: owner })).json().user.access.limited).toBe(false);
+  });
+
+  it('works out a campaign from its sources and terms, and lists the videos to pick', async () => {
+    const u = await login('campaign-simple@example.com');
+    const h = { ...u, origin: ORIGIN };
+    const terms = 'شروط حملة علي الحامد\nالمقطع من 30 إلى 50 ثانية.\nاعمل منشن @ali_official واستخدم #علي_الحامد\nمصدر إضافي: https://youtu.be/CCCCCCCCCCC';
+    const created = await app.inject({ method: 'POST', url: '/api/campaigns', headers: h, payload: {
+      name: 'علي', allowedSources: [{ url: 'https://www.youtube.com/@alihamed', label: '' }, { url: 'https://www.youtube.com/@broken', label: '' }], rulesText: terms } });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().campaign.id;
+    const start = await app.inject({ method: 'POST', url: `/api/campaigns/${id}/analyze`, headers: h, payload: { lang: 'ar' } });
+    expect(start.statusCode).toBe(202);
+    expect(start.json().started).toBe(true);
+    await (app as any).campaignAnalyses.get(id);
+
+    const c = (await app.inject({ method: 'GET', url: `/api/campaigns/${id}`, headers: u })).json().campaign;
+    expect(c.analysis_status).toBe('done');
+    expect(c.min_duration).toBe(30);
+    expect(c.max_duration).toBe(50);
+    expect(c.account_tags.default).toBe('@ali_official');
+    expect(c.caption_first_line).toBe('تابع الحساب الرسمي');
+    expect(c.hashtags).toBe('#علي_الحامد'); // the invented #مخترع is not in the terms
+    expect(c.forbidden_words).toEqual(['السياسة']);
+    expect(c.discovered.notes).toEqual(['انشر ريلز من قناة علي فقط']);
+    expect(c.discovered.failedSources).toEqual(['https://www.youtube.com/@broken']);
+    // The link inside the terms became a source; a channel's short video is left out.
+    expect(c.allowed_sources.map((s: any) => s.url)).toContain('https://youtu.be/CCCCCCCCCCC');
+    expect(c.source_videos.map((v: any) => v.id)).toEqual(['AAAAAAAAAAA', 'CCCCCCCCCCC']);
+
+    // Editing only the name keeps everything that was worked out.
+    const renamed = await app.inject({ method: 'PATCH', url: `/api/campaigns/${id}`, headers: h, payload: { name: 'علي ٢' } });
+    expect(renamed.statusCode).toBe(200);
+    expect(renamed.json().campaign.hashtags).toBe('#علي_الحامد');
+    expect(renamed.json().campaign.rules_text).toBe(terms);
+
+    // A start while one is running is ignored; a run stuck for over 10 minutes (server restart) can start again.
+    await pool.query(`UPDATE campaigns SET analysis_status = 'running', analysis_started_at = NOW() WHERE id = $1`, [id]);
+    expect((await app.inject({ method: 'POST', url: `/api/campaigns/${id}/analyze`, headers: h, payload: {} })).json().started).toBe(false);
+    await pool.query(`UPDATE campaigns SET analysis_started_at = NOW() - INTERVAL '11 minutes' WHERE id = $1`, [id]);
+    expect((await app.inject({ method: 'POST', url: `/api/campaigns/${id}/analyze`, headers: h, payload: {} })).json().started).toBe(true);
+    await (app as any).campaignAnalyses.get(id);
+
+    // Someone else cannot read or analyse it.
+    const other = await login('campaign-other@example.com');
+    expect((await app.inject({ method: 'POST', url: `/api/campaigns/${id}/analyze`, headers: { ...other, origin: ORIGIN }, payload: {} })).statusCode).toBe(404);
+  });
+
+  it('reads the text and video links out of an uploaded terms file', async () => {
+    const u = await login('campaign-file@example.com');
+    const send = (name: string, type: string, data: Buffer | string) => {
+      const boundary = '----clipora' + Math.random().toString(16).slice(2);
+      const body = Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`),
+        Buffer.isBuffer(data) ? data : Buffer.from(data),
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      return app.inject({ method: 'POST', url: '/api/campaigns/extract-text', headers: { ...u, origin: ORIGIN, 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: body });
+    };
+    const txt = await send('terms.txt', 'text/plain', 'الشروط\nhttps://www.youtube.com/@alihamed و youtu.be/DDDDDDDDDDD.\nhttps://example.com/not-video');
+    expect(txt.statusCode).toBe(200);
+    expect(txt.json().text).toContain('الشروط');
+    expect(txt.json().links).toEqual(['https://www.youtube.com/@alihamed', 'https://youtu.be/DDDDDDDDDDD']);
+    const exe = await send('evil.exe', 'application/octet-stream', Buffer.from([0x4d, 0x5a, 0, 0]));
+    expect(exe.statusCode).toBe(415);
+    const fakePdf = await send('terms.pdf', 'application/pdf', '%PDF-1.4 not really a pdf');
+    expect(fakePdf.statusCode).toBe(400);
   });
 
   it('blocks cross-origin state-changing requests (CSRF)', async () => {

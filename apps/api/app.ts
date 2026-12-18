@@ -13,6 +13,7 @@ import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValid
 import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
 import { registerCaptionRoutes } from './routes/captions';
 import type { CaptionWriter } from '../../workers/media-worker/captionWriter';
+import type { CampaignAnalyzer } from '../../workers/media-worker/campaignAnalyzer';
 import { isCampaignId, loadCampaign } from '../../packages/server-common/campaignStore';
 import { registerCampaignRoutes } from './routes/campaigns';
 import { registerSocialRoutes, type SocialDeps } from './routes/social';
@@ -40,7 +41,9 @@ import {
   NONCE_COOKIE,
   SESSION_COOKIE,
   createSession,
+  accessEnded,
   resolveSession,
+  startTrialIfNew,
   revokeSession,
   upsertUserForIdentity,
   type SessionUser,
@@ -62,6 +65,8 @@ export interface AppDeps {
   socialFetch?: SocialDeps['fetch'];
   /** Rewrites a reel's hook and explanation (the caption "regenerate" button). */
   captionWriter?: CaptionWriter;
+  /** Reads campaign terms and lists the videos in campaign sources. */
+  campaignAnalyzer?: CampaignAnalyzer;
 }
 
 declare module 'fastify' {
@@ -169,9 +174,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return reply.code(500).send({ error: 'INTERNAL_ERROR' });
   });
 
-  const requireUser = (req: FastifyRequest): SessionUser => {
+  /** Signed in, whatever the account's time limit (for /api/me, sign-out and contacting the owner). */
+  const requireSignedIn = (req: FastifyRequest): SessionUser => {
     if (!req.user) throw new HttpError(401, 'UNAUTHENTICATED');
     return req.user;
+  };
+  /** Signed in and still within the free trial (or any limit the owner set). */
+  const requireUser = (req: FastifyRequest): SessionUser => {
+    const user = requireSignedIn(req);
+    if (accessEnded(user) && !isOwner(user)) throw new HttpError(402, 'TRIAL_ENDED');
+    return user;
   };
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
@@ -233,6 +245,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (e instanceof Error && e.message === 'EMAIL_NOT_VERIFIED') throw new HttpError(403, 'EMAIL_NOT_VERIFIED');
       throw e;
     }
+    await startTrialIfNew(db, userId, config.OWNER_EMAIL);
     setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
     await db.query(`INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'LOGIN', 'user', $1)`, [userId]);
     return { ok: true };
@@ -312,8 +325,80 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
 
   app.get('/api/me', async (req) => {
-    const user = requireUser(req);
-    return { user: { ...user, isOwner: isOwner(user) } };
+    const user = requireSignedIn(req);
+    const owner = isOwner(user);
+    const limited = !owner && user.accessUntil != null;
+    const msLeft = limited ? new Date(user.accessUntil!).getTime() - Date.now() : null;
+    return {
+      user: {
+        ...user,
+        isOwner: owner,
+        access: {
+          limited,
+          ended: limited && msLeft! <= 0,
+          until: limited ? user.accessUntil : null,
+          daysLeft: limited ? Math.max(0, Math.ceil(msLeft! / 86_400_000)) : null,
+        },
+      },
+    };
+  });
+
+  // ---------- owner: people who signed in (free trial) ----------
+  app.get('/api/admin/users', async (req) => {
+    requireOwner(req);
+    const res = await db.query(
+      `SELECT u.id, u.display_name, u.email, u.created_at, u.access_until, u.trial_started_at,
+              (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_login,
+              (SELECT COUNT(*)::int FROM projects p WHERE p.owner_user_id = u.id AND p.deleted_at IS NULL) AS projects
+         FROM users u
+        WHERE u.status = 'active' AND EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'google')
+          AND lower(u.email) <> lower($1)
+        ORDER BY u.created_at DESC LIMIT 500`,
+      [config.OWNER_EMAIL]
+    );
+    return {
+      users: res.rows.map((r) => ({
+        id: r.id,
+        name: r.display_name,
+        email: r.email,
+        createdAt: new Date(r.created_at).toISOString(),
+        lastLogin: r.last_login ? new Date(r.last_login).toISOString() : null,
+        projects: r.projects,
+        accessUntil: r.access_until ? new Date(r.access_until).toISOString() : null,
+        status: r.access_until == null ? 'unlimited' : new Date(r.access_until).getTime() > Date.now() ? 'trial' : 'ended',
+      })),
+    };
+  });
+
+  /** Renew (+N days from now, or from the current end if later), remove the limit, or stop now. */
+  app.patch<{ Params: { userId: string } }>('/api/admin/users/:userId', async (req) => {
+    const owner = requireOwner(req);
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.userId)) throw new HttpError(404, 'USER_NOT_FOUND');
+    const body = z
+      .discriminatedUnion('action', [
+        z.object({ action: z.literal('extend'), days: z.number().int().min(1).max(365) }),
+        z.object({ action: z.literal('unlimited') }),
+        z.object({ action: z.literal('stop') }),
+      ])
+      .parse(req.body);
+    const sql =
+      body.action === 'extend'
+        ? `access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3)`
+        : body.action === 'unlimited'
+          ? `access_until = NULL`
+          : `access_until = NOW()`;
+    const res = await db.query(
+      `UPDATE users SET ${sql}, trial_started_at = COALESCE(trial_started_at, NOW()), updated_at = NOW()
+        WHERE id = $1 AND lower(email) <> lower($2) RETURNING access_until`,
+      body.action === 'extend' ? [req.params.userId, config.OWNER_EMAIL, body.days] : [req.params.userId, config.OWNER_EMAIL]
+    );
+    if (!res.rows[0]) throw new HttpError(404, 'USER_NOT_FOUND');
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
+       VALUES ($1, 'USER_ACCESS_UPDATED', 'user', $2, $3::jsonb)`,
+      [owner.id, req.params.userId, JSON.stringify(body)]
+    );
+    return { accessUntil: res.rows[0].access_until ? new Date(res.rows[0].access_until).toISOString() : null };
   });
 
   // ---------- owner: access codes ----------
@@ -461,7 +546,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     '/api/support/reports',
     { bodyLimit: MAX_IMAGE_CHARS + 64 * 1024, config: { rateLimit: { max: 10, timeWindow: '1 hour' } } },
     async (req, reply) => {
-      const user = requireUser(req);
+      const user = requireSignedIn(req);
       const body = z
         .object({
           message: z.string().trim().min(1).max(4000),
@@ -519,6 +604,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     requireOwner(req);
     const res = await db.query(
       `SELECT (SELECT COUNT(*)::int FROM users) AS users,
+              (SELECT COUNT(*)::int FROM users WHERE access_until IS NOT NULL AND access_until > NOW()) AS trial_users,
               (SELECT COUNT(*)::int FROM access_codes WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())) AS active_codes,
               (SELECT COUNT(*)::int FROM projects WHERE deleted_at IS NULL) AS projects,
               (SELECT COUNT(*)::int FROM analysis_jobs WHERE status IN ('queued','running')) AS active_jobs,
@@ -846,7 +932,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   // ---------- Campaign Mode: saved campaigns, linked social accounts, publishing ----------
-  registerCampaignRoutes(app, { db, requireUser });
+  registerCampaignRoutes(app, { db, requireUser, analyzer: deps.campaignAnalyzer });
   registerCaptionRoutes(app, { db, requireUser, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
   registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
 
