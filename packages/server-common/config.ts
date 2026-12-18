@@ -39,6 +39,8 @@ const EnvSchema = z.object({
   /** Largest single object the storage accepts; bigger files are stored in parts (Supabase free tier: 50 MB). */
   S3_MAX_OBJECT_MB: z.coerce.number().int().min(5).max(5000).default(45),
 
+  /** Error alerts (sentry.io, free plan). Leave unset to switch monitoring off. */
+  SENTRY_DSN: z.string().url().optional(),
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(2048),
   MAX_SOURCE_MINUTES: z.coerce.number().positive().default(300),
 

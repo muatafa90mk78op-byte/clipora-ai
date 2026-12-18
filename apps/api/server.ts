@@ -6,11 +6,13 @@ import { migrateLegacyCampaign } from '../../packages/server-common/campaignStor
 import { mediaLink } from '../../packages/server-common/social';
 import { verifyGoogleIdToken } from './authGoogle';
 import { buildApp } from './app';
+import { flushMonitoring, initMonitoring } from '../../packages/server-common/monitoring';
 import { groqCaptionWriter } from '../../workers/media-worker/captionWriter';
 import { createCampaignAnalyzer } from '../../workers/media-worker/campaignAnalyzer';
 import { YOUTUBE_COOKIES_SECRET, loadSecret } from '../../packages/server-common/secrets';
 
 const config = getConfig();
+const monitoring = await initMonitoring({ dsn: config.SENTRY_DSN, environment: config.NODE_ENV, release: process.env.RENDER_GIT_COMMIT });
 await ensureBucket();
 const queue = await getJobQueue();
 
@@ -73,6 +75,7 @@ if (config.RUN_WORKER_IN_PROCESS) {
 }
 
 await app.listen({ host: config.HOST, port: config.PORT });
+app.log.info(monitoring ? 'error alerts: on (Sentry)' : 'error alerts: off (set SENTRY_DSN to switch on)');
 
 async function shutdown() {
   await app.close();
@@ -80,6 +83,7 @@ async function shutdown() {
   await stopWorker?.();
   await queue.close?.();
   await closePool();
+  await flushMonitoring();
   process.exit(0);
 }
 process.on('SIGTERM', shutdown);

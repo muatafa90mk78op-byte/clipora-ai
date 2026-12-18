@@ -48,6 +48,9 @@ services:
       # "Sign in with Google" (free OAuth client ID from Google Cloud Console; new Google users get a 7-day trial)
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # Error alerts: paste the DSN from sentry.io (free plan). Optional.
+      - key: SENTRY_DSN
+        sync: false
       - key: INSTAGRAM_APP_ID
         sync: false
       - key: INSTAGRAM_APP_SECRET

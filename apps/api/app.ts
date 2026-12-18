@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Transform, type Readable } from 'node:stream';
 import { z } from 'zod';
+import { captureError, scrubText } from '../../packages/server-common/monitoring';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
 import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
@@ -118,7 +119,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const secureCookies = config.NODE_ENV === 'production';
 
   const app = Fastify({
-    logger: config.NODE_ENV === 'test' ? false : { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] },
+    logger: config.NODE_ENV === 'test' ? false : {
+      level: 'info',
+      redact: ['req.headers.cookie', 'req.headers.authorization'],
+      // Request lines are logged without secrets: OAuth codes, signed-link signatures and e-mails are masked.
+      serializers: {
+        req: (req: { method: string; url: string; id?: string }) => ({ method: req.method, url: scrubText(req.url), id: req.id }),
+      },
+    },
     bodyLimit: 64 * 1024,
     // A hop count, not `true`: with `true` the client-controlled left-most X-Forwarded-For entry became req.ip,
     // so every per-IP rate limit could be bypassed by sending a new fake address on each request.
@@ -171,7 +179,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (err.message in known) return reply.code(known[err.message]).send({ error: err.message });
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status < 500) return reply.code(status).send({ error: err.code ?? 'BAD_REQUEST' });
-    req.log.error(err);
+    req.log.error({ err: { message: scrubText(err.message), stack: err.stack && scrubText(err.stack) } }, 'request failed');
+    captureError(err, { where: 'api', route: req.routeOptions?.url ?? 'unknown', method: req.method });
     return reply.code(500).send({ error: 'INTERNAL_ERROR' });
   });
 

@@ -1,3 +1,4 @@
+import { captureError, scrubText } from '../../packages/server-common/monitoring';
 import type { Queryable } from '../../apps/api/jobsService';
 import { runJob, type MediaJobData, type WorkerDeps } from './processors';
 
@@ -55,7 +56,9 @@ export async function processOneJob(deps: WorkerDeps): Promise<boolean> {
         [data.jobId, delaySeconds]
       );
     }
-    console.error(`job ${data.jobId} (${data.jobType}) attempt ${attempts + 1} failed: ${(err as Error).message}`);
+    console.error(`job ${data.jobId} (${data.jobType}) attempt ${attempts + 1} failed: ${scrubText((err as Error).message)}`);
+    // Alert only when the job has really failed (not on a retry that may still succeed).
+    if (isFinal) captureError(err, { where: 'worker', jobType: data.jobType, jobId: data.jobId });
   }
   return true;
 }
@@ -70,7 +73,8 @@ export function startPgWorker(deps: WorkerDeps, opts: { concurrency?: number; id
         const didWork = await processOneJob(deps);
         if (!didWork) await new Promise((r) => setTimeout(r, idleMs));
       } catch (err) {
-        console.error('worker loop error', err);
+        console.error('worker loop error', scrubText(String((err as Error)?.stack ?? err)));
+        captureError(err, { where: 'worker-loop' });
         await new Promise((r) => setTimeout(r, idleMs * 5));
       }
     }
