@@ -288,10 +288,6 @@ async function renderLanding() {
       } })));
   }
 
-  signin.append(h('div', { class: 'mock', 'aria-hidden': 'true' },
-    [92, 86, 78].map((v, i) => h('div', { class: 'mock-row' }, h('div', { class: 'mock-thumb', text: v }),
-      h('div', { class: 'mock-lines' }, h('i', { style: `width:${70 - i * 12}%` }), h('i', { style: `width:${90 - i * 8}%` }))))));
-
   const features = [
     ['🔎', 'landingF1'], ['📊', 'landingF2'], ['💬', 'landingF3'],
     ['🎬', 'landingF4'], ['🌍', 'landingF5'], ['🔗', 'landingF6'],
@@ -302,26 +298,25 @@ async function renderLanding() {
   $app.replaceChildren(h('div', { class: 'landing' },
     h('section', { class: 'hero' },
       h('div', {},
-        h('span', { class: 'pill' }, h('b', { text: t('newBadge') }), t('heroPill')),
-        h('h1', {}, h('span', { class: 'gradient-text', text: t('tagline') })),
+        h('h1', { text: t('tagline') }),
         h('p', { class: 'lead', text: t('landingLead') }),
         h('div', { class: 'hero-cta' },
           h('button', { class: 'btn lg', text: t('getStarted'), onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }),
           h('button', { class: 'btn secondary lg', text: t('howItWorks'), onclick: () => scrollToId('how') })),
-        h('div', { class: 'hero-note' }, h('span', { text: t('note1') }), h('span', { text: t('note2') }), h('span', { text: t('note3') }))),
+        h('div', { class: 'hero-note' }, h('span', { text: t('note1') }), h('span', { text: t('note2') }), h('span', { text: t('note3') }), h('span', { text: t('heroPill') }))),
       signin),
     h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s))),
-    h('section', { class: 'stats' },
-      [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'stat' }, h('b', { class: 'gradient-text', text: n }), h('span', { text: t(k) })))),
+    h('dl', { class: 'lfacts' },
+      [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'fact' }, h('dt', { class: 'ltr', text: n }), h('dd', { text: t(k) })))),
     h('section', { id: 'how' },
-      h('div', { class: 'section-head' }, h('div', { class: 'kicker', text: t('howKicker') }), h('h2', { text: t('howItWorks') }), h('p', { text: t('howSub') })),
+      h('div', { class: 'section-head' }, h('h2', { text: t('howItWorks') }), h('p', { text: t('howSub') })),
       h('div', { class: 'steps' }, steps.map(([n, k]) => h('div', { class: 'step' }, h('div', { class: 'num', text: n }), h('h3', { text: t(k) }), h('p', { text: t(k + 'b') }))))),
     h('section', {},
-      h('div', { class: 'section-head' }, h('div', { class: 'kicker', text: t('featuresKicker') }), h('h2', { text: t('featuresTitle') }), h('p', { text: t('featuresSub') })),
-      h('div', { class: 'features' }, features.map(([icon, key], i) =>
-        h('div', { class: `feature${i === 0 ? ' lg' : i === features.length - 1 ? ' wide' : ''}` }, h('div', { class: 'ico', text: icon }), h('h3', { text: t(key) }), h('p', { text: t(key + 'b') }))))),
+      h('div', { class: 'section-head' }, h('h2', { text: t('featuresTitle') }), h('p', { text: t('featuresSub') })),
+      h('div', { class: 'features' }, features.map(([ico, key]) =>
+        h('div', { class: 'feature' }, h('div', { class: 'ico', text: ico }), h('div', {}, h('h3', { text: t(key) }), h('p', { text: t(key + 'b') })))))),
     h('section', {},
-      h('div', { class: 'section-head' }, h('div', { class: 'kicker', text: 'FAQ' }), h('h2', { text: t('faqTitle') })),
+      h('div', { class: 'section-head' }, h('h2', { text: t('faqTitle') })),
       h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', { text: t(k) }), h('p', { text: t(k + 'a') }))))),
     h('section', { class: 'cta-band' },
       h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
@@ -389,8 +384,7 @@ async function renderHome() {
   $app.replaceChildren(
     h('div', { class: 'hero-banner' },
       h('div', {},
-        h('div', { class: 'pill' }, h('b', { text: '✨ AI' }), h('span', { text: t('heroPill') })),
-        h('h1', {}, `${greet}، `, h('span', { class: 'gradient-text', text: state.user.displayName })),
+        h('h1', {}, `${greet}، `, h('span', { text: state.user.displayName })),
         h('p', { text: t('homeSub') })),
       h('div', { class: 'hero-actions' },
         h('a', { class: 'btn lg', href: '#/projects', text: `＋ ${t('createProject')}`, onclick: (ev) => { ev.preventDefault(); scrollToId('quick-create'); document.querySelector('#quick-create input')?.focus(); } }),
