@@ -10,12 +10,12 @@
 @font-face { font-family: "Plex"; font-weight: 700; font-display: swap; src: url(/fonts/plex-latin-700.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 :root {
-  /* Cinematic "REC": ink-black ground, warm graphite surfaces, warm off-white type, one hot recording-light coral for the action that matters; gold for the verse. */
-  --bg: #09090b; --bg-2: #0e0e11; --surface: #141417; --surface-2: #1b1b1f; --surface-3: #26262b;
-  --border: rgba(255, 236, 222, .08); --border-strong: rgba(255, 236, 222, .16);
-  --text: #f6f1ea; --muted: #aca59d; --faint: #918a83;
-  --accent: #ff4d2e; --accent-ink: #1c0500; --accent-text: #ff6a4f; --accent-hover: #ff6b4f;
-  --glow: radial-gradient(60rem 36rem at 85% -10%, rgba(255, 77, 46, .16), transparent 60%), radial-gradient(40rem 30rem at -10% 30%, rgba(242, 201, 76, .05), transparent 60%);
+  /* Deep teal: dark green-black ground, teal-tinted surfaces, soft mint-white type, one teal accent for the action that matters; gold for the verse. */
+  --bg: #071413; --bg-2: #0a1a19; --surface: #0e2120; --surface-2: #132b29; --surface-3: #1a3835;
+  --border: rgba(180, 255, 240, .08); --border-strong: rgba(180, 255, 240, .16);
+  --text: #ecf7f5; --muted: #9fbab5; --faint: #86a29d;
+  --accent: #14b8a6; --accent-ink: #022c27; --accent-text: #3fd8c5; --accent-hover: #2dd4bf;
+  --glow: radial-gradient(60rem 36rem at 85% -10%, rgba(20, 184, 166, .16), transparent 60%), radial-gradient(40rem 30rem at -10% 30%, rgba(242, 201, 76, .04), transparent 60%);
   --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
   --gold: #f2c94c;
   --blue: #8db4ff; --green: #4ade80; --amber: #f5b544; --red: #ff5c7a;
@@ -23,19 +23,19 @@
   --gradient: linear-gradient(var(--accent), var(--accent));
   --gradient-soft: linear-gradient(var(--surface-2), var(--surface-2));
   --radius: 14px; --radius-sm: 10px;
-  --shadow: 0 1px 0 rgba(255, 236, 222, .04) inset, 0 12px 32px -18px rgba(0, 0, 0, .6);
+  --shadow: 0 1px 0 rgba(180, 255, 240, .04) inset, 0 12px 32px -18px rgba(0, 0, 0, .6);
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
   color-scheme: dark;
   font-family: "Plex", "Segoe UI", Tahoma, system-ui, sans-serif;
 }
 [hidden], .hidden { display: none !important; }
 :root[data-theme=light] {
-  --bg: #faf7f2; --bg-2: #f2ece4; --surface: #ffffff; --surface-2: #f5f0e9; --surface-3: #e9e2d8;
-  --border: rgba(40, 24, 14, .09); --border-strong: rgba(40, 24, 14, .17);
-  --text: #17120e; --muted: #574f48; --faint: #6b625a;
-  --accent-text: #c02e12; --gold: #8a6a00; --blue: #2f5f9f; --green: #1f7a45; --amber: #a86a12; --red: #c41f45;
-  --glow: radial-gradient(60rem 36rem at 85% -10%, rgba(255, 77, 46, .10), transparent 60%);
-  --shadow: 0 1px 2px rgba(40, 24, 14, .05), 0 12px 28px -18px rgba(40, 24, 14, .22);
+  --bg: #f3f8f7; --bg-2: #e9f2f0; --surface: #ffffff; --surface-2: #eef5f4; --surface-3: #dde9e7;
+  --border: rgba(8, 40, 36, .09); --border-strong: rgba(8, 40, 36, .17);
+  --text: #0b1f1d; --muted: #465e5a; --faint: #57706b;
+  --accent-text: #0f766e; --gold: #8a6a00; --blue: #2f5f9f; --green: #1f7a45; --amber: #a86a12; --red: #c41f45;
+  --glow: radial-gradient(60rem 36rem at 85% -10%, rgba(20, 184, 166, .10), transparent 60%);
+  --shadow: 0 1px 2px rgba(8, 40, 36, .05), 0 12px 28px -18px rgba(8, 40, 36, .22);
   color-scheme: light;
 }
 
@@ -717,7 +717,7 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .dev-contact a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
 .trial-note { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: .95rem; }
 .trial-note b { background: var(--accent); color: var(--accent-ink); padding: 4px 12px; border-radius: 999px; font-size: .85rem; }
-.explainer { display: block; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; margin: 0 auto; border-radius: var(--radius); border: 1px solid var(--border-strong); background: #09090b; box-shadow: var(--shadow); }
+.explainer { display: block; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; margin: 0 auto; border-radius: var(--radius); border: 1px solid var(--border-strong); background: #071413; box-shadow: var(--shadow); }
 
 
 /* caption look picker (same font files the video renderer burns in) */
