@@ -279,11 +279,17 @@ function markedHeading(text, mark) {
 /** Drawn sketch of what the product does: one long video becomes a few ranked vertical clips. No numbers, no stock faces. */
 function heroDemo() {
   const bars = Array.from({ length: 28 }, (_, i) => h('i', { style: `height:${20 + Math.round(60 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * .45)))}%` }));
-  const clip = (n) => h('div', { class: `demo-clip c${n}` }, h('b', { text: String(n) }), h('span', { class: 'demo-play' }), h('span', { class: 'demo-cap' }, h('i'), h('i')));
+  const clip = (n) => h('figure', { class: `demo-clip c${n}` },
+    h('div', { class: 'demo-frame' }, h('b', { text: String(n) }), h('span', { class: 'demo-play' }), h('span', { class: 'demo-cap' }, h('i'), h('i'))),
+    h('figcaption', { text: t('demoClip' + n) }));
   return h('div', { class: 'hero-demo', 'aria-hidden': 'true' },
-    h('div', { class: 'demo-long' }, h('span', { class: 'demo-play' }), h('div', { class: 'demo-wave' }, bars), h('div', { class: 'demo-bar' }, h('i'))),
-    h('span', { class: 'demo-arrow' }),
-    h('div', { class: 'demo-clips' }, clip(1), clip(2), clip(3)));
+    h('div', { class: 'demo-row' },
+      h('figure', { class: 'demo-long' },
+        h('div', { class: 'demo-frame' }, h('span', { class: 'demo-play' }), h('div', { class: 'demo-wave' }, bars), h('div', { class: 'demo-bar' }, h('i'))),
+        h('figcaption', { text: t('demoLong') })),
+      h('span', { class: 'demo-arrow' }),
+      h('div', { class: 'demo-clips' }, clip(1), clip(2), clip(3))),
+    h('div', { class: 'hero-track' }, h('i'), h('i'), h('i'), h('i'), h('b')));
 }
 
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
@@ -301,7 +307,8 @@ function explainerVideo() {
 async function renderLanding() {
   const cfg = await api('/api/auth/config');
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
-  signin.append(h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', style: 'margin:6px 0 16px', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') }));
+  signin.append(h('div', { class: 'signin-head' }, h('span', { class: 'signin-ico' }, icon('ticket')),
+    h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') })));
   signin.append(h('div', { class: 'dev-contact' },
     h('span', { class: 'faint', text: t('devContact') }),
     h('b', { lang: 'ar', text: DEVELOPER.name }),
@@ -356,15 +363,16 @@ async function renderLanding() {
 
   $app.replaceChildren(h('div', { class: 'landing' },
     h('section', { class: 'hero' },
-      h('div', {},
+      h('div', { class: 'hero-copy' },
+        h('span', { class: 'kicker-pill' }, icon('sparkles'), h('span', { text: t('heroKicker') })),
         markedHeading(t('tagline'), t('taglineMark')),
-        h('div', { class: 'hero-track', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('b')),
         h('p', { class: 'lead', text: t('landingLead') }),
+        heroDemo(),
         h('div', { class: 'hero-cta' },
-          h('button', { class: 'btn lg', text: t('getStarted'), onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }),
-          h('button', { class: 'btn secondary lg', text: t('howItWorks'), onclick: () => scrollToId('watch') })),
-        h('div', { class: 'hero-note' }, h('span', { text: t('note1') }), h('span', { text: t('note2') }), h('span', { text: t('note3') }), h('span', { text: t('heroPill') })),
-        heroDemo()),
+          h('button', { class: 'btn lg glow', onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })),
+          h('button', { class: 'btn secondary lg', onclick: () => scrollToId('watch') }, icon('play'), h('span', { text: t('howItWorks') }))),
+        h('ul', { class: 'hero-points' }, [['film', 'note1', 'c3'], ['shield', 'note2', 'pink'], ['globe', 'note3', 'blue'], ['message', 'heroPill', 'c2']]
+          .map(([i, k, c]) => h('li', { style: `--k:var(--${c})` }, h('span', { class: 'pt-ico' }, icon(i)), h('span', { text: t(k) }))))),
       signin),
     h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s))),
     h('dl', { class: 'lfacts' },

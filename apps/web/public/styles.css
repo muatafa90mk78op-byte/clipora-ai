@@ -13,13 +13,13 @@
   --glow: radial-gradient(60rem 36rem at 85% -10%, rgba(20, 184, 166, .16), transparent 60%), radial-gradient(40rem 30rem at -10% 30%, rgba(242, 201, 76, .04), transparent 60%);
   --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
   /* Three colors: --accent = actions, --c2 = numbers, scores and "free" highlights, --c3 = hooks and variety. */
-  --c2: #f2c94c; --c3: #ff7a59; --pop-ink: #0b0d0c;
+  --c2: #f2c94c; --c3: #ff7a59; --pop-ink: #0b0d0c; --pink: #f472b6;
   --gold: #f2c94c;
   --blue: #8db4ff; --green: #4ade80; --amber: #f5b544; --red: #ff5c7a;
   --violet: var(--accent); --cyan: var(--blue);
   --gradient: linear-gradient(var(--accent), var(--accent));
   --gradient-soft: linear-gradient(var(--surface-2), var(--surface-2));
-  --radius: 14px; --radius-sm: 10px;
+  --radius: 18px; --radius-sm: 12px;
   --shadow: 0 1px 0 rgba(180, 255, 240, .04) inset, 0 12px 32px -18px rgba(0, 0, 0, .6);
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
   color-scheme: dark;
@@ -30,7 +30,7 @@
   --bg: #f3f8f7; --bg-2: #e9f2f0; --surface: #ffffff; --surface-2: #eef5f4; --surface-3: #dde9e7;
   --border: rgba(8, 40, 36, .09); --border-strong: rgba(8, 40, 36, .17);
   --text: #0b1f1d; --muted: #465e5a; --faint: #57706b;
-  --accent-text: #0f766e; --c2: #8a6a00; --c3: #c2410c; --pop-ink: #ffffff; --gold: #8a6a00; --blue: #2f5f9f; --green: #1f7a45; --amber: #a86a12; --red: #c41f45;
+  --accent-text: #0f766e; --c2: #8a6a00; --c3: #c2410c; --pop-ink: #ffffff; --pink: #be185d; --gold: #8a6a00; --blue: #2f5f9f; --green: #1f7a45; --amber: #a86a12; --red: #c41f45;
   --glow: radial-gradient(60rem 36rem at 85% -10%, rgba(20, 184, 166, .10), transparent 60%);
   --shadow: 0 1px 2px rgba(8, 40, 36, .05), 0 12px 28px -18px rgba(8, 40, 36, .22);
   color-scheme: light;
@@ -957,3 +957,124 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .demo-cap i { height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--text) 70%, transparent); width: 80%; }
 .demo-cap i + i { width: 55%; background: var(--k); }
 @media (max-width: 760px) { .hero-demo { gap: 10px; padding: 12px; } .demo-arrow { width: 16px; } }
+
+/* =====================================================================
+   Look v2: layered glass cards, colored edges and soft light, set by hand:
+   each color has a role, glow stays behind content, never on text.
+   ===================================================================== */
+body::before { background:
+  radial-gradient(52rem 34rem at 88% -12%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 62%),
+  radial-gradient(40rem 30rem at 8% 0%, color-mix(in srgb, var(--blue) 12%, transparent), transparent 60%),
+  radial-gradient(46rem 32rem at 30% 108%, color-mix(in srgb, var(--c3) 11%, transparent), transparent 62%); }
+:root[data-theme=light] body::before { opacity: .7; }
+
+/* cards: glass surface, top light edge, deeper shadow */
+.card, .clip, .kpi, .project-card { background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 86%, var(--text) 3%), var(--surface));
+  border: 1px solid var(--border-strong); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent), 0 18px 40px -24px rgba(0, 0, 0, .55); }
+:root[data-theme=light] .card, :root[data-theme=light] .clip, :root[data-theme=light] .kpi, :root[data-theme=light] .project-card { box-shadow: 0 1px 2px rgba(8, 40, 36, .05), 0 14px 32px -20px rgba(8, 40, 36, .25); }
+
+/* tinted card: any element with --k gets a colored edge and a corner of light */
+.tint { border-color: color-mix(in srgb, var(--k) 38%, transparent) !important;
+  background: radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--k) 16%, transparent), transparent 55%),
+              linear-gradient(180deg, color-mix(in srgb, var(--surface) 86%, var(--text) 3%), var(--surface)) !important; }
+
+/* buttons */
+.btn:not(.secondary):not(.ghost):not(.danger) { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--blue))); color: var(--accent-ink);
+  box-shadow: 0 10px 26px -12px color-mix(in srgb, var(--accent) 70%, transparent), inset 0 1px 0 rgba(255, 255, 255, .25); }
+.btn:not(.secondary):not(.ghost):not(.danger):hover { transform: translateY(-1px); box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--accent) 80%, transparent), inset 0 1px 0 rgba(255, 255, 255, .3); }
+.btn:active { transform: translateY(0) scale(.98); }
+.btn .i { width: 18px; height: 18px; }
+.btn.secondary { background: color-mix(in srgb, var(--surface-2) 80%, transparent); backdrop-filter: blur(6px); }
+
+/* ---------- landing hero ---------- */
+.hero { align-items: start; padding-top: 40px; }
+.hero-copy { display: flex; flex-direction: column; align-items: flex-start; }
+.kicker-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-size: .875rem; font-weight: 600;
+  color: var(--text); background: color-mix(in srgb, var(--surface-2) 80%, transparent); border: 1px solid var(--border-strong); }
+.kicker-pill .i { width: 16px; height: 16px; color: var(--c2); }
+.hero h1 { margin-top: 18px; }
+.hl-mark { background: none; padding: 0; color: var(--accent-text); }
+.hero .lead { margin-bottom: 0; }
+.hero-cta { margin-top: 24px; }
+.hero-points { list-style: none; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: repeat(4, auto); gap: 12px 24px; }
+.hero-points li { display: flex; align-items: center; gap: 10px; font-size: .875rem; color: var(--muted); }
+.pt-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--k);
+  background: color-mix(in srgb, var(--k) 16%, transparent); border: 1px solid color-mix(in srgb, var(--k) 35%, transparent); }
+.pt-ico .i { width: 17px; height: 17px; }
+.hero-note { display: none; }
+
+/* the drawing: long video -> three ranked clips, with the source timeline under it */
+.hero-demo { display: block; width: 100%; max-width: 600px; margin-top: 28px; padding: 18px; border-radius: var(--radius);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 80%, transparent), color-mix(in srgb, var(--surface) 60%, transparent));
+  border: 1px solid var(--border-strong); backdrop-filter: blur(8px); box-shadow: 0 24px 50px -30px rgba(0, 0, 0, .7); }
+.demo-row { display: grid; grid-template-columns: 1.55fr auto 1.45fr; align-items: center; gap: 14px; }
+.hero-demo figure { margin: 0; display: grid; gap: 8px; }
+.hero-demo figcaption { font-size: .75rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.demo-long .demo-frame { position: relative; aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; display: grid; place-items: center;
+  background: radial-gradient(80% 70% at 70% 20%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), var(--surface-3); border: 1px solid var(--border-strong); }
+.demo-long, .demo-clip { all: unset; display: grid; gap: 8px; }
+.demo-clip .demo-frame { --k: var(--accent); position: relative; aspect-ratio: 9 / 16; border-radius: 10px; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(90% 60% at 50% 0%, color-mix(in srgb, var(--k) 30%, transparent), transparent 70%), var(--surface-3);
+  border: 1.5px solid color-mix(in srgb, var(--k) 70%, transparent); box-shadow: 0 10px 22px -14px var(--k); }
+.demo-clip.c2 .demo-frame { --k: var(--c2); } .demo-clip.c3 .demo-frame { --k: var(--c3); }
+.demo-clip .demo-frame b { position: absolute; top: 6px; inset-inline-start: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .72rem; background: var(--k); color: var(--pop-ink); }
+.demo-clip.c2 figcaption { color: var(--c2); } .demo-clip.c3 figcaption { color: var(--c3); } .demo-clip.c1 figcaption { color: var(--accent-text); }
+.demo-clips { gap: 10px; }
+.hero-demo .hero-track { margin: 16px 0 0; max-width: none; height: 10px; }
+.demo-arrow { background: var(--accent-text); } .demo-arrow::after { border-color: var(--accent-text); }
+
+/* sign-in card: glass with a two-color edge */
+.signin-card { backdrop-filter: blur(10px); background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 82%, transparent), color-mix(in srgb, var(--surface) 94%, transparent)) !important; }
+.signin-card::before { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 70%, transparent), transparent 40%, transparent 65%, color-mix(in srgb, var(--c3) 55%, transparent)) !important; }
+.signin-head { display: grid; justify-items: center; text-align: center; gap: 6px; margin-bottom: 18px; }
+.signin-ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: var(--accent-text); margin-bottom: 6px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 10px 30px -12px var(--accent); }
+.signin-ico .i { width: 24px; height: 24px; }
+
+/* ---------- app shell ---------- */
+.sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 70%, transparent), color-mix(in srgb, var(--bg-2) 80%, transparent)); }
+.side-icon { width: 36px; height: 36px; border-radius: 11px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--nav-c) 24%, transparent), color-mix(in srgb, var(--nav-c) 8%, transparent)); }
+.side-link.active { box-shadow: 0 0 0 1px color-mix(in srgb, var(--nav-c) 30%, transparent), 0 10px 26px -16px var(--nav-c); }
+.side-link.active .side-icon { box-shadow: 0 6px 18px -6px var(--nav-c); }
+.side-plan { border: 1px solid color-mix(in srgb, var(--c2) 40%, transparent) !important;
+  background: radial-gradient(100% 80% at 100% 0%, color-mix(in srgb, var(--c2) 16%, transparent), transparent 60%), var(--surface) !important; }
+.hero-banner { position: relative; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent) !important;
+  background: radial-gradient(70% 120% at 0% 0%, color-mix(in srgb, var(--blue) 18%, transparent), transparent 60%),
+              radial-gradient(60% 120% at 100% 100%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%), var(--surface) !important; }
+
+/* KPI cards: projects blue, clips pink, in progress amber, finished green */
+.kpi { --k: var(--blue); border-color: color-mix(in srgb, var(--k) 38%, transparent);
+  background: radial-gradient(120% 100% at 100% 0%, color-mix(in srgb, var(--k) 15%, transparent), transparent 60%), var(--surface); }
+.kpi:nth-child(2) { --k: var(--pink); } .kpi:nth-child(3) { --k: var(--amber); } .kpi:nth-child(4) { --k: var(--green); } .kpi:nth-child(5) { --k: var(--c3); }
+.kpi .section-icon { color: var(--k) !important; background: color-mix(in srgb, var(--k) 16%, transparent) !important; border: 1px solid color-mix(in srgb, var(--k) 35%, transparent) !important; }
+.kpi b { color: var(--text); }
+
+.assistant-teaser { border-color: color-mix(in srgb, var(--pink) 40%, transparent) !important;
+  background: radial-gradient(90% 70% at 50% 0%, color-mix(in srgb, var(--pink) 22%, transparent), transparent 65%),
+              radial-gradient(80% 60% at 50% 100%, color-mix(in srgb, var(--c3) 14%, transparent), transparent 70%), var(--surface) !important; }
+
+/* plans: three tiers, three colors */
+.plan { --k: var(--blue); border-color: color-mix(in srgb, var(--k) 40%, transparent) !important;
+  background: radial-gradient(100% 70% at 50% 0%, color-mix(in srgb, var(--k) 16%, transparent), transparent 60%), var(--surface) !important; }
+.plan:nth-child(2) { --k: var(--pink); } .plan:nth-child(3) { --k: var(--c2); }
+.plan.featured { box-shadow: 0 0 0 1px color-mix(in srgb, var(--k) 50%, transparent), 0 24px 50px -24px var(--k) !important; }
+.plan h3 { color: var(--k); }
+.plan-tag { background: var(--k); color: var(--pop-ink); }
+.plan-list li::marker { color: var(--k); }
+
+/* clips on a project: rank colors */
+.clip { --k: var(--accent); border-color: color-mix(in srgb, var(--k) 35%, transparent); }
+.clip:nth-of-type(4n+2) { --k: var(--c2); } .clip:nth-of-type(4n+3) { --k: var(--pink); } .clip:nth-of-type(4n+4) { --k: var(--c3); }
+.clip .ring { background: conic-gradient(var(--k) calc(var(--v) * 1%), var(--surface-3) 0); box-shadow: 0 0 22px -6px var(--k); }
+
+@media (max-width: 1100px) { .hero-points { grid-template-columns: repeat(2, auto); } }
+@media (max-width: 760px) {
+  .hero-points { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .hero-demo { padding: 12px; } .demo-row { gap: 8px; }
+  .hero-demo figcaption { font-size: .65rem; }
+}
+.project-card { border-color: color-mix(in srgb, var(--st) 32%, transparent); }
+@media (max-width: 760px) { .demo-clip figcaption { white-space: normal; line-height: 1.3; font-size: .62rem; overflow: visible; } }
