@@ -247,9 +247,12 @@ function revealOnScroll(root) {
 // Shown at the top of the sign-in card so people can reach the developer (for a code or any problem).
 const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email: 'muatafa90mk.78.op@gmail.com' };
 
+// The server loads this file as app.js?v=<hash of the site files>; reuse it so a rebuilt video reaches visitors at once.
+const ASSET_V = new URL(import.meta.url).search;
+
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
 function explainerVideo() {
-  const v = h('video', { class: 'explainer', src: '/media/explainer.mp4', poster: '/media/explainer.jpg', controls: true, muted: true,
+  const v = h('video', { class: 'explainer', src: '/media/explainer.mp4' + ASSET_V, poster: '/media/explainer.jpg' + ASSET_V, controls: true, muted: true,
     playsinline: true, preload: 'metadata', 'aria-label': t('explainerLabel') });
   v.muted = true;
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
