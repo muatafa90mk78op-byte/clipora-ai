@@ -1,0 +1,44 @@
+# CLIPORA AI — standing rules for every session
+
+CLIPORA AI turns long videos into ranked vertical reels with captions (6 languages: ar, en, es, fr, de, tr; Arabic RTL is the default).
+Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in one container) · Supabase (Postgres + storage) · Groq.
+
+## Working with the owner
+- Explain in simple Levantine Arabic; the owner is not technical.
+- **Push only** when the owner writes «ارفع» or clearly says yes to a push question. Before pushing, check no job is running
+  (`select job_type,status from analysis_jobs where status in ('queued','running')`); after pushing, verify the deploy through the database.
+- Free first. Name paid options only with exact prices; never buy or upgrade anything.
+- Never ask for secrets in chat, never print or commit them. Keys go into Render / GitHub secret fields or the secure form.
+- Never add a watermark. Never remove existing features. Keep the design and the six languages unless asked.
+- Footer credit stays: «تصميم وتطوير: مصطفى محمد فارس أبو معمر», with the Al-Alaq 14 verse and the reminder line.
+- Work step by step and test after each step (`npx tsc --noEmit -p .`, `npx vitest run` with TEST_DATABASE_URL, a browser check).
+  If a step needs an outside account or API key, stop and tell the owner exactly what to do; never invent a key, number or testimonial.
+
+## Design tools (installed)
+- **impeccable** skill (`.claude/skills/impeccable`): design, critique, audit, polish. After UI work run `/impeccable critique`, fix, then `/impeccable polish`.
+- **design-taste-frontend** skill (installed by the environment setup script): new pages, landing pages, redesigns with real art direction.
+- **Playwright MCP**: browser checks. **Figma MCP**: build a frame exactly from its variables, fonts, colors and spacing.
+
+## Design system (every page and change)
+- Arabic RTL first. Heavy Arabic display font for headings, calm font for body (self-hosted IBM Plex Sans Arabic / Noto Kufi here;
+  Google Fonts only for standalone pages). A clear type scale: display, section title, body. No letter-spacing and no monospace on Arabic.
+- Spacing on an 8px grid; large, consistent gaps between sections; clear margins from the screen edges.
+- Use the brand colors only: one accent for the important action, everything else quiet. No purple gradients, no identical card rows,
+  no emoji in place of icons.
+- One system across the page: same radii, shadows and type scale.
+- Motion: a soft one-time entrance on scroll; buttons have hover, press and focus states; nothing longer than 600ms;
+  respect `prefers-reduced-motion`.
+- Hero with character (big headline to one side, a visual taking half the screen, an info strip) rather than centered text and two buttons.
+- Copy short and plain. Never invent numbers, logos or testimonials. Take layout and mood from reference sites, never their text, images or logos.
+
+## Visual QA routine (after UI changes)
+1. Screenshot every changed page at 1440 (desktop) and 390 (phone).
+2. List anything cut off, overlapping, unreadable, misaligned, or unevenly spaced.
+3. Try the buttons, links and forms; note what fails.
+4. Fix everything, screenshot again, and confirm. Do not change wording or colors while fixing.
+5. Report before/after for each fix.
+
+## Figma builds
+- Read the frame's variables and named styles; do not eyeball values.
+- Reuse the project's existing components before making new ones; download images and icons from the design.
+- Responsive: same order in one column on phones, nothing cut off. Report any difference from the design.
