@@ -8,7 +8,7 @@ import { GroqClipScorer } from './groqScorer';
 import { GroqCaptionTranslator } from './captionTranslator';
 import { HttpWhisperTranscriber } from './transcriber';
 import { downloadRemoteSource } from './sourceDownloader';
-import { CAMPAIGN_WATERMARK_SECRET, YOUTUBE_COOKIES_SECRET, loadSecret } from '../../packages/server-common/secrets';
+import { YOUTUBE_COOKIES_SECRET, loadSecret } from '../../packages/server-common/secrets';
 import type { WorkerDeps } from './processors';
 
 export function createWorkerDeps(queue: JobQueue): WorkerDeps {
@@ -42,9 +42,5 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
     maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
     ffmpegPreset: cfg.FFMPEG_PRESET,
     renderMaxSide: cfg.RENDER_MAX_SIDE,
-    loadWatermark: async () => {
-      const b64 = await loadSecret(getPool(), cfg.COOKIE_SECRET, CAMPAIGN_WATERMARK_SECRET);
-      return b64 ? Buffer.from(b64, 'base64') : null;
-    },
   };
 }

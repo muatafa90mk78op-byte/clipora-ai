@@ -48,6 +48,11 @@ const ICONS = {
   sun: ['c:12,12,4', 'p:M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'],
   contrast: ['c:12,12,9', 'f:M12 3a9 9 0 0 1 0 18z'],
   instagram: ['r:3,3,18,18,5', 'c:12,12,4', 'p:M17.5 6.5h.01'],
+  target: ['c:12,12,9', 'c:12,12,5', 'c:12,12,1'],
+  copy: ['r:8,8,13,13,2', 'p:M4 16V5a2 2 0 0 1 2-2h11'],
+  calendar: ['r:3,5,18,16,2', 'p:M3 10h18M8 3v4M16 3v4'],
+  tiktok: ['p:M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5', 'p:M14 3c.4 2.6 2.4 4.6 5 5'],
+  youtube: ['r:2,5,20,14,4', 'f:M10 9v6l5-3z'],
   facebook: ['p:M15 3h-2.5A3.5 3.5 0 0 0 9 6.5V10H6.5v3.5H9V21h3.5v-7.5H15l.5-3.5h-3V7a1 1 0 0 1 1-1H15z'],
 };
 const EMOJI_ICON = {
@@ -56,7 +61,7 @@ const EMOJI_ICON = {
   '⏳': 'clock', '⏱': 'clock', '⚠': 'alert', '📁': 'folder', '＋': 'plus', '✂': 'scissors', '✅': 'checkCircle', '✓': 'check',
   '💡': 'bulb', '↻': 'refresh', '🎣': 'zap', '🎟': 'ticket', '👥': 'users', '➤': 'send', '✕': 'x', '📸': 'camera',
   '📎': 'paperclip', '🚩': 'flag', '🧹': 'messagePlus', '⤢': 'expand', '👤': 'user', '🎨': 'palette', '🌙': 'moon',
-  '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast',
+  '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📋': 'copy', '📅': 'calendar',
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function icon(name) {
@@ -166,12 +171,13 @@ const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavio
 const NAV = [
   ['#/', '🏠', 'navHome'],
   ['#/projects', '🎬', 'navProjects'],
+  ['#/campaigns', '🎯', 'navCampaigns'],
+  ['#/accounts', '🔗', 'navAccounts'],
   ['#/assistant', '✨', 'assistantName'],
   ['#/settings', '⚙️', 'navSettings'],
   ['#/plans', '💎', 'navPlans'],
 ];
 const OWNER_NAV = [
-  ['#/campaign', '🎯', 'campNav'],
   ['#/admin', '🛡️', 'adminPanel'],
   ['#/admin/reports', '📨', 'navReports'],
 ];
@@ -503,92 +509,457 @@ function scoreBars(b) {
 }
 
 /** The saved settings the API accepts (optionally only some keys), so a partial save never drops the others. */
-const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'framing', 'autoExport', 'campaign', 'osoulyWatermark'];
+const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'framing', 'autoExport', 'campaign'];
 const settingsFrom = (s, keys = SETTING_KEYS) => Object.fromEntries(keys.filter((k) => s[k] !== undefined && s[k] !== null).map((k) => [k, s[k]]));
 
-// Ali Al-Hamed clipping campaign (owner tool). Caption: the follow line first, tagging the official account.
-const ALI_CAMPAIGN = 'ali-alhamed';
-const ALI_TAGS = { tiktok: '@alialhamed.97', instagram: '@alialhamed_97' };
-const campaignCaption = (c, platform) =>
-  [`تابع الحساب الرسمي ل ${ALI_TAGS[platform]}`, c.description || c.title || '', ALI_TAGS[platform]].filter(Boolean).join('\n\n');
+// ---------------- Campaign Mode ----------------
+const PLATFORM_LIST = ['instagram', 'tiktok', 'youtube', 'x', 'facebook'];
+const PLATFORM_NAME = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube Shorts', x: 'X', facebook: 'Facebook' };
+const PLATFORM_MAX = { instagram: 2200, tiktok: 2200, youtube: 4900, x: 280, facebook: 5000 };
+const platformLabel = (p) => h('span', { class: `plat plat-${p}` }, icon(p), h('span', { text: PLATFORM_NAME[p] }));
+// X counts most non-Latin characters (and every link) as two.
+const captionLength = (p, s) => p === 'x'
+  ? Array.from(s.replace(/https?:\/\/\S+/g, 'x'.repeat(23))).reduce((n, ch) => n + (/[\u0000-\u10FF\u2000-\u200D\u2010-\u201F\u2032-\u2037]/.test(ch) ? 1 : 2), 0)
+  : Array.from(s).length;
+const youtubeVideoId = (url) => (String(url).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/|\/embed\/)([\w-]{11})/) || [])[1] || null;
+const postStatusBadge = (p) => h('span', { class: `badge ${p.status === 'published' ? 'completed' : p.status === 'failed' ? 'failed' : p.status === 'cancelled' ? 'expired' : 'busy'}`, text: t(`post_${p.status}`) });
 
-// The campaign's official source episodes (from its sources file). Reels of 30–50 s, five per episode.
-const ALI_SOURCES = ['vW-hzzYDNTA', 'bxaCRsjbtw4', 'yckICXJvsM4', 'SCLkLjQ62H0', 'SEA19bwzbfA', '4wNOHzoSycA'];
-const ALI_CHANNEL = 'https://www.youtube.com/@alialhamed.97/videos';
+/** Shows a caption with @accounts kept left-to-right inside Arabic text (display only; copying uses the raw text). */
+const displayCaption = (s) => String(s || '').replace(/@[\p{L}\p{N}._-]+/gu, (m) => `\u2066${m}\u2069`);
 
-/** Owner-only: tick the campaign episodes to clip and start them in one go, each as its own ready-made project. */
-async function renderCampaign() {
-  if (!state.user?.isOwner) { location.hash = '#/'; return; }
-  const [{ projects }, wm] = await Promise.all([
-    api('/api/admin/campaign-projects'),
-    api('/api/admin/campaign-watermark').catch(() => ({ configured: false })),
-  ]);
+/** Warnings for a caption: forbidden words, length, hashtag count, missing required parts. */
+function issueLines(iss) {
+  if (!iss) return [];
+  const out = [];
+  if (iss.forbidden?.length) out.push(h('div', { class: 'cap-issue bad', text: `⚠ ${t('capForbidden')}: ${iss.forbidden.join('، ')}` }));
+  if (iss.missingFirstLine) out.push(h('div', { class: 'cap-issue bad', text: `⚠ ${t('capMissingFirstLine')}` }));
+  if (iss.missingHashtags) out.push(h('div', { class: 'cap-issue bad', text: `⚠ ${t('capMissingHashtags')}` }));
+  if (iss.tooLong) out.push(h('div', { class: 'cap-issue bad', text: `⚠ ${t('err_CAPTION_TOO_LONG')}` }));
+  if (iss.tooManyHashtags) out.push(h('div', { class: 'cap-issue warn', text: t('capTooManyHashtags') }));
+  return out;
+}
+
+/** One post: platform, account, when, status, and its link or what to do next. */
+function postRow(p, after) {
+  const when = p.scheduled_at ? new Date(p.scheduled_at).toLocaleString(state.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const act = async (path) => { try { await api(`/api/posts/${p.id}/${path}`, { method: 'POST' }); after(); } catch (e) { fail(e); } };
+  return h('div', { class: 'post-row' },
+    platformLabel(p.platform),
+    h('bdi', { class: 'muted', text: p.account_name || '—' }),
+    postStatusBadge(p),
+    p.status === 'scheduled' || p.status === 'publishing' ? h('small', { class: 'faint', text: `📅 ${when}` }) : null,
+    p.error_code ? h('small', { class: p.status === 'failed' ? 'campaign-warn' : 'faint', text: errorText(p.error_code) }) : null,
+    h('span', { class: 'grow' }),
+    p.external_url ? h('a', { class: 'btn ghost sm', href: p.external_url, target: '_blank', rel: 'noopener', text: `🔗 ${t('postOpen')}` }) : null,
+    p.status === 'scheduled' ? h('button', { class: 'btn ghost sm', type: 'button', text: t('postCancel'), onclick: () => act('cancel') }) : null,
+    p.status === 'failed' && p.error_code !== 'ACCOUNT_REMOVED' ? h('button', { class: 'btn secondary sm', type: 'button', text: `↻ ${t('retry')}`, onclick: () => act('retry') }) : null);
+}
+
+async function renderCampaigns() {
+  const { campaigns } = await api('/api/campaigns');
+  const remove = async (c) => {
+    if (!confirm(t('campConfirmDelete'))) return;
+    try { await api(`/api/campaigns/${c.id}`, { method: 'DELETE' }); toast(`✓ ${t('campDeleted')}`); route(); } catch (e) { fail(e); }
+  };
+  $app.replaceChildren(
+    h('div', { class: 'page-head' },
+      h('div', {}, h('h1', { text: t('campaignsTitle') }), h('p', { text: t('campaignsSub') })),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn secondary', href: '#/accounts', text: `🔗 ${t('navAccounts')}` }),
+        h('a', { class: 'btn', href: '#/campaigns/new', text: `＋ ${t('campNew')}` }))),
+    campaigns.length
+      ? h('div', { class: 'camp-grid' }, campaigns.map((c) => h('div', { class: 'card camp-card' },
+          h('div', { class: 'row between' }, h('h2', { text: c.name }), h('span', { class: 'badge campaign', text: `${c.project_count} ${t('campProjects')}` })),
+          h('div', { class: 'chips' },
+            h('span', { class: 'chip', text: `${(c.allowed_sources || []).length} ${t('campSources')}` }),
+            c.min_duration || c.max_duration ? h('span', { class: 'chip', text: `${c.min_duration ?? '…'}–${c.max_duration ?? '…'} ${t('seconds')}` }) : null,
+            (c.forbidden_words || []).length ? h('span', { class: 'chip', text: `${c.forbidden_words.length} ${t('campForbiddenCount')}` }) : null,
+            c.block_shorts ? h('span', { class: 'chip', text: t('campNoShorts') }) : null),
+          c.rules_text ? h('p', { class: 'muted camp-rules-short', text: c.rules_text }) : null,
+          h('div', { class: 'row', style: 'margin-top:auto' },
+            h('a', { class: 'btn sm', href: `#/campaigns/${c.id}`, text: `▶ ${t('campOpen')}` }),
+            h('a', { class: 'btn secondary sm', href: `#/campaigns/${c.id}/edit`, text: t('campEdit') }),
+            h('span', { class: 'grow' }),
+            h('button', { class: 'btn danger sm', type: 'button', text: t('campDelete'), onclick: () => remove(c) })))))
+      : h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎯' }), h('p', { text: t('campaignsEmpty') }),
+          h('a', { class: 'btn', href: '#/campaigns/new', text: `＋ ${t('campNew')}` }))));
+}
+
+async function renderCampaignEditor(id) {
+  const c = id ? (await api(`/api/campaigns/${encodeURIComponent(id)}`)).campaign : { block_shorts: true, allowed_sources: [], account_tags: {} };
+  const name = h('input', { dir: 'auto', value: c.name || '', maxlength: '120', placeholder: t('campNamePh') });
+  const srcList = h('div', { class: 'stack src-list' });
+  const addSource = (s = {}) => {
+    const url = h('input', { class: 'ltr', type: 'url', value: s.url || '', placeholder: 'https://youtu.be/… · https://www.youtube.com/@…', maxlength: '500' });
+    const label = h('input', { value: s.label || '', placeholder: t('campSourceLabel'), maxlength: '120' });
+    const row = h('div', { class: 'src-row' }, url, label, h('button', { class: 'icon-btn', type: 'button', title: t('remove'), 'aria-label': t('remove'), text: '✕', onclick: () => row.remove() }));
+    row.read = () => ({ url: url.value.trim(), label: label.value.trim() });
+    row.url = url;
+    srcList.append(row);
+    return row;
+  };
+  (c.allowed_sources || []).forEach(addSource);
+  if (!(c.allowed_sources || []).length) addSource();
+  const rules = h('textarea', { dir: 'auto', rows: '6', class: 'prose', placeholder: t('campRulesPh') }); rules.value = c.rules_text || '';
+  const words = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('campWordsPh') }); words.value = (c.forbidden_words || []).join('\n');
+  const shorts = h('input', { type: 'checkbox', id: 'camp-shorts', checked: c.block_shorts !== false });
+  const minD = h('input', { type: 'number', min: '5', max: '180', value: c.min_duration ?? '', placeholder: '30' });
+  const maxD = h('input', { type: 'number', min: '10', max: '300', value: c.max_duration ?? '', placeholder: '50' });
+  const firstLine = h('input', { dir: 'auto', value: c.caption_first_line || '', maxlength: '300', placeholder: t('campFirstLinePh') });
+  const template = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: '{hook}\n{description}\n\n{cta}' }); template.value = c.caption_template || '';
+  const hashtags = h('textarea', { dir: 'auto', rows: '2', class: 'prose', maxlength: '1000', placeholder: '#… #…' }); hashtags.value = c.hashtags || '';
+  const mainTag = h('input', { class: 'ltr', value: (c.account_tags || {}).default || '', maxlength: '100', placeholder: '@account' });
+  const tags = Object.fromEntries(PLATFORM_LIST.map((p) => [p, h('input', { class: 'ltr', value: (c.account_tags || {})[p] || '', maxlength: '100', placeholder: t('campTagSame') })]));
+
+  // Live preview of the description for each platform.
+  const previewPick = h('div', { class: 'tabs' });
+  const previewBox = h('pre', { class: 'caption-preview' });
+  const previewIssues = h('div', { class: 'stack cap-issues' });
+  let previewPlatform = 'instagram';
+  let previewData = null;
+  const showPreview = () => {
+    previewPick.replaceChildren(...PLATFORM_LIST.map((p) => h('button', { type: 'button', class: p === previewPlatform ? 'on' : '', onclick: () => { previewPlatform = p; showPreview(); } }, platformLabel(p))));
+    previewBox.textContent = displayCaption(previewData?.captions?.[previewPlatform]);
+    previewIssues.replaceChildren(...issueLines(previewData?.issues?.[previewPlatform]));
+  };
+  let previewTimer;
+  const refreshPreview = () => {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(async () => {
+      try {
+        previewData = await api('/api/campaigns/preview', { method: 'POST', body: {
+          captionFirstLine: firstLine.value, captionTemplate: template.value, hashtags: hashtags.value, forbiddenWords: words.value, lang: state.locale,
+          title: t('campSampleTitle'), hook: t('campSampleHook'), description: t('campSampleBody'),
+          accountTags: Object.fromEntries([['default', mainTag.value.trim()], ...PLATFORM_LIST.map((p) => [p, tags[p].value.trim()])]) } });
+        showPreview();
+      } catch { /* preview only */ }
+    }, 350);
+  };
+  [firstLine, template, hashtags, words, mainTag, ...Object.values(tags)].forEach((el) => el.addEventListener('input', refreshPreview));
+  showPreview(); refreshPreview();
+
+  const save = h('button', { class: 'btn lg', type: 'button', text: `✓ ${t('campSave')}`, onclick: async () => {
+    if (!name.value.trim()) return flagEmpty(name);
+    const sources = [...srcList.children].map((r) => r.read()).filter((s) => s.url);
+    const badSource = [...srcList.children].find((r) => r.read().url && !/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|x\.com|twitter\.com)\//i.test(r.read().url));
+    if (badSource) { toast(t('campSourceInvalid'), true); return flagEmpty(badSource.url); }
+    const minV = minD.value ? Number(minD.value) : null;
+    const maxV = maxD.value ? Number(maxD.value) : null;
+    if (minV && maxV && maxV <= minV) { toast(t('campDurationInvalid'), true); return flagEmpty(maxD); }
+    const tagOk = (el) => !el.value.trim() || /^@?[\p{L}\p{N}._-]+$/u.test(el.value.trim());
+    const badTag = [mainTag, ...Object.values(tags)].find((el) => !tagOk(el));
+    if (badTag) { toast(t('campTagInvalid'), true); return flagEmpty(badTag); }
+    const body = {
+      name: name.value.trim(), allowedSources: sources, rulesText: rules.value, forbiddenWords: words.value, blockShorts: shorts.checked,
+      minDuration: minV, maxDuration: maxV, captionFirstLine: firstLine.value, captionTemplate: template.value, hashtags: hashtags.value,
+      accountTags: Object.fromEntries([['default', mainTag.value.trim()], ...PLATFORM_LIST.map((p) => [p, tags[p].value.trim()])].filter(([, v]) => v)),
+    };
+    save.disabled = true;
+    try {
+      const res = await api(id ? `/api/campaigns/${id}` : '/api/campaigns', { method: id ? 'PATCH' : 'POST', body });
+      toast(`✓ ${t('saved')}`);
+      location.hash = `#/campaigns/${res.campaign.id}`;
+    } catch (e) { fail(e); save.disabled = false; }
+  } });
+
+  const section = (emoji, title, sub, ...body) => h('div', { class: 'card' },
+    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: emoji }),
+      h('div', {}, h('h2', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null))),
+    ...body);
+  $app.replaceChildren(
+    h('div', { class: 'page-head' },
+      h('div', {}, h('a', { href: id ? `#/campaigns/${id}` : '#/campaigns', class: 'btn ghost sm', text: `→ ${t('back')}` }),
+        h('h1', { style: 'margin-top:8px', text: id ? t('campEditTitle') : t('campNew') }), h('p', { text: t('campEditorSub') }))),
+    section('🎯', t('campBasics'), null,
+      h('label', { class: 'field' }, h('span', { text: t('campName') }), name)),
+    section('✅', t('campRequired'), t('campRequiredSub'),
+      h('label', { class: 'field' }, h('span', { text: `1. ${t('campFirstLine')}` }), firstLine, h('small', { class: 'faint', text: t('campFirstLineHint') })),
+      h('label', { class: 'field', style: 'margin-top:12px' }, h('span', { text: `2. ${t('campMainTag')}` }), mainTag),
+      h('details', { class: 'campaign-rules' }, h('summary', { text: t('campAccountTags') }),
+        h('div', { class: 'tag-grid', style: 'margin-top:8px' }, PLATFORM_LIST.map((p) => h('label', { class: 'tag-row' }, platformLabel(p), tags[p])))),
+      h('label', { class: 'field', style: 'margin-top:12px' }, h('span', { text: `3. ${t('campHashtags')}` }), hashtags, h('small', { class: 'faint', text: t('campHashtagsHint') })),
+      h('label', { class: 'field', style: 'margin-top:12px' }, h('span', { text: `4. ${t('campForbidden')}` }), words, h('small', { class: 'faint', text: t('campForbiddenHint') }))),
+    section('💬', t('campCaption'), t('campCaptionSub'),
+      h('label', { class: 'field' }, h('span', { text: t('campTemplate') }), template, h('small', { class: 'faint', text: t('campTemplateHint') })),
+      h('div', { class: 'field', style: 'margin-top:16px' }, h('span', { text: t('campPreview') }), previewPick, previewBox, previewIssues)),
+    section('🔗', t('campAllowedSources'), t('campAllowedSourcesSub'),
+      srcList,
+      h('button', { class: 'btn secondary sm', type: 'button', style: 'margin-top:10px', text: `＋ ${t('campAddSource')}`, onclick: () => addSource().url.focus() })),
+    section('🛡', t('campTerms'), t('campTermsSub'),
+      h('label', { class: 'field' }, h('span', { text: t('campRules') }), rules),
+      h('div', { class: 'fields', style: 'margin-top:12px' },
+        h('label', { class: 'field' }, h('span', { text: t('minDuration') }), minD),
+        h('label', { class: 'field' }, h('span', { text: t('maxDuration') }), maxD)),
+      h('label', { class: 'check', for: 'camp-shorts', style: 'margin-top:12px' }, shorts, h('span', { text: t('campBlockShorts') }))),
+    h('div', { class: 'row', style: 'justify-content:flex-end' }, save));
+}
+
+/** Creates a project for one source link under the campaign, imports it and starts it. Deletes the project if the link is refused. */
+async function startCampaignSource(campaign, url, title, count) {
+  const settings = {
+    minDuration: campaign.min_duration ?? 20, maxDuration: campaign.max_duration ?? 60, targetCount: count, aspectRatio: '9:16',
+    captions: true, captionLanguage: 'original', framing: 'fill', autoExport: true, campaign: campaign.id,
+  };
+  const { project } = await api('/api/projects', { method: 'POST', body: { title, settings } });
+  let res;
+  try {
+    res = await api(`/api/projects/${project.id}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
+  } catch (e) { await api(`/api/projects/${project.id}`, { method: 'DELETE' }).catch(() => {}); throw e; }
+  await api(`/api/projects/${project.id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
+  return res;
+}
+
+/** Live "is this link allowed?" line under a link input. */
+function sourceCheckLine(campaignId, input) {
+  const line = h('small', { class: 'src-check', 'aria-live': 'polite' });
+  let timer;
+  line.result = null;
+  const run = () => {
+    clearTimeout(timer);
+    line.result = null;
+    const url = input.value.trim();
+    const cid = typeof campaignId === 'function' ? campaignId() : campaignId;
+    if (!url || !cid || cid === 'none') { line.textContent = ''; line.className = 'src-check'; return; }
+    timer = setTimeout(async () => {
+      try {
+        const r = await api(`/api/campaigns/${cid}/check-source`, { method: 'POST', body: { url } });
+        line.result = r;
+        const [cls, msg] = r.shortsBlocked ? ['bad', `⚠ ${t('err_CAMPAIGN_SHORTS_NOT_ALLOWED')}`]
+          : r.status === 'allowed' ? ['ok', `✓ ${t('srcAllowed')}${r.matched ? ` · ${r.matched}` : ''}`]
+          : r.status === 'not_allowed' ? ['bad', `⚠ ${t('srcNotAllowed')}`]
+          : ['unknown', t('srcUnknown')];
+        line.className = `src-check ${cls}`;
+        setText(line, msg);
+      } catch { line.textContent = ''; }
+    }, 450);
+  };
+  input.addEventListener('input', run);
+  line.run = run;
+  return line;
+}
+
+async function renderCampaignDetail(id) {
+  let data;
+  try { data = await api(`/api/campaigns/${encodeURIComponent(id)}`); }
+  catch (e) { if (e.status === 404) { location.hash = '#/campaigns'; return; } throw e; }
+  const { campaign, projects } = data;
   const byVideo = new Map();
   for (const p of projects) if (p.video_id && !byVideo.has(p.video_id)) byVideo.set(p.video_id, p);
+  const howMany = h('select', { id: 'camp-count' }, [3, 5, 8, 10, 12, 15].map((n) => h('option', { value: String(n), text: String(n), selected: n === 8 })));
+  const more = (p) => h('button', { class: 'btn sm', type: 'button', text: `✨ ${t('moreBtn')}`, onclick: async (ev) => {
+    ev.currentTarget.disabled = true;
+    try {
+      await api(`/api/projects/${p.id}/more`, { method: 'POST', body: { count: Number(howMany.value) }, headers: { 'Idempotency-Key': `more-${crypto.randomUUID()}` } });
+      toast(t('processingStarted')); route();
+    } catch (e) { fail(e); ev.currentTarget.disabled = false; }
+  } });
+  const projectState = (p) => h('div', { class: 'row' }, statusBadge(p.status),
+    p.clip_count ? h('small', { class: 'muted', text: `${p.clip_count} ${t('kpiClips')}` }) : null,
+    h('a', { class: 'btn secondary sm', href: `#/p/${p.id}`, text: t('openProject') }),
+    p.clip_count && !IN_FLIGHT.includes(p.status) ? more(p) : null);
 
+  // The campaign's own videos: tick and start. Channels: open them and paste a video below.
   const boxes = [];
-  const howMany = h('select', { id: 'camp-count' }, [5, 8, 10, 12, 15].map((n) => h('option', { value: String(n), text: String(n), selected: n === 8 })));
-  const rows = ALI_SOURCES.map((vid, i) => {
-    const url = `https://youtu.be/${vid}`;
+  const shownProjects = new Set();
+  const rows = (campaign.allowed_sources || []).map((s, i) => {
+    const vid = youtubeVideoId(s.url);
+    const label = s.label || `${t('campSource')} ${i + 1}`;
+    if (!vid) {
+      return h('div', { class: 'camp-src' },
+        h('div', { class: 'stack', style: 'gap:2px' }, h('b', { text: label }), h('a', { class: 'ltr faint', href: s.url, target: '_blank', rel: 'noopener', text: s.url })),
+        h('a', { class: 'btn ghost sm', href: s.url, target: '_blank', rel: 'noopener', text: `🔗 ${t('campOpenChannel')}` }));
+    }
     const done = byVideo.get(vid);
-    const box = h('input', { type: 'checkbox', id: `src-${vid}`, disabled: !!done });
-    if (!done) boxes.push({ box, vid, url, n: i + 1 });
+    if (done) shownProjects.add(done.id);
+    const box = h('input', { type: 'checkbox', id: `src-${i}`, disabled: !!done });
+    if (!done) boxes.push({ box, url: s.url, label });
     return h('div', { class: `camp-src${done ? ' done' : ''}` },
-      h('label', { class: 'check', for: `src-${vid}` }, box,
-        h('span', {},
-          h('b', { text: `${t('campEpisode')} ${i + 1}` }),
-          h('a', { class: 'ltr faint', href: url, target: '_blank', rel: 'noopener', text: url }))),
-      done ? h('div', { class: 'row' }, statusBadge(done.status),
-        done.clip_count ? h('small', { class: 'muted', text: `${done.clip_count} ${t('kpiClips')}` }) : null,
-        h('a', { class: 'btn secondary sm', href: `#/p/${done.id}`, text: t('openProject') }),
-        done.clip_count && !IN_FLIGHT.includes(done.status) ? h('button', { class: 'btn sm', type: 'button', text: `✨ ${t('moreBtn')}`, onclick: async (ev) => {
-          ev.currentTarget.disabled = true;
-          try {
-            await api(`/api/projects/${done.id}/more`, { method: 'POST', body: { count: Number(howMany.value) }, headers: { 'Idempotency-Key': `more-${crypto.randomUUID()}` } });
-            toast(t('processingStarted')); route();
-          } catch (e) { fail(e); ev.currentTarget.disabled = false; }
-        } }) : null) : null);
+      h('label', { class: 'check', for: `src-${i}` }, box,
+        h('span', {}, h('b', { text: label }), h('a', { class: 'ltr faint', href: s.url, target: '_blank', rel: 'noopener', text: s.url }))),
+      done ? projectState(done) : null);
   });
 
-  const osouly = h('input', { type: 'checkbox', id: 'camp-osouly', checked: true });
   const note = h('small', { class: 'faint' });
   const start = h('button', { class: 'btn lg', type: 'button', text: `▶ ${t('campStartSelected')}`, disabled: !boxes.length, onclick: async () => {
     const picked = boxes.filter((b) => b.box.checked);
     if (!picked.length) { toast(t('campPickOne'), true); return; }
-    if (osouly.checked && !wm.configured) { toast(t('err_WATERMARK_MISSING'), true); return; }
     start.disabled = true;
     try {
       for (const [k, b] of picked.entries()) {
         note.textContent = `${t('campStarting')} ${k + 1}/${picked.length}…`;
-        const settings = { minDuration: 30, maxDuration: 50, targetCount: Number(howMany.value), aspectRatio: '9:16', captions: true, captionLanguage: 'original',
-          framing: 'fill', autoExport: true, campaign: ALI_CAMPAIGN, osoulyWatermark: osouly.checked };
-        const { project } = await api('/api/projects', { method: 'POST', body: { title: `${t('campTitle')} · ${t('campEpisode')} ${b.n}`, settings } });
-        try {
-          await api(`/api/projects/${project.id}/source/url`, { method: 'POST', body: { url: b.url, rightsConfirmed: true } });
-        } catch (e) { await api(`/api/projects/${project.id}`, { method: 'DELETE' }).catch(() => {}); throw e; }
-        await api(`/api/projects/${project.id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
+        await startCampaignSource(campaign, b.url, `${campaign.name} · ${b.label}`, Number(howMany.value));
       }
-      toast(t('processingStarted'));
-      route();
+      toast(t('processingStarted')); route();
     } catch (e) { fail(e); start.disabled = false; note.textContent = ''; }
   } });
 
+  // Any other video (e.g. from an allowed channel), checked against the sources first.
+  const otherUrl = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.youtube.com/watch?v=…' });
+  const otherCheck = sourceCheckLine(campaign.id, otherUrl);
+  const otherStart = h('button', { class: 'btn secondary', type: 'button', text: `▶ ${t('campStartLink')}`, onclick: async () => {
+    const url = otherUrl.value.trim();
+    if (!url) return flagEmpty(otherUrl);
+    if (otherCheck.result?.status === 'not_allowed' && !confirm(t('srcNotAllowedConfirm'))) return;
+    otherStart.disabled = true;
+    try {
+      const res = await startCampaignSource(campaign, url, `${campaign.name} · ${t('campOtherVideo')}`, Number(howMany.value));
+      if (res?.campaignCheck?.status === 'not_allowed') toast(t('srcNotAllowed'), true); else toast(t('processingStarted'));
+      route();
+    } catch (e) { fail(e); otherStart.disabled = false; }
+  } });
+
+  const others = projects.filter((p) => !shownProjects.has(p.id));
   $app.replaceChildren(
+    h('div', { class: 'page-head' },
+      h('div', {}, h('a', { href: '#/campaigns', class: 'btn ghost sm', text: `→ ${t('back')}` }),
+        h('h1', { style: 'margin-top:8px', text: campaign.name }), h('p', { text: t('campDetailSub') })),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn secondary', href: '#/accounts', text: `🔗 ${t('navAccounts')}` }),
+        h('a', { class: 'btn secondary', href: `#/campaigns/${campaign.id}/edit`, text: `⚙ ${t('campEdit')}` }))),
     h('div', { class: 'card' },
       h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎯' }),
-        h('div', {}, h('h2', { text: t('campPageTitle') }), h('small', { class: 'muted', text: t('campPageSub') })))),
-      h('div', { class: 'stack' }, rows),
+        h('div', {}, h('h2', { text: t('campSourcesTitle') }), h('small', { class: 'muted', text: t('campSourcesSub') })))),
+      rows.length ? h('div', { class: 'stack' }, rows) : h('p', { class: 'muted', text: t('campNoSources') }),
       h('div', { class: 'campaign-box' },
         h('label', { class: 'row', for: 'camp-count' }, h('span', { text: t('campHowMany') }), howMany),
-        h('label', { class: 'check', for: 'camp-osouly' }, osouly, h('span', { text: t('campOsouly') })),
-        !wm.configured ? h('small', { class: 'campaign-warn' }, h('span', { text: `${t('campNoWatermark')} ` }), h('a', { href: '#/admin', text: t('adminPanel') })) : null,
         h('small', { class: 'faint', text: t('campQuotaNote') })),
       h('div', { class: 'stack', style: 'margin-top:14px' }, start, note)),
     h('div', { class: 'card' },
-      h('h3', { text: t('campMoreTitle') }),
-      h('p', { class: 'muted', text: t('campMoreBody') }),
-      h('a', { class: 'btn secondary sm', href: ALI_CHANNEL, target: '_blank', rel: 'noopener', text: t('campOpenChannel') })));
+      h('h3', { text: t('campOtherTitle') }),
+      h('p', { class: 'muted', style: 'margin:4px 0 10px', text: t('campOtherBody') }),
+      h('div', { class: 'src-row' }, otherUrl, otherStart), otherCheck),
+    ...(others.length ? [h('div', { class: 'card' },
+      h('h3', { text: t('campProjectsTitle') }),
+      h('div', { class: 'stack', style: 'margin-top:10px' }, others.map((p) => h('div', { class: 'camp-src done' }, h('b', { text: p.title }), projectState(p)))))] : []),
+    h('div', { class: 'card' },
+      h('details', { class: 'campaign-rules', open: true },
+        h('summary', { text: t('campTerms') }),
+        campaign.rules_text ? h('p', { class: 'muted pre-wrap', text: campaign.rules_text }) : null,
+        (campaign.forbidden_words || []).length ? h('div', { class: 'chips', style: 'margin-top:8px' },
+          h('small', { class: 'muted', text: `${t('campForbidden')}:` }), campaign.forbidden_words.map((w) => h('span', { class: 'chip', text: w }))) : null,
+        h('ul', {},
+          campaign.min_duration || campaign.max_duration ? h('li', { text: `${t('campDurationRule')} ${campaign.min_duration ?? '…'}–${campaign.max_duration ?? '…'} ${t('seconds')}` }) : null,
+          campaign.block_shorts ? h('li', { text: t('campBlockShorts') }) : null,
+          h('li', { text: t('campAutoChecks') })))));
 }
+
+/** Publish or schedule one reel to the user's linked accounts, with a description per platform. */
+async function openPublishDialog(projectId, clip, aspectRatio) {
+  const { accounts } = await api('/api/social/accounts');
+  const dlg = h('dialog', { class: 'dialog', 'aria-labelledby': 'pub-title' });
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('close', () => dlg.remove());
+  const head = h('div', { class: 'row between' }, h('h2', { id: 'pub-title', text: `➤ ${t('publishTitle')}` }),
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('close'), text: '✕', onclick: close }));
+  if (!accounts.length) {
+    dlg.append(head, h('p', { class: 'muted', style: 'margin:12px 0', text: t('pubNoAccounts') }),
+      h('a', { class: 'btn', href: '#/accounts', text: `🔗 ${t('accConnect')}`, onclick: close }));
+    document.body.append(dlg); dlg.showModal();
+    return;
+  }
+  const targets = accounts.map((a) => {
+    const box = h('input', { type: 'checkbox', id: `acc-${a.id}` });
+    const caption = h('textarea', { dir: 'auto', rows: '5', class: 'prose' });
+    caption.value = clip.captions?.[a.platform] ?? clip.title ?? '';
+    const counter = h('small', { class: 'faint counter' });
+    const count = () => { const n = captionLength(a.platform, caption.value); counter.textContent = `${n} / ${PLATFORM_MAX[a.platform]}`; counter.classList.toggle('over', n > PLATFORM_MAX[a.platform]); };
+    caption.addEventListener('input', count); count();
+    const title = a.platform === 'youtube' ? h('input', { value: clip.youtube_title || clip.title || '', maxlength: '100' }) : null;
+    const body = h('div', { class: 'stack pub-body', hidden: true },
+      title ? h('label', { class: 'field' }, h('span', { text: t('pubYoutubeTitle') }), title) : null,
+      h('label', { class: 'field' }, h('span', { text: t('pubCaption') }), caption), counter,
+      a.platform === 'tiktok' || a.platform === 'youtube' ? h('small', { class: 'faint', text: t(`pubNote_${a.platform}`) }) : null,
+      a.platform === 'x' ? h('small', { class: 'campaign-warn', text: t('pubNote_x') }) : null);
+    box.addEventListener('change', () => { body.hidden = !box.checked; });
+    return { a, box, caption, title, el: h('div', { class: 'pub-target' }, h('label', { class: 'check', for: `acc-${a.id}` }, box, platformLabel(a.platform), h('bdi', { class: 'muted', text: a.display_name })), body) };
+  });
+  const whenNow = h('input', { type: 'radio', name: 'pub-when', id: 'pub-now', checked: true });
+  const whenLater = h('input', { type: 'radio', name: 'pub-when', id: 'pub-later' });
+  const pad = (n) => String(n).padStart(2, '0');
+  const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const at = h('input', { type: 'datetime-local', min: local(new Date()), value: local(new Date(Date.now() + 3600_000)), disabled: true });
+  [whenNow, whenLater].forEach((r) => r.addEventListener('change', () => { at.disabled = !whenLater.checked; }));
+  const go = h('button', { class: 'btn', type: 'button', text: `➤ ${t('pubSubmit')}`, onclick: async () => {
+    const chosen = targets.filter((x) => x.box.checked);
+    if (!chosen.length) { toast(t('pubPickAccount'), true); return; }
+    const over = chosen.find((x) => captionLength(x.a.platform, x.caption.value) > PLATFORM_MAX[x.a.platform]);
+    if (over) { toast(t('err_CAPTION_TOO_LONG'), true); return flagEmpty(over.caption); }
+    let scheduledAt = null;
+    if (whenLater.checked) {
+      const d = new Date(at.value);
+      if (!at.value || Number.isNaN(d.getTime())) return flagEmpty(at);
+      scheduledAt = d.toISOString();
+    }
+    go.disabled = true;
+    try {
+      await api(`/api/projects/${projectId}/clips/${clip.id}/publish`, { method: 'POST', body: {
+        aspectRatio, scheduledAt,
+        targets: chosen.map((x) => ({ accountId: x.a.id, caption: x.caption.value, ...(x.title ? { title: x.title.value.trim() } : {}) })) } });
+      toast(scheduledAt ? t('pubScheduled') : t('pubQueued'));
+      close(); route();
+    } catch (e) { fail(e); go.disabled = false; }
+  } });
+  dlg.append(head,
+    h('p', { class: 'muted', style: 'margin:6px 0 12px', text: clip.title || '' }),
+    h('div', { class: 'stack' }, targets.map((x) => x.el)),
+    h('div', { class: 'pub-when' },
+      h('label', { class: 'check', for: 'pub-now' }, whenNow, h('span', { text: t('pubNow') })),
+      h('label', { class: 'check', for: 'pub-later' }, whenLater, h('span', { text: t('pubLater') })), at),
+    h('small', { class: 'faint', text: t('pubAwakeNote') }),
+    h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:14px' }, h('button', { class: 'btn ghost', type: 'button', text: t('cancel'), onclick: close }), go));
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+async function renderAccounts(query = '') {
+  const params = new URLSearchParams(query);
+  if (params.get('connected')) toast(`✓ ${t('accConnected')} ${PLATFORM_NAME[params.get('connected')] || ''}`);
+  if (params.get('social_error')) toast(errorText(params.get('social_error')), true);
+  if (query) history.replaceState(null, '', '#/accounts');
+  const [{ platforms, accounts }, { posts }] = await Promise.all([api('/api/social/accounts'), api('/api/posts')]);
+  const reload = () => renderAccounts().catch(fail);
+  const connect = async (p, btn) => {
+    btn.disabled = true;
+    try { location.href = (await api(`/api/social/connect/${p}`, { method: 'POST' })).url; } catch (e) { fail(e); btn.disabled = false; }
+  };
+  const owner = Boolean(state.user?.isOwner);
+  const cards = platforms.map(({ platform: p, available }) => {
+    const mine = accounts.filter((a) => a.platform === p);
+    const btn = h('button', { class: 'btn sm', type: 'button', text: mine.length ? `＋ ${t('accAddAnother')}` : `🔗 ${t('accConnect')}`, disabled: !available });
+    btn.addEventListener('click', () => connect(p, btn));
+    return h('div', { class: 'card acc-card' },
+      h('div', { class: 'row between' }, h('h3', {}, platformLabel(p)), available ? btn : h('span', { class: 'badge expired', text: t('accNotConfigured') })),
+      mine.length ? h('div', { class: 'stack', style: 'margin-top:10px' }, mine.map((a) => h('div', { class: 'acc-row' },
+        h('span', { class: 'avatar', text: (a.display_name || '?').replace('@', '').charAt(0).toUpperCase() }), h('b', { class: 'grow' }, h('bdi', { text: a.display_name })),
+        h('button', { class: 'btn danger sm', type: 'button', text: t('accDisconnect'), onclick: async () => {
+          if (!confirm(t('accConfirmDisconnect'))) return;
+          try { await api(`/api/social/accounts/${a.id}`, { method: 'DELETE' }); reload(); } catch (e) { fail(e); }
+        } })))) : h('small', { class: 'faint', text: available ? t('accNone') : (owner ? t('accSetupOwner') : t('accSetupUser')) }),
+      !available && owner ? h('div', { class: 'acc-setup' },
+        h('small', { class: 'muted', text: `${t('accKeys')}: ` }), h('code', { class: 'ltr', text: ACC_KEYS[p] }),
+        h('small', { class: 'muted', text: `${t('accCallback')}: ` }), h('code', { class: 'ltr', text: `${location.origin}/api/social/callback/${p}` })) : null,
+      h('small', { class: 'faint', text: t(`accNote_${p}`) }));
+  });
+  const upcoming = posts.filter((p) => ['scheduled', 'publishing'].includes(p.status));
+  const past = posts.filter((p) => !['scheduled', 'publishing'].includes(p.status)).slice(0, 30);
+  const postGroup = (list) => h('div', { class: 'stack' }, list.map((p) => h('div', { class: 'post-item' },
+    h('a', { class: 'post-clip', href: p.project_id ? `#/p/${p.project_id}` : null, text: p.clip_title || '—' }), postRow(p, reload))));
+  $app.replaceChildren(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('accTitle') }), h('p', { text: t('accSub') }))),
+    h('div', { class: 'acc-grid' }, cards),
+    h('div', { class: 'card' },
+      h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '📅' }), h('h2', { text: t('postsUpcoming') }))),
+      upcoming.length ? postGroup(upcoming) : h('p', { class: 'muted', text: t('postsNone') })),
+    ...(past.length ? [h('div', { class: 'card' }, h('h3', { text: t('postsHistory') }), h('div', { style: 'margin-top:10px' }, postGroup(past)))] : []));
+  if (upcoming.some((p) => p.status === 'publishing')) {
+    clearTimeout(state.pollTimer);
+    state.pollTimer = setTimeout(() => location.hash.startsWith('#/accounts') && reload(), 5000);
+  }
+}
+const ACC_KEYS = {
+  instagram: 'INSTAGRAM_APP_ID · INSTAGRAM_APP_SECRET', facebook: 'FACEBOOK_APP_ID · FACEBOOK_APP_SECRET', tiktok: 'TIKTOK_CLIENT_KEY · TIKTOK_CLIENT_SECRET',
+  youtube: 'GOOGLE_OAUTH_CLIENT_ID · GOOGLE_OAUTH_CLIENT_SECRET', x: 'X_CLIENT_ID · X_CLIENT_SECRET',
+};
 
 async function renderProject(id) {
   let data;
@@ -599,6 +970,11 @@ async function renderProject(id) {
     throw e;
   }
   const { project, source, jobs, clips } = data;
+  const campaignInfo = data.campaign;
+  const [{ campaigns }, { posts }] = await Promise.all([
+    api('/api/campaigns').catch(() => ({ campaigns: [] })),
+    api(`/api/projects/${encodeURIComponent(id)}/posts`).catch(() => ({ posts: [] })),
+  ]);
   const busy = IN_FLIGHT.includes(project.status);
   const latestJob = jobs[0];
   const s = project.settings_json || {};
@@ -611,36 +987,28 @@ async function renderProject(id) {
   const header = h('div', { class: 'card' },
     h('div', { class: 'row between' },
       h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: `→ ${t('back')}` }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status),
-        s.campaign === ALI_CAMPAIGN ? h('span', { class: 'badge campaign', text: `🎯 ${t('campBadge')}` }) : null),
+        campaignInfo ? h('a', { class: 'badge campaign', href: `#/campaigns/${campaignInfo.id}`, text: `🎯 ${campaignInfo.name}` }) : null),
       del),
     project.status !== 'draft' ? stepper(project.status, latestJob?.progress) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
     latestJob?.error_code && latestJob.status !== 'completed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(latestJob.error_code) })) : null,
-    latestJob?.error_code === 'NO_NEW_CLIPS' && latestJob.status === 'completed' ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }), h('span', { text: t('noNewClips') })) : null);
+    latestJob?.error_code === 'NO_NEW_CLIPS' && latestJob.status === 'completed' ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }), h('span', { text: t('noNewClips') })) : null,
+    campaignInfo?.check?.status === 'not_allowed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: t('srcNotAllowedProject') })) : null,
+    campaignInfo?.check?.status === 'allowed' ? h('div', { class: 'alert ok', style: 'margin-top:14px' }, h('span', { text: '✓' }),
+      h('span', { text: `${t('srcAllowed')}${campaignInfo.check.matched ? ` · ${campaignInfo.check.matched}` : ''}` })) : null,
+    campaignInfo?.check?.rejectedClips ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }),
+      h('span', { text: t('campRejected').replace('{n}', String(campaignInfo.check.rejectedClips)) })) : null);
 
   // ---- source
   const rights = h('input', { type: 'checkbox', id: 'rights' });
-  // ---- owner-only: clip under the Ali Al-Hamed campaign terms
-  const owner = Boolean(state.user?.isOwner);
-  const wmStatus = owner ? await api('/api/admin/campaign-watermark').catch(() => ({ configured: false })) : { configured: false };
-  const campBox = h('input', { type: 'checkbox', id: 'campaign', checked: s.campaign === ALI_CAMPAIGN });
-  const osoulyBox = h('input', { type: 'checkbox', id: 'osouly', checked: s.osoulyWatermark === true });
-  const campaignSettings = () => owner
-    ? { campaign: campBox.checked ? ALI_CAMPAIGN : 'none', osoulyWatermark: campBox.checked && osoulyBox.checked }
-    : {};
-  const osoulyRow = h('div', { class: 'campaign-sub' },
-    h('label', { class: 'check', for: 'osouly' }, osoulyBox, h('span', { text: t('campOsouly') })),
-    !wmStatus.configured ? h('small', { class: 'campaign-warn' }, h('span', { text: `${t('campNoWatermark')} ` }), h('a', { href: '#/admin', text: t('adminPanel') })) : null);
-  const campaignCard = owner ? h('div', { class: 'campaign-box' },
-    h('label', { class: 'check', for: 'campaign' }, campBox, h('span', {}, h('b', { text: `🎯 ${t('campTitle')}` }), h('small', { class: 'faint', text: t('campSub') }))),
-    osoulyRow,
-    h('details', { class: 'campaign-rules' },
-      h('summary', { text: t('campAuto') }),
-      h('ul', {}, ['campA1', 'campA2', 'campA3', 'campA4', 'campA5', 'campA6'].map((k) => h('li', { text: t(k) })))),
-    h('details', { class: 'campaign-rules' },
-      h('summary', { text: t('campManual') }),
-      h('ul', {}, ['campM1', 'campM2', 'campM3', 'campM4', 'campM5'].map((k) => h('li', { text: t(k) }))))) : null;
-  const syncCampaign = () => { osoulyRow.hidden = !campBox.checked; };
-  campBox.addEventListener('change', syncCampaign); syncCampaign();
+  // ---- Campaign Mode: pick a saved campaign; the link is checked against its sources while typing.
+  const campSel = h('select', { id: 'campaign-pick' },
+    h('option', { value: 'none', text: t('campNone') }),
+    campaigns.map((c) => h('option', { value: c.id, text: c.name, selected: s.campaign === c.id })));
+  const campaignSettings = () => ({ campaign: campSel.value });
+  const campaignCard = h('div', { class: 'campaign-box' },
+    h('label', { class: 'field', for: 'campaign-pick' }, h('span', { text: `🎯 ${t('campPick')}` }), campSel),
+    campaigns.length ? h('small', { class: 'faint', text: t('campPickHint') })
+      : h('small', { class: 'faint' }, h('span', { text: `${t('campPickEmpty')} ` }), h('a', { href: '#/campaigns/new', text: t('campNew') })));
   const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.youtube.com/watch?v=…', value: source?.source_url || '' });
   const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
   const fileLabel = h('small', { text: t('dropHint') });
@@ -653,7 +1021,10 @@ async function renderProject(id) {
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files.length) { fileInput.files = ev.dataTransfer.files; pickFile(ev.dataTransfer.files); } });
 
   let mode = source?.provider === 'upload' ? 'file' : 'link';
-  const linkPane = h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('sourceUrl') }), urlInput), h('small', { class: 'faint', text: t('sourceUrlHint') }));
+  const urlCheck = sourceCheckLine(() => campSel.value, urlInput);
+  campSel.addEventListener('change', () => urlCheck.run());
+  if (urlInput.value) urlCheck.run();
+  const linkPane = h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('sourceUrl') }), urlInput), urlCheck, h('small', { class: 'faint', text: t('sourceUrlHint') }));
   const filePane = h('div', { class: 'stack' }, drop, fileInput);
   const tabLink = h('button', { type: 'button', text: `🔗 ${t('tabLink')}` });
   const tabFile = h('button', { type: 'button', text: `⬆ ${t('tabFile')}` });
@@ -664,10 +1035,10 @@ async function renderProject(id) {
   const uploadNote = h('small', { class: 'faint' });
   const saveAndStart = h('button', { class: 'btn', style: 'width:100%', disabled: busy, text: `▶ ${source ? t('saveAndRestart') : t('saveAndStart')}`, onclick: async () => {
     if (!rights.checked) { toast(t('rightsConfirm'), true); return; }
-    if (owner && campBox.checked && osoulyBox.checked && !wmStatus.configured) { toast(t('err_WATERMARK_MISSING'), true); return; }
+    if (mode === 'link' && urlCheck.result?.status === 'not_allowed' && !confirm(t('srcNotAllowedConfirm'))) return;
     saveAndStart.disabled = true;
     try {
-      if (owner) await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: { ...settingsFrom(s), ...campaignSettings() } } });
+      await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: { ...settingsFrom(s), ...campaignSettings() } } });
       if (mode === 'file') {
         if (!fileInput.files[0]) { toast(t('dropTitle'), true); saveAndStart.disabled = false; return; }
         uploadNote.textContent = t('uploading');
@@ -677,7 +1048,8 @@ async function renderProject(id) {
         await api(`/api/projects/${id}/source/upload`, { method: 'POST', body: fd });
       } else {
         if (!urlInput.value.trim()) { urlInput.focus(); saveAndStart.disabled = false; return; }
-        await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url: urlInput.value.trim(), rightsConfirmed: true } });
+        const res = await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url: urlInput.value.trim(), rightsConfirmed: true } });
+        if (res?.campaignCheck?.status === 'not_allowed') toast(t('srcNotAllowed'), true);
       }
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       toast(t('processingStarted'));
@@ -738,7 +1110,7 @@ async function renderProject(id) {
         await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: {
           minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
           aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
-          framing: framing.value, autoExport: autoExport.checked, ...settingsFrom(s, ['campaign', 'osoulyWatermark']), ...campaignSettings() } } });
+          framing: framing.value, autoExport: autoExport.checked, ...campaignSettings() } } });
         toast(`✓ ${t('saved')}`);
       } catch (e) { fail(e); }
     } }));
@@ -748,6 +1120,64 @@ async function renderProject(id) {
   const exporting = ['rendering', 'quality_checking'].includes(project.status) || (busy && clips.length > 0);
   const previewUrl = (c, a) => `/api/projects/${id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(a)}&inline=1`;
   const downloadUrl = (c, a) => `/api/projects/${id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(a)}`;
+  const captionTxtUrl = (c) => `/api/projects/${id}/clips/${c.id}/caption.txt?platform=${state.capPlatform || 'instagram'}`;
+  // The caption platform for every reel on this page (and for the .txt files and the ZIP).
+  if (!PLATFORM_LIST.includes(state.capPlatform)) state.capPlatform = localStorage.getItem('clipora.capPlatform') || 'instagram';
+  const capPlatform = h('select', { class: 'compact', 'aria-label': t('pubPlatform') }, PLATFORM_LIST.map((p) => h('option', { value: p, text: PLATFORM_NAME[p], selected: p === state.capPlatform })));
+  capPlatform.addEventListener('change', () => { state.capPlatform = capPlatform.value; localStorage.setItem('clipora.capPlatform', capPlatform.value); route(); });
+  const captionBlock = (c) => {
+    const p = state.capPlatform;
+    let text = c.captions?.[p] || '';
+    const box = h('pre', { class: 'caption-preview small' });
+    box.textContent = displayCaption(text); // plain text: a caption may start with an emoji
+    const issues = h('div', { class: 'stack cap-issues' }, issueLines(c.caption_issues?.[p]));
+    const editor = h('textarea', { dir: 'auto', rows: '7', class: 'prose', hidden: true });
+    const badge = h('span', { class: 'chip', text: t('capEditedBadge'), hidden: !c.caption_edited?.[p] });
+    const show = (next, iss, edited) => { text = next; box.textContent = displayCaption(next); c.captions[p] = next; issues.replaceChildren(...issueLines(iss)); badge.hidden = !edited; };
+    const editBtn = h('button', { class: 'btn ghost sm', type: 'button', text: `✏ ${t('capEdit')}` });
+    const saveBtn = h('button', { class: 'btn sm', type: 'button', text: `✓ ${t('save')}`, hidden: true });
+    const resetBtn = h('button', { class: 'btn ghost sm', type: 'button', text: t('capReset'), hidden: !c.caption_edited?.[p] });
+    const editing = (on) => { editor.hidden = !on; box.hidden = on; saveBtn.hidden = !on; editBtn.hidden = on; if (on) { editor.value = text; editor.focus(); } };
+    editBtn.onclick = () => editing(true);
+    const saveCaption = async (value) => {
+      try {
+        const r = await api(`/api/projects/${id}/clips/${c.id}/caption`, { method: 'PUT', body: { platform: p, text: value } });
+        show(r.caption, r.issues, r.edited); resetBtn.hidden = !r.edited; editing(false); toast(`✓ ${t('saved')}`);
+      } catch (e) { fail(e); }
+    };
+    saveBtn.onclick = () => saveCaption(editor.value);
+    resetBtn.onclick = () => saveCaption(null);
+    // Live check while editing (forbidden words, length, required parts).
+    let checkTimer;
+    editor.addEventListener('input', () => {
+      clearTimeout(checkTimer);
+      checkTimer = setTimeout(async () => {
+        try { issues.replaceChildren(...issueLines((await api(`/api/projects/${id}/caption-check`, { method: 'POST', body: { platform: p, text: editor.value } })).issues)); } catch { /* check only */ }
+      }, 400);
+    });
+    const regen = h('button', { class: 'btn ghost sm', type: 'button', text: `↻ ${t('capRegenerate')}`, onclick: async (ev) => {
+      if (c.caption_edited && Object.values(c.caption_edited).some(Boolean) && !confirm(t('capRegenerateConfirm'))) return;
+      const btn = ev.currentTarget; btn.disabled = true;
+      try {
+        const r = await api(`/api/projects/${id}/clips/${c.id}/caption/regenerate`, { method: 'POST' });
+        Object.assign(c, { captions: r.captions, caption_issues: r.issues, caption_edited: r.edited });
+        show(r.captions[p], r.issues[p], false); resetBtn.hidden = true; editing(false);
+        toast(r.ai ? `✓ ${t('capRegenerated')}` : t('capRegeneratedCta'));
+      } catch (e) { fail(e); }
+      btn.disabled = false;
+    } });
+    return h('div', { class: 'caption-block' },
+      h('div', { class: 'row between' }, h('b', { text: `💬 ${t('captionReady')} · ${PLATFORM_NAME[p]}` }), badge),
+      box, editor, issues,
+      h('div', { class: 'row cap-actions' },
+        h('button', { class: 'btn secondary sm', type: 'button', text: `📋 ${t('capCopyAll')}`, onclick: () => copy(editor.hidden ? text : editor.value) }),
+        c.hashtags ? h('button', { class: 'btn ghost sm', type: 'button', text: `# ${t('capCopyHashtags')}`, onclick: () => copy(c.hashtags) }) : null,
+        editBtn, saveBtn, resetBtn, regen));
+  };
+  const reelPosts = (c) => {
+    const mine = posts.filter((p) => p.clip_id === c.id && p.status !== 'cancelled');
+    return mine.length ? h('div', { class: 'stack reel-posts' }, mine.map((p) => postRow(p, () => route()))) : null;
+  };
   const clipCards = clips.map((c) => {
     const renderedFor = (a) => c.renders.find((r) => r.aspectRatio === a);
     const shown = renderedFor(mainAspect) ? mainAspect : c.renders[0]?.aspectRatio;
@@ -790,23 +1220,27 @@ async function renderProject(id) {
           c.description ? h('p', { class: 'muted', text: c.description }) : null,
           c.transcript ? h('p', { text: c.transcript }) : null) : null,
         h('div', { class: 'clip-actions' },
-          shown ? h('a', { class: 'btn sm', href: downloadUrl(c, shown), text: `⬇ ${t('downloadReel')} ${shown}` }) : null,
-          s.campaign === ALI_CAMPAIGN ? h('button', { class: 'btn ghost sm', type: 'button', text: `📋 ${t('copyCaptionTiktok')}`, onclick: () => copy(campaignCaption(c, 'tiktok')) }) : null,
-          s.campaign === ALI_CAMPAIGN ? h('button', { class: 'btn ghost sm', type: 'button', text: `📋 ${t('copyCaptionInstagram')}`, onclick: () => copy(campaignCaption(c, 'instagram')) }) : null,
-          c.renders.filter((r) => r.aspectRatio !== shown).map((r) => h('a', { class: 'btn ghost sm', href: downloadUrl(c, r.aspectRatio), text: `⬇ ${r.aspectRatio}` })),
+          shown ? h('a', { class: 'btn sm', href: downloadUrl(c, shown), text: `⬇ ${t('downloadReel')} ${shown}`, onclick: () => setTimeout(() => fetchFile(captionTxtUrl(c)), 700) }) : null,
+          shown ? h('button', { class: 'btn sm', type: 'button', text: `➤ ${t('publish')}`, onclick: () => openPublishDialog(id, c, shown).catch(fail) }) : null,
+          c.renders.filter((r) => r.aspectRatio !== shown).map((r) => h('a', { class: 'btn ghost sm', href: downloadUrl(c, r.aspectRatio), text: `⬇ ${r.aspectRatio}`, onclick: () => setTimeout(() => fetchFile(captionTxtUrl(c)), 700) })),
           h('span', { class: 'grow' }),
-          pick, exportBtn)));
+          pick, exportBtn),
+        c.captions ? captionBlock(c) : null,
+        reelPosts(c)));
   });
 
   const readyCount = clips.filter((c) => c.renders.some((r) => r.aspectRatio === mainAspect)).length;
   const downloadAll = readyCount ? h('button', { class: 'btn sm', type: 'button', text: `⬇ ${t('downloadAll')} (${readyCount})`, onclick: async () => {
     for (const c of clips) {
       if (!c.renders.some((r) => r.aspectRatio === mainAspect)) continue;
-      const a = h('a', { href: downloadUrl(c, mainAspect), download: '' });
-      document.body.append(a); a.click(); a.remove();
+      fetchFile(downloadUrl(c, mainAspect));
       await new Promise((r) => setTimeout(r, 900));
+      fetchFile(captionTxtUrl(c));
+      await new Promise((r) => setTimeout(r, 600));
     }
   } }) : null;
+  const zipAll = readyCount ? h('a', { class: 'btn secondary sm', href: `/api/projects/${id}/export.zip?aspectRatio=${encodeURIComponent(mainAspect)}&platform=${state.capPlatform || 'instagram'}`,
+    text: `⬇ ZIP (${readyCount})`, title: t('zipAllHint') }) : null;
   const exportAll = clips.length && !busy && readyCount < clips.length ? h('button', { class: 'btn secondary sm', type: 'button', text: `🎬 ${t('exportAll')} ${mainAspect}`, onclick: async (ev) => {
     ev.currentTarget.disabled = true;
     try { await api(`/api/projects/${id}/render-all`, { method: 'POST', body: { aspectRatio: mainAspect }, headers: { 'Idempotency-Key': `render-all-${crypto.randomUUID()}` } }); toast(t('renderQueued')); route(); }
@@ -829,7 +1263,7 @@ async function renderProject(id) {
   const clipsSection = h('div', { class: 'card' },
     h('div', { class: 'card-title' },
       h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }), h('div', {}, h('h2', { text: t('reelsTitle') }), h('div', { class: 'sub', text: clips.length ? `${readyCount}/${clips.length} ${t('reelsReady')} · ${t('disclaimer')}` : t('disclaimer') }))),
-      h('div', { class: 'row' }, exportAll, downloadAll)),
+      h('div', { class: 'row' }, clips.length ? h('label', { class: 'row cap-plat' }, h('small', { class: 'muted', text: t('capPlatformLabel') }), capPlatform) : null, exportAll, downloadAll, zipAll)),
     moreBar,
     clips.length ? h('div', { class: 'reels' }, clipCards)
       : h('div', { class: 'empty' }, h('div', { class: 'big', text: busy ? '⏳' : '🎬' }), h('p', { text: busy ? t('clipsComing') : t('noClipsYet') })));
@@ -844,17 +1278,17 @@ async function renderProject(id) {
   }
 
   clearTimeout(state.pollTimer);
-  state.pollTimer = busy ? setTimeout(() => location.hash === `#/p/${id}` && renderProject(id).catch(fail), 3000) : null;
+  const posting = posts.some((p) => p.status === 'publishing' || (p.status === 'scheduled' && new Date(p.scheduled_at).getTime() < Date.now() + 60_000));
+  state.pollTimer = busy || posting ? setTimeout(() => location.hash === `#/p/${id}` && renderProject(id).catch(fail), busy ? 3000 : 6000) : null;
 }
 
 // ---------------- owner panel ----------------
 async function renderAdmin() {
   if (!state.user.isOwner) { location.hash = '#/'; return; }
-  const [{ codes }, ov, yt, wm] = await Promise.all([
+  const [{ codes }, ov, yt] = await Promise.all([
     api('/api/admin/codes'),
     api('/api/admin/overview').catch(() => null),
     api('/api/admin/youtube-cookies').catch(() => ({ configured: false, updatedAt: null })),
-    api('/api/admin/campaign-watermark').catch(() => ({ configured: false, updatedAt: null, preview: null })),
   ]);
 
   // ---- create code
@@ -909,27 +1343,6 @@ async function renderAdmin() {
     catch (e) { fail(e); saveCookies.disabled = false; }
   } });
 
-  // ---- campaign watermark (Osouly podcast logo)
-  const wmFile = h('input', { type: 'file', accept: 'image/png' });
-  const wmCard = h('div', { class: 'card' },
-    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🏷️' }),
-      h('div', {}, h('h2', { text: t('wmTitle') }), h('div', { class: 'sub', text: t('wmHelp') })))),
-    h('div', { class: `alert ${wm.configured ? 'ok' : 'info'}`, style: 'margin-bottom:14px' },
-      h('span', { text: wm.configured ? `${t('wmOn')} · ${t('ytUpdated')}: ${new Date(wm.updatedAt).toLocaleString(state.locale)}` : t('wmOff') })),
-    wm.preview ? h('div', { class: 'wm-preview' }, h('img', { src: wm.preview, alt: t('wmTitle') })) : null,
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('span', { class: 'muted', text: t('wmChoose') }), h('div', { class: 'grow' }, wmFile)),
-    wm.configured ? h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', text: t('wmDelete'), onclick: async () => {
-      try { await api('/api/admin/campaign-watermark', { method: 'DELETE' }); renderAdmin(); } catch (e) { fail(e); }
-    } })) : null);
-  wmFile.addEventListener('change', async () => {
-    const f = wmFile.files[0];
-    if (!f) return;
-    if (f.type !== 'image/png' || f.size > 1.5 * 1024 * 1024) return toast(t('err_WATERMARK_INVALID'), true);
-    const png = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
-    try { await api('/api/admin/campaign-watermark', { method: 'PUT', body: { png } }); toast(`✓ ${t('saved')}`); renderAdmin(); }
-    catch (e) { fail(e); }
-  });
-
   $app.replaceChildren(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('adminPanel') }), h('p', { text: t('adminSub') }))),
     ov ? h('div', { class: 'kpis four' },
@@ -954,8 +1367,7 @@ async function renderAdmin() {
       h('div', { class: 'row', style: 'margin-top:12px' }, saveCookies,
         yt.configured ? h('button', { class: 'btn danger', text: t('ytDelete'), onclick: async () => {
           try { await api('/api/admin/youtube-cookies', { method: 'DELETE' }); renderAdmin(); } catch (e) { fail(e); }
-        } }) : null)),
-    wmCard
+        } }) : null))
   );
 }
 
@@ -969,6 +1381,12 @@ function codeReveal(code, who) {
 
 async function patchCode(codeId, body) {
   try { await api(`/api/admin/codes/${codeId}`, { method: 'PATCH', body }); toast(`✓ ${t('saved')}`); renderAdmin(); } catch (e) { fail(e); }
+}
+
+/** Starts a file download without leaving the page. */
+function fetchFile(href) {
+  const a = h('a', { href, download: '' });
+  document.body.append(a); a.click(); a.remove();
 }
 
 async function copy(text) {
@@ -1241,7 +1659,12 @@ async function route() {
     const hash = location.hash || '#/';
     if (hash === '#/admin') return await renderAdmin();
     if (hash === '#/admin/reports') return await renderReports();
-    if (hash === '#/campaign') return await renderCampaign();
+    if (hash === '#/campaign') { location.hash = '#/campaigns'; return; }
+    if (hash === '#/campaigns') return await renderCampaigns();
+    if (hash === '#/campaigns/new') return await renderCampaignEditor(null);
+    const camp = hash.match(/^#\/campaigns\/([0-9a-f-]{36})(\/edit)?$/i);
+    if (camp) return await (camp[2] ? renderCampaignEditor(camp[1]) : renderCampaignDetail(camp[1]));
+    if (hash === '#/accounts' || hash.startsWith('#/accounts?')) return await renderAccounts(hash.split('?')[1] || '');
     if (hash === '#/projects') return await renderProjectList();
     const listFilter = hash.match(/^#\/projects\?f=([a-z]+)$/);
     if (listFilter) return await renderProjectList(listFilter[1]);

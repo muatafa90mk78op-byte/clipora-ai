@@ -5,20 +5,8 @@ export interface SecretsDb {
 }
 
 export const YOUTUBE_COOKIES_SECRET = 'youtube_cookies';
-/** Campaign watermark PNG (base64), uploaded once by the owner. */
+/** Watermark of the first campaign version (no longer used; removed by the campaign migration). */
 export const CAMPAIGN_WATERMARK_SECRET = 'campaign_watermark_ali';
-
-/** Accepts a base64 PNG up to 1.5 MB with sane dimensions; returns the raw bytes. */
-export function parseWatermarkPng(base64: string): Buffer {
-  const png = Buffer.from(base64.replace(/^data:image\/png;base64,/, ''), 'base64');
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  if (png.length < 33 || png.length > 1.5 * 1024 * 1024 || !png.subarray(0, 8).equals(signature)) throw new Error('WATERMARK_INVALID');
-  if (png.subarray(12, 16).toString('latin1') !== 'IHDR') throw new Error('WATERMARK_INVALID');
-  const width = png.readUInt32BE(16);
-  const height = png.readUInt32BE(20);
-  if (width < 16 || height < 16 || width > 4000 || height > 4000) throw new Error('WATERMARK_INVALID');
-  return png;
-}
 
 const keyFrom = (masterSecret: string) => crypto.createHash('sha256').update(`clipora-app-secrets:${masterSecret}`).digest();
 

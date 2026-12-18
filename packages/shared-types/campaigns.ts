@@ -7,7 +7,7 @@
  * - never show him negatively, never mention personal matters, his origin or Yemen, never call him a
  *   millionaire/billionaire (refer to him only as "المستثمر" or "المستثمر الإماراتي");
  * - never use parts where he tells the story of the Palestinian or Syrian young man;
- * - caption starts with the follow line and tags his official account; Osouly podcast clips carry its watermark;
+ * - caption starts with the follow line and tags his official account;
  * - sources: campaign files or his official YouTube channel, never Shorts.
  */
 export const CAMPAIGNS = ['none', 'ali-alhamed'] as const;
@@ -81,3 +81,33 @@ export function isShortsUrl(url: string): boolean {
     return false;
   }
 }
+
+/** The Ali Al-Hamed campaign as a saved campaign (Campaign Mode), from its terms and sources files. */
+export const ALI_PRESET = {
+  name: 'حملة علي الحامد',
+  preset: ALI_CAMPAIGN,
+  allowed_sources: [
+    ...['vW-hzzYDNTA', 'bxaCRsjbtw4', 'yckICXJvsM4', 'SCLkLjQ62H0', 'SEA19bwzbfA', '4wNOHzoSycA'].map((id, i) => ({
+      url: `https://youtu.be/${id}`,
+      label: `بودكاست ${i + 1}`,
+    })),
+    { url: 'https://www.youtube.com/@alialhamed.97', label: 'القناة الرسمية' },
+  ],
+  rules_text: [
+    'علي الحامد هو الشخص الرئيسي في كل مقطع.',
+    'ممنوع إظهاره بصورة سلبية أو ذكر أموره الشخصية.',
+    'ممنوع ذكر أصله أو اليمن نهائياً.',
+    'ممنوع مقاطع قصة الشاب الفلسطيني أو السوري.',
+    'يُذكر فقط بـ «المستثمر» أو «المستثمر الإماراتي»، وممنوع وصفه بمليونير أو ملياردير.',
+    'بدون موسيقى (إلا الأناشيد الإسلامية)، وبدون إطار أو خلفية غريبة.',
+    'المقطع 10 ثواني على الأقل.',
+  ].join('\n'),
+  forbidden_words: ['اليمن', 'يمني', 'صنعاء', 'حضرموت', 'الشاب الفلسطيني', 'الشاب السوري'],
+  block_shorts: true,
+  min_duration: 30,
+  max_duration: 50,
+  caption_first_line: 'تابع الحساب الرسمي ل {tag}',
+  caption_template: '',
+  hashtags: '',
+  account_tags: { tiktok: ALI_CAMPAIGN_TAGS.tiktok, instagram: ALI_CAMPAIGN_TAGS.instagram },
+};

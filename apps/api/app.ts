@@ -10,16 +10,19 @@ import { Transform, type Readable } from 'node:stream';
 import { z } from 'zod';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
-import { ALI_CAMPAIGN, CAMPAIGNS, isShortsUrl } from '../../packages/shared-types/campaigns';
+import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
+import { registerCaptionRoutes } from './routes/captions';
+import type { CaptionWriter } from '../../workers/media-worker/captionWriter';
+import { isCampaignId, loadCampaign } from '../../packages/server-common/campaignStore';
+import { registerCampaignRoutes } from './routes/campaigns';
+import { registerSocialRoutes, type SocialDeps } from './routes/social';
 import type { AppConfig } from '../../packages/server-common/config';
 import type { VerifiedGoogleProfile } from './authGoogle';
 import {
-  CAMPAIGN_WATERMARK_SECRET,
   YOUTUBE_COOKIES_SECRET,
   deleteSecret,
   loadSecret,
   normalizeYoutubeCookies,
-  parseWatermarkPng,
   saveSecret,
   secretStatus,
 } from '../../packages/server-common/secrets';
@@ -50,10 +53,15 @@ export interface AppDeps {
   storage: {
     uploadStream(key: string, body: Readable, contentType: string): Promise<void>;
     presignDownload(key: string, filename: string, expiresInSeconds?: number, inline?: boolean): Promise<string>;
+    openStream?(key: string): Promise<Readable>;
   };
   verifyGoogleIdToken(idToken: string, nonce: string): Promise<VerifiedGoogleProfile>;
   validateMediaUrl?: typeof validateAndResolveMediaUrl;
   assistant?: { ask(ctx: AssistantContext, history: AssistantTurn[], imageDataUrl?: string | null): Promise<AssistantReply> };
+  /** HTTP client for the social platforms (tests pass a fake). */
+  socialFetch?: SocialDeps['fetch'];
+  /** Rewrites a reel's hook and explanation (the caption "regenerate" button). */
+  captionWriter?: CaptionWriter;
 }
 
 declare module 'fastify' {
@@ -78,9 +86,9 @@ const SettingsSchema = z
     captionLanguage: z.enum(['original', ...LOCALES]).default('original'),
     framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
     hookTitle: z.boolean().default(false), // kept for old saved settings; nothing is drawn over the video
-    // Owner-only clipping campaign (rules + captions + optional Osouly watermark); ignored for other users.
-    campaign: z.enum(CAMPAIGNS).default('none'),
-    osoulyWatermark: z.boolean().default(false),
+    // Campaign Mode: 'none' or the id of one of the user's saved campaigns.
+    campaign: z.string().max(40).default('none'),
+    osoulyWatermark: z.boolean().optional(), // first campaign version; ignored
     autoExport: z.boolean().default(true),
   })
   .strict()
@@ -284,9 +292,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   const isOwner = (user: SessionUser) => user.role === 'admin' || user.email === config.OWNER_EMAIL;
-  /** Campaign mode is the owner's tool: anyone else's settings never carry it. */
-  const ownerOnlySettings = <T extends { campaign?: string; osoulyWatermark?: boolean }>(user: SessionUser, settings: T): T =>
-    isOwner(user) ? settings : { ...settings, campaign: 'none', osoulyWatermark: false };
+  /** A project may only point at one of its owner's own campaigns. */
+  const checkedSettings = async <T extends { campaign?: string; osoulyWatermark?: boolean }>(user: SessionUser, settings: T): Promise<T> => {
+    const { osoulyWatermark: _legacy, ...rest } = settings;
+    if (!isCampaignId(rest.campaign)) return { ...rest, campaign: 'none' } as T;
+    if (!(await loadCampaign(db, rest.campaign, user.id))) throw new HttpError(404, 'CAMPAIGN_NOT_FOUND');
+    return rest as T;
+  };
   const requireOwner = (req: FastifyRequest): SessionUser => {
     const user = requireUser(req);
     if (!isOwner(user)) throw new HttpError(403, 'OWNER_ONLY');
@@ -362,52 +374,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     requireOwner(req);
     await deleteSecret(db, YOUTUBE_COOKIES_SECRET);
     return { configured: false, updatedAt: null };
-  });
-
-  // ---------- owner settings: campaign watermark (Osouly podcast logo, PNG) ----------
-  app.get('/api/admin/campaign-watermark', async (req) => {
-    requireOwner(req);
-    const status = await secretStatus(db, CAMPAIGN_WATERMARK_SECRET);
-    if (!status.configured) return { ...status, preview: null };
-    const b64 = await loadSecret(db, config.COOKIE_SECRET, CAMPAIGN_WATERMARK_SECRET);
-    return { ...status, preview: b64 ? `data:image/png;base64,${b64}` : null };
-  });
-
-  app.put('/api/admin/campaign-watermark', { bodyLimit: 2_200_000 }, async (req) => {
-    const user = requireOwner(req);
-    const { png } = z.object({ png: z.string().min(40).max(2_100_000) }).parse(req.body);
-    let bytes: Buffer;
-    try {
-      bytes = parseWatermarkPng(png);
-    } catch {
-      throw new HttpError(400, 'WATERMARK_INVALID');
-    }
-    await saveSecret(db, config.COOKIE_SECRET, CAMPAIGN_WATERMARK_SECRET, bytes.toString('base64'));
-    await db.query(
-      `INSERT INTO audit_events (actor_id, action, resource_type) VALUES ($1, 'CAMPAIGN_WATERMARK_UPDATED', 'app_secret')`,
-      [user.id]
-    );
-    return { ...(await secretStatus(db, CAMPAIGN_WATERMARK_SECRET)), preview: `data:image/png;base64,${bytes.toString('base64')}` };
-  });
-
-  app.delete('/api/admin/campaign-watermark', async (req) => {
-    requireOwner(req);
-    await deleteSecret(db, CAMPAIGN_WATERMARK_SECRET);
-    return { configured: false, updatedAt: null, preview: null };
-  });
-
-  /** The owner's campaign projects with their YouTube video id, so the campaign page can show which sources are done. */
-  app.get('/api/admin/campaign-projects', async (req) => {
-    const user = requireOwner(req);
-    const res = await db.query(
-      `SELECT p.id, p.title, p.status, s.provider_video_id AS video_id,
-              (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count
-         FROM projects p JOIN source_media s ON s.project_id = p.id
-        WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL AND p.settings_json->>'campaign' = $2
-        ORDER BY p.created_at DESC LIMIT 200`,
-      [user.id, ALI_CAMPAIGN]
-    );
-    return { projects: res.rows };
   });
 
   app.patch('/api/me', async (req) => {
@@ -592,7 +558,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post('/api/projects', async (req, reply) => {
     const user = requireUser(req);
     const body = CreateProjectSchema.parse(req.body);
-    const settings = ownerOnlySettings(user, SettingsSchema.parse(body.settings ?? {}));
+    const settings = await checkedSettings(user, SettingsSchema.parse(body.settings ?? {}));
     const res = await db.query(
       `INSERT INTO projects (owner_user_id, title, settings_json) VALUES ($1, $2, $3::jsonb)
        RETURNING id, title, status, settings_json, created_at`,
@@ -606,7 +572,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const project = await loadOwnedProject(db, req.params.id, user);
     const [source, jobs, clips] = await Promise.all([
       db.query(
-        `SELECT provider, provider_video_id, source_url, original_filename, duration_seconds, width, height, rights_confirmed, rights_confirmed_at
+        `SELECT provider, provider_video_id, source_url, original_filename, duration_seconds, width, height, rights_confirmed, rights_confirmed_at,
+                channel_handle, source_title, campaign_check
            FROM source_media WHERE project_id = $1`,
         [project.id]
       ),
@@ -617,6 +584,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       ),
       db.query(
         `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank, c.score_breakdown, c.hook_text,
+                c.caption_hook, c.caption_body, c.caption_variant, c.caption_overrides,
                 COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution,
                          'durationSeconds', a.duration_seconds)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
            FROM clip_candidates c LEFT JOIN rendered_assets a ON a.clip_id = c.id
@@ -625,7 +593,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       ),
     ]);
     const { owner_user_id: _owner, ...publicProject } = project;
-    return { project: publicProject, source: source.rows[0] ?? null, jobs: jobs.rows, clips: clips.rows };
+    // Campaign Mode: the campaign's name, the source check, and each reel's ready descriptions.
+    const campaign = await loadCampaign(db, project.settings_json?.campaign, user.id);
+    const campaignInfo = campaign ? { id: campaign.id, name: campaign.name, check: source.rows[0]?.campaign_check ?? null } : null;
+    // Each reel's final description per platform (the user's edit when there is one), checked against the campaign.
+    const lang = String(project.settings_json?.outputLanguage ?? 'ar');
+    const clipRows = clips.rows.map(({ caption_hook: _h, caption_body: _b, caption_variant: _v, caption_overrides: _o, ...c }) => {
+      const cap = clipCaptions(campaign, { ...c, caption_hook: _h, caption_body: _b, caption_variant: _v, caption_overrides: _o }, lang);
+      return { ...c, captions: cap.captions, caption_issues: cap.issues, caption_edited: cap.edited, hashtags: cap.hashtags,
+        file_base: clipFileBase(c.title), youtube_title: youtubeTitle(c.title ?? '') };
+    });
+    return { project: publicProject, source: source.rows[0] ?? null, jobs: jobs.rows, clips: clipRows, campaign: campaignInfo };
   });
 
   app.patch<{ Params: { id: string } }>('/api/projects/:id', async (req) => {
@@ -634,7 +612,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const body = z.object({ title: z.string().trim().min(1).max(200).optional(), settings: SettingsSchema.optional() }).parse(req.body);
     await db.query(
       `UPDATE projects SET title = COALESCE($2, title), settings_json = COALESCE($3::jsonb, settings_json), updated_at = NOW() WHERE id = $1`,
-      [project.id, body.title ?? null, body.settings ? JSON.stringify(ownerOnlySettings(user, body.settings)) : null]
+      [project.id, body.title ?? null, body.settings ? JSON.stringify(await checkedSettings(user, body.settings)) : null]
     );
     return { ok: true };
   });
@@ -661,8 +639,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     assertEditable(project);
     const body = z.object({ url: z.string().max(2048), rightsConfirmed: z.literal(true) }).parse(req.body);
 
-    // Campaign sources must be full videos (its terms forbid YouTube Shorts).
-    if (project.settings_json?.campaign === ALI_CAMPAIGN && isShortsUrl(body.url)) throw new HttpError(400, 'CAMPAIGN_SHORTS_NOT_ALLOWED');
+    // Campaign Mode: Shorts may be refused, and the link is checked against the campaign's allowed sources.
+    const campaign = await loadCampaign(db, project.settings_json?.campaign, user.id);
+    if (campaign?.block_shorts && isShortsLink(body.url)) throw new HttpError(400, 'CAMPAIGN_SHORTS_NOT_ALLOWED');
     let source;
     try {
       source = await validateMediaUrl(body.url);
@@ -674,16 +653,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
        VALUES ($1, $2, $3, $4, TRUE, NOW())
        ON CONFLICT (project_id) DO UPDATE SET provider = EXCLUDED.provider, provider_video_id = EXCLUDED.provider_video_id,
          source_url = EXCLUDED.source_url, storage_key = NULL, original_filename = NULL, size_bytes = NULL,
-         duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW()`,
+         duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW(),
+         channel_id = NULL, channel_handle = NULL, source_title = NULL, campaign_check = NULL`,
       [project.id, source.provider, source.videoId, source.canonicalUrl]
     );
+    const check = campaign
+      ? checkSource(campaign.allowed_sources ?? [], { provider: source.provider, videoId: source.videoId, url: source.canonicalUrl })
+      : null;
+    if (check) await db.query(`UPDATE source_media SET campaign_check = $2::jsonb WHERE project_id = $1`, [project.id, JSON.stringify(check)]);
     await db.query(`DELETE FROM transcript_chunks WHERE project_id = $1`, [project.id]);
     await db.query(
       `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
        VALUES ($1, 'RIGHTS_CONFIRMED', 'project', $2, $3::jsonb)`,
       [user.id, project.id, JSON.stringify({ provider: source.provider })]
     );
-    return { source: { provider: source.provider, videoId: source.videoId, url: source.canonicalUrl } };
+    return { source: { provider: source.provider, videoId: source.videoId, url: source.canonicalUrl }, campaignCheck: check };
   });
 
   app.post<{ Params: { id: string } }>(
@@ -724,7 +708,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          VALUES ($1, 'upload', $2, $3, $4, TRUE, NOW())
          ON CONFLICT (project_id) DO UPDATE SET provider = 'upload', provider_video_id = NULL, source_url = NULL,
            storage_key = EXCLUDED.storage_key, original_filename = EXCLUDED.original_filename, size_bytes = EXCLUDED.size_bytes,
-           duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW()`,
+           duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW(),
+           channel_id = NULL, channel_handle = NULL, source_title = NULL, campaign_check = NULL`,
         [project.id, storageKey, file.filename.slice(0, 255), bytes]
       );
       await db.query(`DELETE FROM transcript_chunks WHERE project_id = $1`, [project.id]);
@@ -841,7 +826,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          VALUES ($1, $2, $3, 'export_count', 1)`,
         [user.id, project.id, `export:${crypto.randomUUID()}`]
       );
-      const url = await deps.storage.presignDownload(asset.rows[0].storage_key, `${asset.rows[0].title || 'clip'}.mp4`);
+      const url = await deps.storage.presignDownload(asset.rows[0].storage_key, `${clipFileBase(asset.rows[0].title)}.mp4`);
       return reply.redirect(url, 302);
     }
   );
@@ -853,6 +838,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
     return reply.code(404).send({ error: 'NOT_FOUND' });
   });
+
+  // ---------- Campaign Mode: saved campaigns, linked social accounts, publishing ----------
+  registerCampaignRoutes(app, { db, requireUser });
+  registerCaptionRoutes(app, { db, requireUser, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
+  registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
 
   return app;
 }

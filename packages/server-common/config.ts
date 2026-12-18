@@ -59,6 +59,19 @@ const EnvSchema = z.object({
   // Longest side of exported clips; 1280 (720p) renders fast on small machines, 1920 for full HD.
   RENDER_MAX_SIDE: z.coerce.number().int().min(480).max(1920).default(1920),
   FFMPEG_PRESET: z.enum(['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium']).default('medium'),
+
+  // Campaign Mode publishing: each platform is switched on by its developer-app keys (set in the host's dashboard).
+  INSTAGRAM_APP_ID: z.string().optional(),
+  INSTAGRAM_APP_SECRET: z.string().optional(),
+  FACEBOOK_APP_ID: z.string().optional(),
+  FACEBOOK_APP_SECRET: z.string().optional(),
+  TIKTOK_CLIENT_KEY: z.string().optional(),
+  TIKTOK_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional(),
+  X_CLIENT_ID: z.string().optional(),
+  X_CLIENT_SECRET: z.string().optional(),
+  META_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default('v23.0'),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema>;

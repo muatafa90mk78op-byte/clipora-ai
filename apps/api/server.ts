@@ -1,9 +1,12 @@
 import { getConfig } from '../../packages/server-common/config';
 import { getPool, closePool } from '../../packages/server-common/db';
 import { getJobQueue } from '../../packages/server-common/jobQueue';
-import { ensureBucket, presignDownload, uploadStream } from '../../packages/server-common/storage';
+import { downloadToFile, ensureBucket, openObjectStream, presignDownload, uploadStream } from '../../packages/server-common/storage';
+import { migrateLegacyCampaign } from '../../packages/server-common/campaignStore';
+import { mediaLink } from '../../packages/server-common/social';
 import { verifyGoogleIdToken } from './authGoogle';
 import { buildApp } from './app';
+import { groqCaptionWriter } from '../../workers/media-worker/captionWriter';
 
 const config = getConfig();
 await ensureBucket();
@@ -13,11 +16,18 @@ const app = await buildApp({
   config,
   db: getPool(),
   queue,
-  storage: { uploadStream, presignDownload },
+  storage: { uploadStream, presignDownload, openStream: openObjectStream },
   verifyGoogleIdToken,
+  captionWriter: config.GROQ_API_KEY ? groqCaptionWriter({ apiKey: config.GROQ_API_KEY, model: config.GROQ_MODEL }) : undefined,
 });
 
+// The first (owner-only) Ali Al-Hamed campaign becomes a saved campaign in Campaign Mode; runs once.
+await migrateLegacyCampaign(getPool(), { ownerEmail: config.OWNER_EMAIL, masterSecret: config.COOKIE_SECRET }).catch((e) =>
+  app.log.error({ err: e }, 'legacy campaign migration failed')
+);
+
 let stopWorker: (() => Promise<void>) | undefined;
+let stopPublisher: (() => void) | undefined;
 if (config.RUN_WORKER_IN_PROCESS) {
   if (config.QUEUE_DRIVER !== 'postgres') throw new Error('RUN_WORKER_IN_PROCESS requires QUEUE_DRIVER=postgres');
   const { createWorkerDeps } = await import('../../workers/media-worker/deps');
@@ -25,13 +35,26 @@ if (config.RUN_WORKER_IN_PROCESS) {
   stopWorker = startPgWorker(createWorkerDeps(queue), { concurrency: config.WORKER_CONCURRENCY }).stop;
   app.log.info('media worker running in-process');
 
+  // Campaign Mode: sends scheduled social posts when their time comes.
+  const { startSocialPublisher } = await import('../../workers/media-worker/socialPublisher');
+  stopPublisher = startSocialPublisher({
+    db: getPool(),
+    config,
+    downloadToFile,
+    mediaUrl: (postId) => mediaLink(config.APP_ORIGIN, config.COOKIE_SECRET, postId),
+  }).stop;
+
   // Free hosts (e.g. Render) put a web service to sleep after ~15 minutes without inbound requests,
   // which would kill a long job mid-way. While jobs are queued or running, request our own public
   // health URL every few minutes so the instance stays awake; once idle it is allowed to sleep.
   const keepAwake = setInterval(async () => {
     try {
+      // Also stay up for social posts due in the next quarter hour (or being sent now).
       const active = await getPool().query(
-        `SELECT 1 FROM analysis_jobs WHERE status IN ('queued', 'running') AND updated_at > NOW() - INTERVAL '6 hours' LIMIT 1`
+        `SELECT 1 FROM analysis_jobs WHERE status IN ('queued', 'running') AND updated_at > NOW() - INTERVAL '6 hours'
+         UNION ALL
+         SELECT 1 FROM social_posts WHERE status = 'publishing' OR (status = 'scheduled' AND scheduled_at < NOW() + INTERVAL '15 minutes')
+         LIMIT 1`
       );
       if (active.rows.length) await fetch(new URL('/api/health', config.APP_ORIGIN), { signal: AbortSignal.timeout(15_000) });
     } catch {
@@ -45,6 +68,7 @@ await app.listen({ host: config.HOST, port: config.PORT });
 
 async function shutdown() {
   await app.close();
+  stopPublisher?.();
   await stopWorker?.();
   await queue.close?.();
   await closePool();

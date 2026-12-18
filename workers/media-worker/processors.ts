@@ -12,6 +12,9 @@ import {
   campaignSafeText,
   mentionsForbiddenTopic,
 } from '../../packages/shared-types/campaigns';
+import { checkSource, findForbiddenWords } from '../../packages/shared-types/campaignKit';
+import { loadCampaign, type CampaignRow } from '../../packages/server-common/campaignStore';
+import type { DownloadedSource } from './sourceDownloader';
 import { probeMediaFile, renderClipMp4, sha256File } from './mediaPipeline';
 import { buildAssSubtitles, buildCaptionCues } from './captions';
 import type { CaptionTranslator } from './captionTranslator';
@@ -38,25 +41,43 @@ export interface WorkerDeps {
   transcriber: Transcriber;
   scorer: ClipScoringProvider;
   captionTranslator?: CaptionTranslator;
-  downloadRemote(rawUrl: string, workDir: string): Promise<string>;
+  /** Returns the downloaded file, and what is known of who published it (older callers return the path only). */
+  downloadRemote(rawUrl: string, workDir: string): Promise<string | DownloadedSource>;
   maxSourceMinutes: number;
   ffmpegPreset?: string;
   /** Longest side of rendered clips in pixels. */
   renderMaxSide?: number;
-  /** The campaign watermark PNG the owner uploaded, if any. */
-  loadWatermark?: () => Promise<Buffer | null>;
 }
 
 export class PermanentJobError extends Error {}
 
-/** Osouly podcast clips in the campaign must carry its watermark for the whole video. */
-async function campaignWatermark(deps: WorkerDeps, settings: any, dir: string): Promise<string | undefined> {
-  if (settings.campaign !== ALI_CAMPAIGN || settings.osoulyWatermark !== true) return undefined;
-  const png = await deps.loadWatermark?.();
-  if (!png) throw new PermanentJobError('WATERMARK_MISSING');
-  const file = path.join(dir, 'watermark.png');
-  await fs.writeFile(file, png);
-  return file;
+/** The project's campaign (Campaign Mode), or null. */
+async function projectCampaign(db: Queryable, project: { owner_user_id: string; settings_json?: any }): Promise<CampaignRow | null> {
+  return loadCampaign(db, project.settings_json?.campaign, project.owner_user_id);
+}
+
+/** Checks the project's source against the campaign's allowed sources (channels are known once the video is imported). */
+async function updateCampaignCheck(db: Queryable, projectId: string, campaign: CampaignRow, extra: Record<string, unknown> = {}) {
+  const src = (
+    await db.query(
+      `SELECT provider, provider_video_id, source_url, channel_id, channel_handle, campaign_check FROM source_media WHERE project_id = $1`,
+      [projectId]
+    )
+  ).rows[0];
+  if (!src) return null;
+  const check = {
+    ...(src.campaign_check ?? {}),
+    ...checkSource(campaign.allowed_sources ?? [], {
+      provider: src.provider,
+      videoId: src.provider_video_id,
+      url: src.source_url,
+      channelId: src.channel_id,
+      channelHandle: src.channel_handle,
+    }),
+    ...extra,
+  };
+  await db.query(`UPDATE source_media SET campaign_check = $2::jsonb WHERE project_id = $1`, [projectId, JSON.stringify(check)]);
+  return check;
 }
 
 /** Whisper reports the language as a name ("arabic") or a code ("ar"); normalise to our codes. */
@@ -126,7 +147,14 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     } else {
       await setProjectStatus(db, data.projectId, 'importing');
       try {
-        localPath = await deps.downloadRemote(project.source_url, dir);
+        const got = await deps.downloadRemote(project.source_url, dir);
+        localPath = typeof got === 'string' ? got : got.filePath;
+        if (typeof got !== 'string') {
+          await db.query(
+            `UPDATE source_media SET channel_id = $2, channel_handle = $3, source_title = $4 WHERE project_id = $1`,
+            [data.projectId, got.info.channelId, got.info.channelHandle, got.info.title]
+          );
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`remote download failed for project ${data.projectId}: ${msg.slice(-1500)}`);
@@ -224,9 +252,18 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   if (!segments.length) throw new PermanentJobError('TRANSCRIPT_MISSING');
 
   const settings = project.settings_json ?? {};
-  const campaign = settings.campaign === ALI_CAMPAIGN;
-  const minDuration = clamp(Number(settings.minDuration ?? 20), campaign ? CAMPAIGN_MIN_CLIP_SECONDS : 5, 180);
-  const maxDuration = clamp(Number(settings.maxDuration ?? 60), minDuration + 5, 300);
+  const campaign = await projectCampaign(db, project);
+  const aliRules = campaign?.preset === ALI_CAMPAIGN;
+  if (campaign) await updateCampaignCheck(db, data.projectId, campaign);
+  // A campaign's clip-length limits are hard limits on top of the project's own.
+  const minDuration = clamp(
+    Math.max(Number(settings.minDuration ?? 20), campaign?.min_duration ?? 0),
+    aliRules ? CAMPAIGN_MIN_CLIP_SECONDS : 5,
+    180
+  );
+  const maxDuration = clamp(Math.min(Number(settings.maxDuration ?? 60), campaign?.max_duration ?? 300), minDuration + 5, 300);
+  const forbidden: string[] = campaign?.forbidden_words ?? [];
+  let rejected = 0;
   const more = data.mode === 'more';
   const targetCount = clamp(Number((more ? data.count : undefined) ?? settings.targetCount ?? 5), 1, 20);
   // "More reels": every moment already made into a reel is off-limits, so each request brings new ones.
@@ -249,19 +286,33 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
     onProgress: (done, total) => setJob(db, data.jobId, { progress: 20 + Math.round((60 * done) / total) }),
     ...(campaign
       ? {
-          extraRules: ALI_CAMPAIGN_RULES,
-          // Hard rule, not left to the model: anything touching a forbidden topic is dropped.
-          acceptClip: (c) => !mentionsForbiddenTopic(`${c.transcript} ${c.title} ${c.description} ${c.hook ?? ''}`),
-          rewriteClip: (c) => ({
-            ...c,
-            title: campaignSafeText(c.title) ?? '',
-            description: campaignSafeText(c.description) ?? '',
-            rationale: campaignSafeText(c.rationale) ?? '',
-            hook: campaignSafeText(c.hook),
-          }),
+          extraRules: [
+            aliRules ? ALI_CAMPAIGN_RULES : '',
+            campaign.rules_text.trim() ? `Campaign terms (binding):\n${campaign.rules_text.trim()}` : '',
+            forbidden.length ? `Never pick a moment that contains any of these words or phrases: ${forbidden.join(', ')}` : '',
+          ].filter(Boolean).join('\n\n') || undefined,
+          // Hard rule, not left to the model: a clip whose text has a forbidden word is dropped.
+          acceptClip: (c) => {
+            const text = `${c.transcript} ${c.title} ${c.description} ${c.hook ?? ''}`;
+            const ok = !findForbiddenWords(text, forbidden).length && !(aliRules && mentionsForbiddenTopic(text));
+            if (!ok) rejected++;
+            return ok;
+          },
+          ...(aliRules
+            ? {
+                rewriteClip: (c) => ({
+                  ...c,
+                  title: campaignSafeText(c.title) ?? '',
+                  description: campaignSafeText(c.description) ?? '',
+                  rationale: campaignSafeText(c.rationale) ?? '',
+                  hook: campaignSafeText(c.hook),
+                }),
+              }
+            : {}),
         }
       : {}),
   });
+  if (campaign) await updateCampaignCheck(db, data.projectId, campaign, { rejectedClips: rejected });
   await setJob(db, data.jobId, { progress: 80 });
 
   if (more && !clips.length) {
@@ -356,8 +407,7 @@ async function renderClipAsset(
     aspectRatio,
     preset: deps.ffmpegPreset,
     // Campaign: no frame or odd background, the speaker fills the screen.
-    framing: settings.campaign === ALI_CAMPAIGN ? 'fill' : ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
-    watermarkPath: await campaignWatermark(deps, settings, dir),
+    framing: (await projectCampaign(deps.db, project)) ? 'fill' : ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
     maxSide: deps.renderMaxSide,
     captions: captionsFor,
   });

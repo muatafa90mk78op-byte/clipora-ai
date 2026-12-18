@@ -29,6 +29,7 @@ suite('integration: API + media pipeline', () => {
       await fs.writeFile(file, body instanceof Buffer ? body : Readable.from(body));
     },
     async presignDownload(key: string) { return `https://storage.example/${key}?sig=test`; },
+    async openStream(key: string) { return createReadStream(path.join(storageDir, key)); },
   };
 
   const ORIGIN = 'http://localhost:8080';
@@ -42,10 +43,12 @@ suite('integration: API + media pipeline', () => {
   }
 
   const assistantCalls: { ctx: any; history: any; image: any }[] = [];
+  const captionWrites: { hook: string; body: string }[] = [];
 
   beforeAll(async () => {
     Object.assign(process.env, {
       NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN, ACCESS_PASSWORD: 'correct horse battery',
+      TIKTOK_CLIENT_KEY: 'tt-key', TIKTOK_CLIENT_SECRET: 'tt-secret',
     });
     pool = new pg.Pool({ connectionString: DB_URL });
     await pool.query('TRUNCATE users, projects, sessions, audit_events, usage_ledger, access_codes, support_reports CASCADE');
@@ -59,6 +62,14 @@ suite('integration: API + media pipeline', () => {
       queue,
       storage,
       verifyGoogleIdToken: async () => { throw new Error('not used'); },
+      captionWriter: { write: async () => { const next = captionWrites.shift(); if (!next) throw new Error('none'); return next; } },
+      socialFetch: (async (input: any) => {
+        const url = String(input);
+        const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+        if (/oauth\/token/.test(url)) return json({ access_token: 'tt-access-token', refresh_token: 'r', open_id: 'open-1', expires_in: 86400 });
+        if (/user\/info/.test(url)) return json({ data: { user: { display_name: 'Alice TT' } } });
+        return new Response('{}', { status: 404 });
+      }) as any,
       assistant: {
         ask: async (ctx, history, image) => {
           assistantCalls.push({ ctx, history, image });
@@ -126,40 +137,137 @@ suite('integration: API + media pipeline', () => {
     expect((await app.inject({ method: 'GET', url: '/api/admin/youtube-cookies', headers: owner })).json().configured).toBe(false);
   });
 
-  it('keeps the clipping campaign an owner-only tool: settings, Shorts links and the watermark', async () => {
+  it('saves campaigns per user, checks sources against them and builds per-platform captions', async () => {
     const owner = await login('owner@clipora.local');
     const other = await login('campaign-other@example.com');
-    const campaign = { campaign: 'ali-alhamed', osoulyWatermark: true };
 
-    // Anyone else's settings never carry the campaign, on create or on update.
-    const theirs = (await app.inject({ method: 'POST', url: '/api/projects', headers: other, payload: { title: 'x', settings: campaign } })).json().project;
-    expect(theirs.settings_json).toMatchObject({ campaign: 'none', osoulyWatermark: false });
-    await app.inject({ method: 'PATCH', url: `/api/projects/${theirs.id}`, headers: other, payload: { settings: campaign } });
-    expect((await pool.query('SELECT settings_json FROM projects WHERE id = $1', [theirs.id])).rows[0].settings_json.campaign).toBe('none');
+    const payload = {
+      name: 'حملة تجريبية',
+      allowedSources: [{ url: 'https://youtu.be/vW-hzzYDNTA', label: 'حلقة 1' }, { url: 'https://www.youtube.com/@alialhamed.97', label: 'القناة' }],
+      rulesText: 'ممنوع ذكر السياسة',
+      forbiddenWords: 'سياسة، انتخابات',
+      blockShorts: true, minDuration: 30, maxDuration: 50,
+      captionFirstLine: 'تابع الحساب الرسمي ل {tag}',
+      hashtags: '#حملة #ريلز',
+      accountTags: { instagram: '@official.ig', tiktok: 'official.tt' },
+    };
+    const created = await app.inject({ method: 'POST', url: '/api/campaigns', headers: owner, payload });
+    expect(created.statusCode, created.body).toBe(201);
+    const campaign = created.json().campaign;
+    expect(campaign).toMatchObject({ name: 'حملة تجريبية', forbidden_words: ['سياسة', 'انتخابات'], block_shorts: true });
+    expect(campaign.owner_user_id).toBeUndefined();
 
-    const mine = (await app.inject({ method: 'POST', url: '/api/projects', headers: owner, payload: { title: 'حملة', settings: campaign } })).json().project;
-    expect(mine.settings_json).toMatchObject(campaign);
-    const shorts = await app.inject({ method: 'POST', url: `/api/projects/${mine.id}/source/url`, headers: owner, payload: { url: 'https://www.youtube.com/shorts/abc123', rightsConfirmed: true } });
+    // Someone else cannot see, change, delete or use it.
+    expect((await app.inject({ method: 'GET', url: '/api/campaigns', headers: other })).json().campaigns).toEqual([]);
+    expect((await app.inject({ method: 'GET', url: `/api/campaigns/${campaign.id}`, headers: other })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'PATCH', url: `/api/campaigns/${campaign.id}`, headers: other, payload: { name: 'x' } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: `/api/campaigns/${campaign.id}`, headers: other })).statusCode).toBe(404);
+    const stolen = await app.inject({ method: 'POST', url: '/api/projects', headers: other, payload: { title: 'x', settings: { campaign: campaign.id } } });
+    expect(stolen.json().error).toBe('CAMPAIGN_NOT_FOUND');
+    // Old settings (the former built-in campaign and its watermark) are ignored, not errors.
+    const legacy = (await app.inject({ method: 'POST', url: '/api/projects', headers: other, payload: { title: 'x', settings: { campaign: 'ali-alhamed', osoulyWatermark: true } } })).json().project;
+    expect(legacy.settings_json.campaign).toBe('none');
+    expect(legacy.settings_json.osoulyWatermark).toBeUndefined();
+
+    // Source check before importing.
+    const check = (url: string) => app.inject({ method: 'POST', url: `/api/campaigns/${campaign.id}/check-source`, headers: owner, payload: { url } }).then((r) => r.json());
+    expect(await check('https://www.youtube.com/watch?v=vW-hzzYDNTA')).toMatchObject({ status: 'allowed', matched: 'حلقة 1' });
+    expect(await check('https://youtu.be/zzzzzzzzzzz')).toMatchObject({ status: 'unknown' });
+    expect(await check('https://www.youtube.com/@someone')).toMatchObject({ status: 'not_allowed' });
+    expect(await check('https://www.youtube.com/shorts/abc123')).toMatchObject({ shorts: true, shortsBlocked: true });
+
+    const project = (await app.inject({ method: 'POST', url: '/api/projects', headers: owner, payload: { title: 'حلقة', settings: { campaign: campaign.id } } })).json().project;
+    expect(project.settings_json.campaign).toBe(campaign.id);
+    const shorts = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/source/url`, headers: owner, payload: { url: 'https://www.youtube.com/shorts/abc123', rightsConfirmed: true } });
     expect(shorts.json().error).toBe('CAMPAIGN_SHORTS_NOT_ALLOWED');
+    const src = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/source/url`, headers: owner, payload: { url: 'https://youtu.be/vW-hzzYDNTA', rightsConfirmed: true } });
+    expect(src.json().campaignCheck).toMatchObject({ status: 'allowed', matched: 'حلقة 1' });
 
-    // The campaign page lists the owner's campaign projects by source video, and only for the owner.
-    const ep = (await app.inject({ method: 'POST', url: '/api/projects', headers: owner,
-      payload: { title: 'حلقة 1', settings: { ...campaign, minDuration: 30, maxDuration: 50, framing: 'fill' } } })).json().project;
-    await pool.query(`INSERT INTO source_media (project_id, provider, provider_video_id, source_url, rights_confirmed) VALUES ($1, 'youtube', 'vW-hzzYDNTA', 'https://youtu.be/vW-hzzYDNTA', TRUE)`, [ep.id]);
-    await pool.query(`INSERT INTO source_media (project_id, provider, provider_video_id, source_url, rights_confirmed) VALUES ($1, 'youtube', 'bxaCRsjbtw4', 'https://youtu.be/bxaCRsjbtw4', TRUE)`, [theirs.id]);
-    expect((await app.inject({ method: 'GET', url: '/api/admin/campaign-projects', headers: other })).statusCode).toBe(403);
-    const listed = (await app.inject({ method: 'GET', url: '/api/admin/campaign-projects', headers: owner })).json().projects;
-    expect(listed.map((p: { video_id: string }) => p.video_id)).toEqual(['vW-hzzYDNTA']);
+    // Captions are built from the template for each platform.
+    await pool.query(
+      `INSERT INTO clip_candidates (project_id, start_time, end_time, title, hook_text, score, rank)
+       VALUES ($1, 0, 40, 'لحظة قوية', 'هوك', 90, 1)`,
+      [project.id]
+    );
+    const detail = (await app.inject({ method: 'GET', url: `/api/projects/${project.id}`, headers: owner })).json();
+    expect(detail.campaign).toMatchObject({ id: campaign.id, name: 'حملة تجريبية' });
+    const caps = detail.clips[0].captions;
+    expect(caps.instagram.split('\n')[0]).toBe('تابع الحساب الرسمي ل @official.ig');
+    expect(caps.tiktok).toContain('@official.tt');
+    // Order: first line + tag, hook, explanation, call to action, then the required hashtags exactly as written.
+    expect(caps.instagram).toContain('هوك');
+    expect(caps.instagram.endsWith('#حملة #ريلز')).toBe(true);
+    expect(caps.x.endsWith('#حملة #ريلز')).toBe(true);
+    expect(detail.clips[0].hashtags).toBe('#حملة #ريلز');
+    expect(detail.clips[0].caption_issues.instagram).toMatchObject({ forbidden: [], missingFirstLine: false, missingHashtags: false });
+    const clipId = detail.clips[0].id;
 
-    // Watermark: owner only, PNG only, stored and shown back as a preview.
-    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAF0lEQVR4nGP4y8BAEiJN9aiGUQ1DSgMAfsz9ATa/hGgAAAAASUVORK5CYII=';
-    expect((await app.inject({ method: 'PUT', url: '/api/admin/campaign-watermark', headers: other, payload: { png } })).statusCode).toBe(403);
-    expect((await app.inject({ method: 'PUT', url: '/api/admin/campaign-watermark', headers: owner, payload: { png: 'data:image/png;base64,' + Buffer.from('<svg onload=alert(1)>'.repeat(4)).toString('base64') } })).json().error).toBe('WATERMARK_INVALID');
-    const saved = await app.inject({ method: 'PUT', url: '/api/admin/campaign-watermark', headers: owner, payload: { png } });
-    expect(saved.json()).toMatchObject({ configured: true, preview: png });
-    expect((await app.inject({ method: 'GET', url: '/api/admin/campaign-watermark', headers: owner })).json().preview).toBe(png);
-    await app.inject({ method: 'DELETE', url: '/api/admin/campaign-watermark', headers: owner });
-    expect((await app.inject({ method: 'GET', url: '/api/admin/campaign-watermark', headers: owner })).json().configured).toBe(false);
+    // Edit: saved per platform, checked against the forbidden words; empty text goes back to the generated one.
+    const edit = await app.inject({ method: 'PUT', url: `/api/projects/${project.id}/clips/${clipId}/caption`, headers: owner,
+      payload: { platform: 'tiktok', text: 'تابع الحساب الرسمي ل @official.tt\n\nكلام عن السياسة\n\n#حملة #ريلز' } });
+    expect(edit.json()).toMatchObject({ edited: true, issues: { forbidden: ['سياسة'], missingFirstLine: false, missingHashtags: false } });
+    expect((await app.inject({ method: 'PUT', url: `/api/projects/${project.id}/clips/${clipId}/caption`, headers: other,
+      payload: { platform: 'tiktok', text: 'x' } })).statusCode).toBe(404);
+    const capCheck = await app.inject({ method: 'POST', url: `/api/projects/${project.id}/caption-check`, headers: owner, payload: { platform: 'instagram', text: 'انتخابات' } });
+    expect(capCheck.json().issues).toMatchObject({ forbidden: ['انتخابات'], missingFirstLine: true, missingHashtags: true });
+
+    // Regenerate: a new hook and explanation from the AI (one with a forbidden word is refused), next call to action, edits cleared.
+    captionWrites.push({ hook: 'خطاف جديد قوي', body: 'شرح قصير جديد.' });
+    const regen = (await app.inject({ method: 'POST', url: `/api/projects/${project.id}/clips/${clipId}/caption/regenerate`, headers: owner })).json();
+    expect(regen.ai).toBe(true);
+    expect(regen.edited.tiktok).toBe(false);
+    expect(regen.captions.instagram).toContain('خطاف جديد قوي\nشرح قصير جديد.');
+    expect(regen.captions.instagram.endsWith('#حملة #ريلز')).toBe(true);
+    captionWrites.push({ hook: 'عن الانتخابات', body: 'x' });
+    const refused = (await app.inject({ method: 'POST', url: `/api/projects/${project.id}/clips/${clipId}/caption/regenerate`, headers: owner })).json();
+    expect(refused.ai).toBe(false);
+    expect(refused.captions.instagram).toContain('خطاف جديد قوي');
+
+    // The caption as a text file named like the MP4.
+    const txt = await app.inject({ method: 'GET', url: `/api/projects/${project.id}/clips/${clipId}/caption.txt?platform=tiktok`, headers: owner });
+    expect(txt.headers['content-disposition']).toContain(encodeURIComponent('لحظة_قوية.txt'));
+    expect(txt.body).toContain('@official.tt');
+    expect(txt.body.trimEnd().endsWith('#حملة #ريلز')).toBe(true);
+
+    // Listing, editing, and deleting (projects keep their reels, just leave the campaign).
+    const list = (await app.inject({ method: 'GET', url: '/api/campaigns', headers: owner })).json().campaigns;
+    expect(list.find((c: any) => c.id === campaign.id).project_count).toBe(1);
+    const edited = await app.inject({ method: 'PATCH', url: `/api/campaigns/${campaign.id}`, headers: owner, payload: { ...payload, name: 'اسم جديد' } });
+    expect(edited.json().campaign.name).toBe('اسم جديد');
+    expect((await app.inject({ method: 'GET', url: `/api/campaigns/${campaign.id}`, headers: owner })).json().projects.map((p: any) => p.id)).toEqual([project.id]);
+    expect((await app.inject({ method: 'DELETE', url: `/api/campaigns/${campaign.id}`, headers: owner })).statusCode).toBe(200);
+    expect((await pool.query('SELECT settings_json FROM projects WHERE id = $1', [project.id])).rows[0].settings_json.campaign).toBe('none');
+  });
+
+  it('links social accounts safely (OAuth state bound to the user) and keeps them per user', async () => {
+    const alice = await login('social-alice@example.com');
+    const bob = await login('social-bob@example.com');
+    const accounts = (await app.inject({ method: 'GET', url: '/api/social/accounts', headers: alice })).json();
+    expect(accounts.platforms.find((p: any) => p.platform === 'tiktok').available).toBe(true);
+    expect(accounts.platforms.find((p: any) => p.platform === 'x').available).toBe(false);
+    expect((await app.inject({ method: 'POST', url: '/api/social/connect/x', headers: alice })).json().error).toBe('PLATFORM_NOT_CONFIGURED');
+
+    const start = (await app.inject({ method: 'POST', url: '/api/social/connect/tiktok', headers: alice })).json();
+    const state = new URL(start.url).searchParams.get('state')!;
+    expect(start.url).toContain('tiktok.com');
+
+    // Bob cannot finish Alice's sign-in (and it burns the state), a made-up state fails.
+    const forged = await app.inject({ method: 'GET', url: `/api/social/callback/tiktok?code=c&state=nope`, headers: alice });
+    expect(forged.headers.location).toBe('/#/accounts?social_error=OAUTH_STATE_INVALID');
+    const hijack = await app.inject({ method: 'GET', url: `/api/social/callback/tiktok?code=c&state=${state}`, headers: bob });
+    expect(hijack.headers.location).toContain('OAUTH_STATE_INVALID');
+    expect((await pool.query('SELECT count(*)::int AS n FROM social_accounts')).rows[0].n).toBe(0);
+
+    const again = new URL((await app.inject({ method: 'POST', url: '/api/social/connect/tiktok', headers: alice })).json().url).searchParams.get('state')!;
+    const ok = await app.inject({ method: 'GET', url: `/api/social/callback/tiktok?code=good&state=${again}`, headers: alice });
+    expect(ok.headers.location).toBe('/#/accounts?connected=tiktok');
+    const mine = (await app.inject({ method: 'GET', url: '/api/social/accounts', headers: alice })).json().accounts;
+    expect(mine).toEqual([expect.objectContaining({ platform: 'tiktok', display_name: 'Alice TT' })]);
+    expect(JSON.stringify(mine)).not.toContain('tt-access-token');
+    const stored = (await pool.query('SELECT tokens_enc FROM social_accounts')).rows[0].tokens_enc;
+    expect(stored).not.toContain('tt-access-token');
+    expect((await app.inject({ method: 'GET', url: '/api/social/accounts', headers: bob })).json().accounts).toEqual([]);
+    expect((await app.inject({ method: 'DELETE', url: `/api/social/accounts/${mine[0].id}`, headers: bob })).statusCode).toBe(404);
   });
 
   it('lets the owner issue, limit and revoke access codes that work as accounts', async () => {
@@ -433,6 +541,97 @@ suite('integration: API + media pipeline', () => {
     detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
     expect(detail.project.status).toBe('completed');
     expect(detail.clips.every((c: any) => c.renders.some((r: any) => r.aspectRatio === '9:16'))).toBe(true);
+
+    // ---- all reels with their caption files in one ZIP
+    const zip = await app.inject({ method: 'GET', url: `/api/projects/${id}/export.zip?aspectRatio=9:16&platform=x`, headers: alice });
+    expect(zip.statusCode).toBe(200);
+    expect(zip.headers['content-type']).toBe('application/zip');
+    const zipPath = path.join(storageDir, 'reels.zip');
+    await fs.writeFile(zipPath, zip.rawPayload);
+    const listing = execFileSync('unzip', ['-t', zipPath]).toString();
+    expect(listing).toContain('No errors detected');
+    const names = execFileSync('zipinfo', ['-1', zipPath]).toString().trim().split('\n');
+    expect(names).toHaveLength(detail.clips.length * 2);
+    expect(names.filter((n) => n.endsWith('.mp4'))).toHaveLength(detail.clips.length);
+    expect(names.map((n) => n.replace(/\.(mp4|txt)$/, '')).sort()).toEqual(names.filter((n) => n.endsWith('.txt')).flatMap((n) => [n.slice(0, -4), n.slice(0, -4)]).sort());
+    expect((await app.inject({ method: 'GET', url: `/api/projects/${id}/export.zip`, headers: await login('zip-mallory@example.com') })).statusCode).toBe(404);
+
+    // ---- publishing a rendered reel: now, scheduled, cancel, retry, and the background sender
+    const { sealTokens } = await import('../packages/server-common/social');
+    const { getConfig: cfgOf } = await import('../packages/server-common/config');
+    const secret = cfgOf().COOKIE_SECRET;
+    const bob = await login('social-bob@example.com');
+    const aliceId = (await pool.query(`SELECT id FROM users WHERE email = 'alice@example.com'`)).rows[0].id;
+    const acct = (await pool.query(
+      `INSERT INTO social_accounts (user_id, platform, external_id, display_name, tokens_enc) VALUES ($1, 'tiktok', 'open-a', 'alice.tt', $2) RETURNING id`,
+      [aliceId, sealTokens(secret, { accessToken: 'tok', expiresAt: Date.now() + 86400_000 })]
+    )).rows[0].id;
+    const reel = detail.clips[0].id;
+    const publish = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: `/api/projects/${id}/clips/${reel}/publish`, headers: alice, payload });
+    expect((await publish({ targets: [{ accountId: acct, caption: 'x'.repeat(2201) }] })).json().error).toBe('CAPTION_TOO_LONG');
+    expect((await publish({ targets: [{ accountId: acct, caption: 'x' }], scheduledAt: new Date(Date.now() + 90 * 86400_000).toISOString() })).json().error).toBe('SCHEDULE_TOO_FAR');
+    expect((await publish({ targets: [{ accountId: acct, caption: 'x' }], scheduledAt: new Date(Date.now() - 3600_000).toISOString() })).json().error).toBe('SCHEDULE_IN_PAST');
+    const bobAcct = (await pool.query(
+      `INSERT INTO social_accounts (user_id, platform, external_id, display_name, tokens_enc)
+       SELECT id, 'tiktok', 'open-b', 'bob', 'x' FROM users WHERE email = 'social-bob@example.com' RETURNING id`
+    )).rows[0].id;
+    // Someone else's account cannot be used, and nothing is half-created.
+    expect((await publish({ targets: [{ accountId: acct, caption: 'ok' }, { accountId: bobAcct, caption: 'x' }] })).json().error).toBe('ACCOUNT_NOT_FOUND');
+    expect((await pool.query('SELECT count(*)::int AS n FROM social_posts')).rows[0].n).toBe(0);
+
+    const later = await publish({ targets: [{ accountId: acct, caption: 'لاحقاً' }], scheduledAt: new Date(Date.now() + 86400_000).toISOString() });
+    expect(later.statusCode, later.body).toBe(201);
+    const laterId = later.json().posts[0].id;
+    expect(later.json().posts[0]).toMatchObject({ status: 'scheduled', platform: 'tiktok', account_name: 'alice.tt' });
+    expect((await app.inject({ method: 'POST', url: `/api/posts/${laterId}/cancel`, headers: bob })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: `/api/posts/${laterId}/cancel`, headers: alice })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: `/api/posts/${laterId}/cancel`, headers: alice })).json().error).toBe('POST_NOT_CANCELLABLE');
+
+    const now = await publish({ targets: [{ accountId: acct, caption: 'الآن #ريلز' }] });
+    const nowId = now.json().posts[0].id;
+    const { publishDuePosts } = await import('../workers/media-worker/socialPublisher');
+    const sent: string[] = [];
+    const ttFetch = (async (input: any, init: any = {}) => {
+      const url = String(input);
+      sent.push(url);
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (/creator_info/.test(url)) return json({ data: { privacy_level_options: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'], creator_username: 'alice.tt' }, error: { code: 'ok' } });
+      if (/video\/init/.test(url)) return json({ data: { publish_id: 'pub-1', upload_url: 'https://upload.example/u' }, error: { code: 'ok' } });
+      if (/upload\.example/.test(url)) { expect(init.body.length).toBeGreaterThan(1000); return new Response(null, { status: 201 }); }
+      if (/status\/fetch/.test(url)) return json({ data: { status: 'PUBLISH_COMPLETE', publicaly_available_post_id: [7123] }, error: { code: 'ok' } });
+      return new Response('{}', { status: 404 });
+    }) as any;
+    const pubDeps = {
+      db: pool, config: cfgOf(), fetch: ttFetch, pollMs: 0,
+      downloadToFile: (key: string, file: string) => fs.copyFile(path.join(storageDir, key), file),
+      mediaUrl: (postId: string) => `${ORIGIN}/api/social/media/${postId}.mp4`,
+    };
+    expect(await publishDuePosts(pubDeps)).toBe(1);
+    expect(await publishDuePosts(pubDeps)).toBe(0); // never sent twice
+    let posts = (await app.inject({ method: 'GET', url: `/api/projects/${id}/posts`, headers: alice })).json().posts;
+    expect(posts.find((p: any) => p.id === nowId)).toMatchObject({ status: 'published', external_url: 'https://www.tiktok.com/@alice.tt/video/7123' });
+    expect(posts.find((p: any) => p.id === laterId).status).toBe('cancelled');
+
+    // A failure is reported with a reason and can be retried by hand.
+    const failing = (await publish({ targets: [{ accountId: acct, caption: 'x' }] })).json().posts[0].id;
+    await publishDuePosts({ ...pubDeps, fetch: (async () => new Response('{"error":"x"}', { status: 401 })) as any });
+    posts = (await app.inject({ method: 'GET', url: '/api/posts', headers: alice })).json().posts;
+    expect(posts.find((p: any) => p.id === failing)).toMatchObject({ status: 'failed', error_code: 'ACCOUNT_RECONNECT_NEEDED' });
+    expect((await app.inject({ method: 'POST', url: `/api/posts/${failing}/retry`, headers: alice })).statusCode).toBe(200);
+    expect((await pool.query('SELECT status FROM social_posts WHERE id = $1', [failing])).rows[0].status).toBe('scheduled');
+    await pool.query(`UPDATE social_posts SET status = 'cancelled' WHERE id = $1`, [failing]);
+
+    // The signed video link works only with a valid signature and only while the post is going out.
+    const { mediaLink } = await import('../packages/server-common/social');
+    const link = new URL(mediaLink(ORIGIN, secret, nowId));
+    expect((await app.inject({ method: 'GET', url: `${link.pathname}?exp=${link.searchParams.get('exp')}&sig=bad` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: link.pathname + link.search })).statusCode).toBe(404); // already published
+    await pool.query(`UPDATE social_posts SET status = 'publishing' WHERE id = $1`, [nowId]);
+    const media = await app.inject({ method: 'GET', url: link.pathname + link.search });
+    expect(media.statusCode).toBe(200);
+    expect(media.headers['content-type']).toBe('video/mp4');
+    expect(media.rawPayload.length).toBeGreaterThan(1000);
+    await pool.query(`UPDATE social_posts SET status = 'published' WHERE id = $1`, [nowId]);
 
     // Nothing new left: the reels stay and the run says so instead of failing.
     await app.inject({ method: 'POST', url: `/api/projects/${id}/more`, headers: { ...alice, 'idempotency-key': 'more-key-0002' }, payload: { count: 2 } });

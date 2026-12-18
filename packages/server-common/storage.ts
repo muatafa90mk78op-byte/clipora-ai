@@ -151,3 +151,23 @@ export async function presignDownload(key: string, filename: string, expiresInSe
     { expiresIn: expiresInSeconds }
   );
 }
+
+/** Streams a stored file, joining its parts when it was stored in pieces. */
+export async function openObjectStream(key: string): Promise<Readable> {
+  const { Readable: R } = await import('node:stream');
+  const store = s3PartStore();
+  const head = await store.get(key);
+  if (head.contentType !== PARTS_MANIFEST_TYPE) return head.body;
+  const chunks: Buffer[] = [];
+  for await (const c of head.body) chunks.push(Buffer.from(c));
+  const manifest = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { parts: number };
+  if (!Number.isInteger(manifest.parts) || manifest.parts < 1 || manifest.parts > 10_000) throw new Error('STORAGE_MANIFEST_INVALID');
+  return R.from(
+    (async function* () {
+      for (let i = 0; i < manifest.parts; i++) {
+        const part = await store.get(`${key}.part${String(i).padStart(4, '0')}`);
+        for await (const c of part.body) yield c;
+      }
+    })()
+  );
+}
