@@ -6,18 +6,18 @@
 @font-face { font-family: Plex; font-weight: 600; src: url(../../apps/web/public/fonts/plex-arabic-600.woff2); }
 @font-face { font-family: Plex; font-weight: 700; src: url(../../apps/web/public/fonts/plex-latin-700.woff2); unicode-range: U+0000-00FF; }
 * { box-sizing: border-box; margin: 0; }
-html, body { width: 1280px; height: 720px; overflow: hidden; background: #0b1220; color: #e9eef7; font-family: Plex, sans-serif; }
+html, body { width: 1280px; height: 720px; overflow: hidden; background: #09090b; color: #f6f1ea; font-family: Plex, sans-serif; }
 .scene { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; display: grid; align-items: center; padding: 0 88px; }
 .scene.on { opacity: 1; }
 .split { grid-template-columns: 1fr 1.7fr; gap: 56px; padding: 0 72px; }
 .copy { display: flex; flex-direction: column; gap: 20px; }
-.num { width: 56px; height: 56px; border-radius: 16px; background: #3dff8b; color: #04210f; font: 800 28px Kufi, Plex; display: grid; place-items: center; }
+.num { width: 56px; height: 56px; border-radius: 16px; background: #ff4d2e; color: #1c0500; font: 800 28px Kufi, Plex; display: grid; place-items: center; }
 h1 { font: 800 50px/1.4 Kufi, Plex; }
 h2 { font: 800 40px/1.45 Kufi, Plex; }
-p.lead { font-size: 22px; line-height: 1.8; color: #9aa6ba; max-width: 30ch; }
-.shot { justify-self: center; border-radius: 18px; overflow: hidden; border: 1px solid rgba(200,215,240,.15); box-shadow: 0 40px 80px -30px rgba(0,0,0,.8); background: #121b2d; position: relative; }
-.shot .bar { height: 30px; background: #172237; display: flex; gap: 7px; align-items: center; padding: 0 14px; direction: ltr; }
-.shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2b3a57; }
+p.lead { font-size: 22px; line-height: 1.8; color: #aca59d; max-width: 30ch; }
+.shot { justify-self: center; border-radius: 18px; overflow: hidden; border: 1px solid rgba(255,236,222,.16); box-shadow: 0 40px 80px -30px rgba(0,0,0,.8); background: #141417; position: relative; }
+.shot .bar { height: 30px; background: #1b1b1f; display: flex; gap: 7px; align-items: center; padding: 0 14px; direction: ltr; }
+.shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #35353b; }
 .shot .vp { position: relative; overflow: hidden; }
 .shot img { position: absolute; transform-origin: 0 0; }
 .on .shot .vp img { animation: drift 6s ease-out forwards; }
@@ -27,15 +27,15 @@ p.lead { font-size: 22px; line-height: 1.8; color: #9aa6ba; max-width: 30ch; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .center { text-align: center; justify-items: center; align-content: center; gap: 22px; }
 .logo { display: flex; gap: 14px; align-items: center; direction: ltr; font: 700 30px Plex; letter-spacing: .04em; }
-.logo b { width: 52px; height: 52px; border-radius: 14px; background: #3dff8b; display: grid; place-items: center; }
-.logo b::after { content: ""; border-left: 16px solid #04210f; border-top: 10px solid transparent; border-bottom: 10px solid transparent; margin-left: 4px; }
+.logo b { width: 52px; height: 52px; border-radius: 14px; background: #ff4d2e; display: grid; place-items: center; }
+.logo b::after { content: ""; border-left: 16px solid #1c0500; border-top: 10px solid transparent; border-bottom: 10px solid transparent; margin-left: 4px; }
 .steps { position: absolute; bottom: 40px; inset-inline: 0; display: flex; justify-content: center; gap: 10px; transition: opacity .4s; }
-.steps i { width: 36px; height: 4px; border-radius: 4px; background: #1f2c44; transition: background .4s; }
-.steps i.on { background: #3dff8b; }
+.steps i { width: 36px; height: 4px; border-radius: 4px; background: #26262b; transition: background .4s; }
+.steps i.on { background: #ff4d2e; }
 .verse { font: 800 56px/1.6 Kufi, Plex; color: #f2c94c; }
-.ref { color: #8893a8; font-size: 20px; }
-.remind { font-size: 28px; color: #e9eef7; }
-.hl { position: absolute; border: 3px solid #3dff8b; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(11,18,32,.35); opacity: 0; transition: opacity .5s .9s; }
+.ref { color: #918a83; font-size: 20px; }
+.remind { font-size: 28px; color: #f6f1ea; }
+.hl { position: absolute; border: 3px solid #ff4d2e; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(9,9,11,.35); opacity: 0; transition: opacity .5s .9s; }
 .on .hl { opacity: 1; }
 </style></head><body>
 <div class="scene center" data-d="4500">
