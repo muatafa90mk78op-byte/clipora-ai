@@ -184,13 +184,13 @@ const NAV = [
   ['#/', '🏠', 'navHome'],
   ['#/projects', '🎬', 'navProjects'],
   ['#/campaigns', '🎯', 'navCampaigns'],
-  ['#/assistant', '✨', 'assistantName'],
+  // The assistant opens from its floating button on every page.
   ['#/settings', '⚙️', 'navSettings'],
   ['#/plans', '💎', 'navPlans'],
 ];
+// User reports open from the control panel (its "reports" card); their count shows on this item.
 const OWNER_NAV = [
   ['#/admin', '🛡️', 'adminPanel'],
-  ['#/admin/reports', '📨', 'navReports'],
 ];
 const isCodeAccount = (u) => /@codes\.clipora\.local$/i.test(u?.email || '');
 
@@ -198,7 +198,7 @@ function navActive(href) {
   const here = location.hash || '#/';
   if (href === '#/') return here === '#/' || here === '';
   if (href === '#/projects') return here.startsWith('#/projects') || here.startsWith('#/p/') || here.startsWith('#/clips');
-  if (href === '#/admin') return here === '#/admin';
+  if (href === '#/admin') return here === '#/admin' || here === '#/admin/reports';
   return here.startsWith(href);
 }
 
@@ -226,7 +226,7 @@ function renderNav() {
       NAV.map((n) => item(n))),
     ...(state.user.isOwner ? [h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navOwner') }),
-      OWNER_NAV.map((n) => item(n, n[0] === '#/admin/reports' && state.openReports ? String(state.openReports) : null)))] : []),
+      OWNER_NAV.map((n) => item(n, n[0] === '#/admin' && state.openReports ? String(state.openReports) : null)))] : []),
     h('div', { class: 'side-plan' },
       h('div', { class: 'side-plan-head' }, h('b', { text: state.user.isOwner ? t('planOwner') : state.user.access?.limited ? t('trialName') : t('planFree') }),
         h('span', { class: `badge ${state.user.access?.ended ? 'failed' : 'completed'}`, text: state.user.access?.ended ? t('trialEnded') : t('codeActive') })),

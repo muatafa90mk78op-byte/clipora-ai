@@ -697,3 +697,9 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 /* «Show more» under paged lists */
 .more-wrap { display: flex; justify-content: center; margin-top: 16px; }
 .more-wrap .btn { min-width: 180px; }
+
+/* Footer reminder: a Quran verse and a request to use the app in what pleases God */
+.footer-faith { max-width: 1180px; margin: -14px auto 0; padding: 0 20px 26px; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 14px; text-align: center; color: var(--muted); font-size: .85rem; }
+.footer-verse { font-family: "Kufi Display", "Plex", serif; color: var(--text); font-size: .95rem; }
+.footer-verse small { color: var(--faint); font-size: .75rem; }
+@media (max-width: 760px) { .footer-faith { padding-bottom: 96px; } }
