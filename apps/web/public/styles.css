@@ -541,3 +541,7 @@ button.chip.on { background: var(--gradient); color: #fff; border-color: transpa
 .badge.campaign { background: rgba(16, 185, 129, .14); color: #34d399; border: 1px solid rgba(16, 185, 129, .35); }
 .wm-preview { display: inline-flex; padding: 12px; border-radius: 12px; border: 1px dashed var(--border-strong); background: repeating-conic-gradient(#2a2d36 0% 25%, #1d2029 0% 50%) 50% / 16px 16px; }
 .wm-preview img { max-width: 220px; max-height: 120px; display: block; }
+.camp-src { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.camp-src .check > span { display: flex; flex-direction: column; gap: 2px; }
+.camp-src .check a { font-size: .82rem; word-break: break-all; }
+.camp-src.done { opacity: .85; background: var(--surface-2, var(--surface)); }

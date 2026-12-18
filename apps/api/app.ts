@@ -396,6 +396,20 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { configured: false, updatedAt: null, preview: null };
   });
 
+  /** The owner's campaign projects with their YouTube video id, so the campaign page can show which sources are done. */
+  app.get('/api/admin/campaign-projects', async (req) => {
+    const user = requireOwner(req);
+    const res = await db.query(
+      `SELECT p.id, p.title, p.status, s.provider_video_id AS video_id,
+              (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count
+         FROM projects p JOIN source_media s ON s.project_id = p.id
+        WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL AND p.settings_json->>'campaign' = $2
+        ORDER BY p.created_at DESC LIMIT 200`,
+      [user.id, ALI_CAMPAIGN]
+    );
+    return { projects: res.rows };
+  });
+
   app.patch('/api/me', async (req) => {
     const user = requireUser(req);
     const { preferredLocale } = z.object({ preferredLocale: z.enum(LOCALES) }).parse(req.body);

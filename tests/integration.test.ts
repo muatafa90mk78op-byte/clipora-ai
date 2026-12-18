@@ -142,6 +142,15 @@ suite('integration: API + media pipeline', () => {
     const shorts = await app.inject({ method: 'POST', url: `/api/projects/${mine.id}/source/url`, headers: owner, payload: { url: 'https://www.youtube.com/shorts/abc123', rightsConfirmed: true } });
     expect(shorts.json().error).toBe('CAMPAIGN_SHORTS_NOT_ALLOWED');
 
+    // The campaign page lists the owner's campaign projects by source video, and only for the owner.
+    const ep = (await app.inject({ method: 'POST', url: '/api/projects', headers: owner,
+      payload: { title: 'حلقة 1', settings: { ...campaign, minDuration: 30, maxDuration: 50, framing: 'fill' } } })).json().project;
+    await pool.query(`INSERT INTO source_media (project_id, provider, provider_video_id, source_url, rights_confirmed) VALUES ($1, 'youtube', 'vW-hzzYDNTA', 'https://youtu.be/vW-hzzYDNTA', TRUE)`, [ep.id]);
+    await pool.query(`INSERT INTO source_media (project_id, provider, provider_video_id, source_url, rights_confirmed) VALUES ($1, 'youtube', 'bxaCRsjbtw4', 'https://youtu.be/bxaCRsjbtw4', TRUE)`, [theirs.id]);
+    expect((await app.inject({ method: 'GET', url: '/api/admin/campaign-projects', headers: other })).statusCode).toBe(403);
+    const listed = (await app.inject({ method: 'GET', url: '/api/admin/campaign-projects', headers: owner })).json().projects;
+    expect(listed.map((p: { video_id: string }) => p.video_id)).toEqual(['vW-hzzYDNTA']);
+
     // Watermark: owner only, PNG only, stored and shown back as a preview.
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAF0lEQVR4nGP4y8BAEiJN9aiGUQ1DSgMAfsz9ATa/hGgAAAAASUVORK5CYII=';
     expect((await app.inject({ method: 'PUT', url: '/api/admin/campaign-watermark', headers: other, payload: { png } })).statusCode).toBe(403);

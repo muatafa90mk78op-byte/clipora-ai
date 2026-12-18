@@ -171,6 +171,7 @@ const NAV = [
   ['#/plans', '💎', 'navPlans'],
 ];
 const OWNER_NAV = [
+  ['#/campaign', '🎯', 'campNav'],
   ['#/admin', '🛡️', 'adminPanel'],
   ['#/admin/reports', '📨', 'navReports'],
 ];
@@ -510,6 +511,75 @@ const ALI_CAMPAIGN = 'ali-alhamed';
 const ALI_TAGS = { tiktok: '@alialhamed.97', instagram: '@alialhamed_97' };
 const campaignCaption = (c, platform) =>
   [`تابع الحساب الرسمي ل ${ALI_TAGS[platform]}`, c.description || c.title || '', ALI_TAGS[platform]].filter(Boolean).join('\n\n');
+
+// The campaign's official source episodes (from its sources file). Reels of 30–50 s, five per episode.
+const ALI_SOURCES = ['vW-hzzYDNTA', 'bxaCRsjbtw4', 'yckICXJvsM4', 'SCLkLjQ62H0', 'SEA19bwzbfA', '4wNOHzoSycA'];
+const ALI_CHANNEL = 'https://www.youtube.com/@alialhamed.97/videos';
+
+/** Owner-only: tick the campaign episodes to clip and start them in one go, each as its own ready-made project. */
+async function renderCampaign() {
+  if (!state.user?.isOwner) { location.hash = '#/'; return; }
+  const [{ projects }, wm] = await Promise.all([
+    api('/api/admin/campaign-projects'),
+    api('/api/admin/campaign-watermark').catch(() => ({ configured: false })),
+  ]);
+  const byVideo = new Map();
+  for (const p of projects) if (p.video_id && !byVideo.has(p.video_id)) byVideo.set(p.video_id, p);
+
+  const boxes = [];
+  const rows = ALI_SOURCES.map((vid, i) => {
+    const url = `https://youtu.be/${vid}`;
+    const done = byVideo.get(vid);
+    const box = h('input', { type: 'checkbox', id: `src-${vid}`, disabled: !!done });
+    if (!done) boxes.push({ box, vid, url, n: i + 1 });
+    return h('div', { class: `camp-src${done ? ' done' : ''}` },
+      h('label', { class: 'check', for: `src-${vid}` }, box,
+        h('span', {},
+          h('b', { text: `${t('campEpisode')} ${i + 1}` }),
+          h('a', { class: 'ltr faint', href: url, target: '_blank', rel: 'noopener', text: url }))),
+      done ? h('div', { class: 'row' }, statusBadge(done.status),
+        done.clip_count ? h('small', { class: 'muted', text: `${done.clip_count} ${t('kpiClips')}` }) : null,
+        h('a', { class: 'btn secondary sm', href: `#/p/${done.id}`, text: t('openProject') })) : null);
+  });
+
+  const osouly = h('input', { type: 'checkbox', id: 'camp-osouly', checked: true });
+  const note = h('small', { class: 'faint' });
+  const start = h('button', { class: 'btn lg', type: 'button', text: `▶ ${t('campStartSelected')}`, disabled: !boxes.length, onclick: async () => {
+    const picked = boxes.filter((b) => b.box.checked);
+    if (!picked.length) { toast(t('campPickOne'), true); return; }
+    if (osouly.checked && !wm.configured) { toast(t('err_WATERMARK_MISSING'), true); return; }
+    start.disabled = true;
+    try {
+      for (const [k, b] of picked.entries()) {
+        note.textContent = `${t('campStarting')} ${k + 1}/${picked.length}…`;
+        const settings = { minDuration: 30, maxDuration: 50, targetCount: 5, aspectRatio: '9:16', captions: true, captionLanguage: 'original',
+          framing: 'fill', autoExport: true, campaign: ALI_CAMPAIGN, osoulyWatermark: osouly.checked };
+        const { project } = await api('/api/projects', { method: 'POST', body: { title: `${t('campTitle')} · ${t('campEpisode')} ${b.n}`, settings } });
+        try {
+          await api(`/api/projects/${project.id}/source/url`, { method: 'POST', body: { url: b.url, rightsConfirmed: true } });
+        } catch (e) { await api(`/api/projects/${project.id}`, { method: 'DELETE' }).catch(() => {}); throw e; }
+        await api(`/api/projects/${project.id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
+      }
+      toast(t('processingStarted'));
+      route();
+    } catch (e) { fail(e); start.disabled = false; note.textContent = ''; }
+  } });
+
+  $app.replaceChildren(
+    h('div', { class: 'card' },
+      h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎯' }),
+        h('div', {}, h('h2', { text: t('campPageTitle') }), h('small', { class: 'muted', text: t('campPageSub') })))),
+      h('div', { class: 'stack' }, rows),
+      h('div', { class: 'campaign-box' },
+        h('label', { class: 'check', for: 'camp-osouly' }, osouly, h('span', { text: t('campOsouly') })),
+        !wm.configured ? h('small', { class: 'campaign-warn' }, h('span', { text: `${t('campNoWatermark')} ` }), h('a', { href: '#/admin', text: t('adminPanel') })) : null,
+        h('small', { class: 'faint', text: t('campQuotaNote') })),
+      h('div', { class: 'stack', style: 'margin-top:14px' }, start, note)),
+    h('div', { class: 'card' },
+      h('h3', { text: t('campMoreTitle') }),
+      h('p', { class: 'muted', text: t('campMoreBody') }),
+      h('a', { class: 'btn secondary sm', href: ALI_CHANNEL, target: '_blank', rel: 'noopener', text: t('campOpenChannel') })));
+}
 
 async function renderProject(id) {
   let data;
@@ -1141,6 +1211,7 @@ async function route() {
     const hash = location.hash || '#/';
     if (hash === '#/admin') return await renderAdmin();
     if (hash === '#/admin/reports') return await renderReports();
+    if (hash === '#/campaign') return await renderCampaign();
     if (hash === '#/projects') return await renderProjectList();
     const listFilter = hash.match(/^#\/projects\?f=([a-z]+)$/);
     if (listFilter) return await renderProjectList(listFilter[1]);
