@@ -737,3 +737,16 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .cap-preview[data-font=ruqaa] span, .cap-preview[data-font=amiri] span { font-size: clamp(1.7rem, 3.6vw, 2.4rem); }
 .cap-preview[data-color=black] span { color: #141414; -webkit-text-stroke-color: #fff; }
 .cap-style .choice-opt span.cap-font-ruqaa, .cap-style .choice-opt span.cap-font-amiri { font-size: 1.3rem; }
+
+/* dhikr reminder: small card on the side, fades in and out by itself */
+.dhikr { position: fixed; z-index: 45; inset-inline-start: 20px; bottom: 24px; max-width: min(360px, calc(100vw - 40px));
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px 14px 12px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border-strong)); box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(8px); transition: opacity .4s ease, transform .4s cubic-bezier(.2,.8,.2,1); }
+.dhikr.in { opacity: 1; transform: none; }
+.dhikr p { font-family: "Cap Amiri", "Amiri", serif; font-size: 1.3rem; line-height: 1.7; color: var(--gold); }
+.dhikr-x { flex: none; width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--faint); cursor: pointer; }
+.dhikr-x:hover { background: var(--surface-2); color: var(--text); }
+.dhikr-x:focus-visible { outline: 2px solid var(--accent); }
+@media (max-width: 760px) { .dhikr { bottom: auto; top: 76px; inset-inline: 16px; max-width: none; transform: translateY(-8px); } .dhikr.in { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dhikr { transition: opacity .2s; transform: none; } }

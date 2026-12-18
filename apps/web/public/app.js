@@ -1687,7 +1687,10 @@ function renderSettings() {
         h('label', { class: 'field' }, h('span', { text: t('themeLabel') }),
           seg(theme, [['dark', `🌙 ${t('themeDark')}`], ['light', `☀️ ${t('themeLight')}`]], (v) => {
             document.documentElement.dataset.theme = v; localStorage.setItem('clipora.theme', v); renderSettings(); })),
-        h('label', { class: 'field', style: 'margin-top:14px' }, h('span', { text: t('interfaceLanguage') }), lang)),
+        h('label', { class: 'field', style: 'margin-top:14px' }, h('span', { text: t('interfaceLanguage') }), lang),
+        h('label', { class: 'check', for: 'dhikr-on', style: 'margin-top:16px' },
+          h('input', { type: 'checkbox', id: 'dhikr-on', checked: dhikrOn(), onchange: (ev) => localStorage.setItem('clipora.dhikr', ev.target.checked ? 'on' : 'off') }),
+          h('span', { text: t('dhikrToggle') }))),
       h('div', { class: 'card span-2' },
         h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '✂️' }),
           h('div', {}, h('h2', { text: t('clipDefaults') }), h('div', { class: 'sub', text: t('clipDefaultsSub') })))),
@@ -1904,6 +1907,39 @@ async function init() {
   window.addEventListener('hashchange', route);
   document.getElementById('assistant-fab').addEventListener('click', () => openAssistant());
   await boot();
+  startDhikr();
+}
+
+// A gentle remembrance every two minutes: a small card on the side that fades away by itself.
+// Arabic text in every interface language; it can be turned off in Settings (on by default).
+const DHIKR = [
+  'اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى سَيِّدِنَا مُحَمَّد',
+  'سُبْحَانَ اللهِ وَبِحَمْدِهِ، سُبْحَانَ اللهِ العَظِيم',
+  'لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَه',
+  'الحَمْدُ لِلَّهِ رَبِّ العَالَمِين',
+  'أَسْتَغْفِرُ اللهَ العَظِيمَ وَأَتُوبُ إِلَيْه',
+  'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِالله',
+  'اللهُ أَكْبَر',
+];
+const DHIKR_EVERY_MS = 2 * 60_000;
+const DHIKR_SHOW_MS = 9_000;
+const dhikrOn = () => localStorage.getItem('clipora.dhikr') !== 'off';
+function showDhikr() {
+  if (!dhikrOn() || document.hidden || document.querySelector('.dhikr')) return;
+  const i = Number(localStorage.getItem('clipora.dhikrIndex') || 0) % DHIKR.length;
+  localStorage.setItem('clipora.dhikrIndex', String(i + 1));
+  const card = h('div', { class: 'dhikr', role: 'status', 'aria-live': 'polite' },
+    h('p', { lang: 'ar', dir: 'rtl', text: DHIKR[i] }),
+    h('button', { type: 'button', class: 'dhikr-x', 'aria-label': t('dhikrClose'), text: '✕', onclick: () => hide() }));
+  let gone = false;
+  const hide = () => { if (gone) return; gone = true; card.classList.remove('in'); setTimeout(() => card.remove(), 400); };
+  document.body.append(card);
+  requestAnimationFrame(() => card.classList.add('in'));
+  setTimeout(hide, DHIKR_SHOW_MS);
+}
+function startDhikr() {
+  setTimeout(showDhikr, 20_000); // the first one shortly after the page opens, then every two minutes
+  setInterval(showDhikr, DHIKR_EVERY_MS);
 }
 
 init().catch(fail);
