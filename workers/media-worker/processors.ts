@@ -5,6 +5,13 @@ import type { Queryable } from '../../apps/api/jobsService';
 import { enqueueProjectJob, type JobQueue } from '../../apps/api/jobsService';
 import type { SupportedLocale } from '../../packages/i18n/locales';
 import { generateAndRankClips, type ClipScoringProvider, type TranscriptSegment } from './clipRanker';
+import {
+  ALI_CAMPAIGN,
+  ALI_CAMPAIGN_RULES,
+  CAMPAIGN_MIN_CLIP_SECONDS,
+  campaignSafeText,
+  mentionsForbiddenTopic,
+} from '../../packages/shared-types/campaigns';
 import { probeMediaFile, renderClipMp4, sha256File } from './mediaPipeline';
 import { buildAssSubtitles, buildCaptionCues } from './captions';
 import type { CaptionTranslator } from './captionTranslator';
@@ -33,9 +40,21 @@ export interface WorkerDeps {
   ffmpegPreset?: string;
   /** Longest side of rendered clips in pixels. */
   renderMaxSide?: number;
+  /** The campaign watermark PNG the owner uploaded, if any. */
+  loadWatermark?: () => Promise<Buffer | null>;
 }
 
 export class PermanentJobError extends Error {}
+
+/** Osouly podcast clips in the campaign must carry its watermark for the whole video. */
+async function campaignWatermark(deps: WorkerDeps, settings: any, dir: string): Promise<string | undefined> {
+  if (settings.campaign !== ALI_CAMPAIGN || settings.osoulyWatermark !== true) return undefined;
+  const png = await deps.loadWatermark?.();
+  if (!png) throw new PermanentJobError('WATERMARK_MISSING');
+  const file = path.join(dir, 'watermark.png');
+  await fs.writeFile(file, png);
+  return file;
+}
 
 /** Whisper reports the language as a name ("arabic") or a code ("ar"); normalise to our codes. */
 export function spokenLanguageCode(language: unknown): string | undefined {
@@ -202,7 +221,8 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   if (!segments.length) throw new PermanentJobError('TRANSCRIPT_MISSING');
 
   const settings = project.settings_json ?? {};
-  const minDuration = clamp(Number(settings.minDuration ?? 20), 5, 180);
+  const campaign = settings.campaign === ALI_CAMPAIGN;
+  const minDuration = clamp(Number(settings.minDuration ?? 20), campaign ? CAMPAIGN_MIN_CLIP_SECONDS : 5, 180);
   const maxDuration = clamp(Number(settings.maxDuration ?? 60), minDuration + 5, 300);
   const targetCount = clamp(Number(settings.targetCount ?? 5), 1, 20);
   const outputLanguage: SupportedLocale = settings.outputLanguage ?? project.preferred_locale ?? 'ar';
@@ -217,6 +237,20 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
     llmProvider: deps.scorer,
     // Long videos are read in slices (about one a minute on the free tier): move the bar from 20% to 80% as they finish.
     onProgress: (done, total) => setJob(db, data.jobId, { progress: 20 + Math.round((60 * done) / total) }),
+    ...(campaign
+      ? {
+          extraRules: ALI_CAMPAIGN_RULES,
+          // Hard rule, not left to the model: anything touching a forbidden topic is dropped.
+          acceptClip: (c) => !mentionsForbiddenTopic(`${c.transcript} ${c.title} ${c.description} ${c.hook ?? ''}`),
+          rewriteClip: (c) => ({
+            ...c,
+            title: campaignSafeText(c.title) ?? '',
+            description: campaignSafeText(c.description) ?? '',
+            rationale: campaignSafeText(c.rationale) ?? '',
+            hook: campaignSafeText(c.hook),
+          }),
+        }
+      : {}),
   });
   await setJob(db, data.jobId, { progress: 80 });
 
@@ -306,7 +340,9 @@ async function renderClipAsset(
     endSeconds: end,
     aspectRatio,
     preset: deps.ffmpegPreset,
-    framing: ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
+    // Campaign: no frame or odd background, the speaker fills the screen.
+    framing: settings.campaign === ALI_CAMPAIGN ? 'fill' : ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
+    watermarkPath: await campaignWatermark(deps, settings, dir),
     maxSide: deps.renderMaxSide,
     captions: captionsFor,
   });

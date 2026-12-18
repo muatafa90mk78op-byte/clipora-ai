@@ -126,6 +126,33 @@ suite('integration: API + media pipeline', () => {
     expect((await app.inject({ method: 'GET', url: '/api/admin/youtube-cookies', headers: owner })).json().configured).toBe(false);
   });
 
+  it('keeps the clipping campaign an owner-only tool: settings, Shorts links and the watermark', async () => {
+    const owner = await login('owner@clipora.local');
+    const other = await login('campaign-other@example.com');
+    const campaign = { campaign: 'ali-alhamed', osoulyWatermark: true };
+
+    // Anyone else's settings never carry the campaign, on create or on update.
+    const theirs = (await app.inject({ method: 'POST', url: '/api/projects', headers: other, payload: { title: 'x', settings: campaign } })).json().project;
+    expect(theirs.settings_json).toMatchObject({ campaign: 'none', osoulyWatermark: false });
+    await app.inject({ method: 'PATCH', url: `/api/projects/${theirs.id}`, headers: other, payload: { settings: campaign } });
+    expect((await pool.query('SELECT settings_json FROM projects WHERE id = $1', [theirs.id])).rows[0].settings_json.campaign).toBe('none');
+
+    const mine = (await app.inject({ method: 'POST', url: '/api/projects', headers: owner, payload: { title: 'حملة', settings: campaign } })).json().project;
+    expect(mine.settings_json).toMatchObject(campaign);
+    const shorts = await app.inject({ method: 'POST', url: `/api/projects/${mine.id}/source/url`, headers: owner, payload: { url: 'https://www.youtube.com/shorts/abc123', rightsConfirmed: true } });
+    expect(shorts.json().error).toBe('CAMPAIGN_SHORTS_NOT_ALLOWED');
+
+    // Watermark: owner only, PNG only, stored and shown back as a preview.
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAF0lEQVR4nGP4y8BAEiJN9aiGUQ1DSgMAfsz9ATa/hGgAAAAASUVORK5CYII=';
+    expect((await app.inject({ method: 'PUT', url: '/api/admin/campaign-watermark', headers: other, payload: { png } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: '/api/admin/campaign-watermark', headers: owner, payload: { png: 'data:image/png;base64,' + Buffer.from('<svg onload=alert(1)>'.repeat(4)).toString('base64') } })).json().error).toBe('WATERMARK_INVALID');
+    const saved = await app.inject({ method: 'PUT', url: '/api/admin/campaign-watermark', headers: owner, payload: { png } });
+    expect(saved.json()).toMatchObject({ configured: true, preview: png });
+    expect((await app.inject({ method: 'GET', url: '/api/admin/campaign-watermark', headers: owner })).json().preview).toBe(png);
+    await app.inject({ method: 'DELETE', url: '/api/admin/campaign-watermark', headers: owner });
+    expect((await app.inject({ method: 'GET', url: '/api/admin/campaign-watermark', headers: owner })).json().configured).toBe(false);
+  });
+
   it('lets the owner issue, limit and revoke access codes that work as accounts', async () => {
     const owner = await login('owner@clipora.local');
     const other = await login('mallory2@example.com');

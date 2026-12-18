@@ -10,12 +10,16 @@ import { Transform, type Readable } from 'node:stream';
 import { z } from 'zod';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
+import { ALI_CAMPAIGN, CAMPAIGNS, isShortsUrl } from '../../packages/shared-types/campaigns';
 import type { AppConfig } from '../../packages/server-common/config';
 import type { VerifiedGoogleProfile } from './authGoogle';
 import {
+  CAMPAIGN_WATERMARK_SECRET,
   YOUTUBE_COOKIES_SECRET,
   deleteSecret,
+  loadSecret,
   normalizeYoutubeCookies,
+  parseWatermarkPng,
   saveSecret,
   secretStatus,
 } from '../../packages/server-common/secrets';
@@ -74,6 +78,9 @@ const SettingsSchema = z
     captionLanguage: z.enum(['original', ...LOCALES]).default('original'),
     framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
     hookTitle: z.boolean().default(false), // kept for old saved settings; nothing is drawn over the video
+    // Owner-only clipping campaign (rules + captions + optional Osouly watermark); ignored for other users.
+    campaign: z.enum(CAMPAIGNS).default('none'),
+    osoulyWatermark: z.boolean().default(false),
     autoExport: z.boolean().default(true),
   })
   .strict()
@@ -277,6 +284,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   const isOwner = (user: SessionUser) => user.role === 'admin' || user.email === config.OWNER_EMAIL;
+  /** Campaign mode is the owner's tool: anyone else's settings never carry it. */
+  const ownerOnlySettings = <T extends { campaign?: string; osoulyWatermark?: boolean }>(user: SessionUser, settings: T): T =>
+    isOwner(user) ? settings : { ...settings, campaign: 'none', osoulyWatermark: false };
   const requireOwner = (req: FastifyRequest): SessionUser => {
     const user = requireUser(req);
     if (!isOwner(user)) throw new HttpError(403, 'OWNER_ONLY');
@@ -352,6 +362,38 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     requireOwner(req);
     await deleteSecret(db, YOUTUBE_COOKIES_SECRET);
     return { configured: false, updatedAt: null };
+  });
+
+  // ---------- owner settings: campaign watermark (Osouly podcast logo, PNG) ----------
+  app.get('/api/admin/campaign-watermark', async (req) => {
+    requireOwner(req);
+    const status = await secretStatus(db, CAMPAIGN_WATERMARK_SECRET);
+    if (!status.configured) return { ...status, preview: null };
+    const b64 = await loadSecret(db, config.COOKIE_SECRET, CAMPAIGN_WATERMARK_SECRET);
+    return { ...status, preview: b64 ? `data:image/png;base64,${b64}` : null };
+  });
+
+  app.put('/api/admin/campaign-watermark', { bodyLimit: 2_200_000 }, async (req) => {
+    const user = requireOwner(req);
+    const { png } = z.object({ png: z.string().min(40).max(2_100_000) }).parse(req.body);
+    let bytes: Buffer;
+    try {
+      bytes = parseWatermarkPng(png);
+    } catch {
+      throw new HttpError(400, 'WATERMARK_INVALID');
+    }
+    await saveSecret(db, config.COOKIE_SECRET, CAMPAIGN_WATERMARK_SECRET, bytes.toString('base64'));
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type) VALUES ($1, 'CAMPAIGN_WATERMARK_UPDATED', 'app_secret')`,
+      [user.id]
+    );
+    return { ...(await secretStatus(db, CAMPAIGN_WATERMARK_SECRET)), preview: `data:image/png;base64,${bytes.toString('base64')}` };
+  });
+
+  app.delete('/api/admin/campaign-watermark', async (req) => {
+    requireOwner(req);
+    await deleteSecret(db, CAMPAIGN_WATERMARK_SECRET);
+    return { configured: false, updatedAt: null, preview: null };
   });
 
   app.patch('/api/me', async (req) => {
@@ -536,7 +578,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post('/api/projects', async (req, reply) => {
     const user = requireUser(req);
     const body = CreateProjectSchema.parse(req.body);
-    const settings = SettingsSchema.parse(body.settings ?? {});
+    const settings = ownerOnlySettings(user, SettingsSchema.parse(body.settings ?? {}));
     const res = await db.query(
       `INSERT INTO projects (owner_user_id, title, settings_json) VALUES ($1, $2, $3::jsonb)
        RETURNING id, title, status, settings_json, created_at`,
@@ -578,7 +620,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const body = z.object({ title: z.string().trim().min(1).max(200).optional(), settings: SettingsSchema.optional() }).parse(req.body);
     await db.query(
       `UPDATE projects SET title = COALESCE($2, title), settings_json = COALESCE($3::jsonb, settings_json), updated_at = NOW() WHERE id = $1`,
-      [project.id, body.title ?? null, body.settings ? JSON.stringify(body.settings) : null]
+      [project.id, body.title ?? null, body.settings ? JSON.stringify(ownerOnlySettings(user, body.settings)) : null]
     );
     return { ok: true };
   });
@@ -605,6 +647,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     assertEditable(project);
     const body = z.object({ url: z.string().max(2048), rightsConfirmed: z.literal(true) }).parse(req.body);
 
+    // Campaign sources must be full videos (its terms forbid YouTube Shorts).
+    if (project.settings_json?.campaign === ALI_CAMPAIGN && isShortsUrl(body.url)) throw new HttpError(400, 'CAMPAIGN_SHORTS_NOT_ALLOWED');
     let source;
     try {
       source = await validateMediaUrl(body.url);

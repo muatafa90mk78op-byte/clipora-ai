@@ -128,6 +128,12 @@ export async function generateAndRankClips(params: {
   llmProvider: ClipScoringProvider;
   /** Called after each slice of the transcript is read (done, total). */
   onProgress?: (done: number, total: number) => Promise<void> | void;
+  /** Campaign rules the editor model must follow (they override its defaults). */
+  extraRules?: string;
+  /** Hard filter after the model: clips it rejects are never kept (e.g. a forbidden topic in the transcript). */
+  acceptClip?: (clip: RankedClip) => boolean;
+  /** Last rewrite of a kept clip's text fields (e.g. campaign-safe wording). */
+  rewriteClip?: (clip: RankedClip) => RankedClip;
 }): Promise<RankedClip[]> {
   const segments = params.segments.filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.text?.trim());
   if (!segments.length) return [];
@@ -146,6 +152,7 @@ export async function generateAndRankClips(params: {
       maxClips: perChunk,
       minDuration: params.minDuration,
       maxDuration: params.maxDuration,
+      ...(params.extraRules ? { campaignRules: params.extraRules } : {}),
       lines: chunk.map((s) => [round1(s.start), round1(s.end), s.text.trim()]),
     });
     try {
@@ -154,7 +161,9 @@ export async function generateAndRankClips(params: {
         const snapped = snapToLines(clip, chunk, params.minDuration, params.maxDuration);
         if (!snapped) continue;
         const breakdown = sanitizeBreakdown(snapped.breakdown);
-        const ready = { ...snapped, hook: sanitizeHook(snapped.hook), breakdown };
+        let ready: RankedClip = { ...snapped, hook: sanitizeHook(snapped.hook), breakdown };
+        if (params.acceptClip && !params.acceptClip(ready)) continue;
+        if (params.rewriteClip) ready = params.rewriteClip(ready);
         found.push({ ...ready, score: weightedScore(ready) });
       }
     } catch (err) {

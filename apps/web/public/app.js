@@ -501,6 +501,16 @@ function scoreBars(b) {
   }));
 }
 
+/** The saved settings the API accepts (optionally only some keys), so a partial save never drops the others. */
+const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'framing', 'autoExport', 'campaign', 'osoulyWatermark'];
+const settingsFrom = (s, keys = SETTING_KEYS) => Object.fromEntries(keys.filter((k) => s[k] !== undefined && s[k] !== null).map((k) => [k, s[k]]));
+
+// Ali Al-Hamed clipping campaign (owner tool). Caption: the follow line first, tagging the official account.
+const ALI_CAMPAIGN = 'ali-alhamed';
+const ALI_TAGS = { tiktok: '@alialhamed.97', instagram: '@alialhamed_97' };
+const campaignCaption = (c, platform) =>
+  [`تابع الحساب الرسمي ل ${ALI_TAGS[platform]}`, c.description || c.title || '', ALI_TAGS[platform]].filter(Boolean).join('\n\n');
+
 async function renderProject(id) {
   let data;
   try {
@@ -521,13 +531,36 @@ async function renderProject(id) {
   } });
   const header = h('div', { class: 'card' },
     h('div', { class: 'row between' },
-      h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: `→ ${t('back')}` }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status)),
+      h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: `→ ${t('back')}` }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status),
+        s.campaign === ALI_CAMPAIGN ? h('span', { class: 'badge campaign', text: `🎯 ${t('campBadge')}` }) : null),
       del),
     project.status !== 'draft' ? stepper(project.status, latestJob?.progress) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
     latestJob?.error_code && latestJob.status !== 'completed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(latestJob.error_code) })) : null);
 
   // ---- source
   const rights = h('input', { type: 'checkbox', id: 'rights' });
+  // ---- owner-only: clip under the Ali Al-Hamed campaign terms
+  const owner = Boolean(state.user?.isOwner);
+  const wmStatus = owner ? await api('/api/admin/campaign-watermark').catch(() => ({ configured: false })) : { configured: false };
+  const campBox = h('input', { type: 'checkbox', id: 'campaign', checked: s.campaign === ALI_CAMPAIGN });
+  const osoulyBox = h('input', { type: 'checkbox', id: 'osouly', checked: s.osoulyWatermark === true });
+  const campaignSettings = () => owner
+    ? { campaign: campBox.checked ? ALI_CAMPAIGN : 'none', osoulyWatermark: campBox.checked && osoulyBox.checked }
+    : {};
+  const osoulyRow = h('div', { class: 'campaign-sub' },
+    h('label', { class: 'check', for: 'osouly' }, osoulyBox, h('span', { text: t('campOsouly') })),
+    !wmStatus.configured ? h('small', { class: 'campaign-warn' }, h('span', { text: `${t('campNoWatermark')} ` }), h('a', { href: '#/admin', text: t('adminPanel') })) : null);
+  const campaignCard = owner ? h('div', { class: 'campaign-box' },
+    h('label', { class: 'check', for: 'campaign' }, campBox, h('span', {}, h('b', { text: `🎯 ${t('campTitle')}` }), h('small', { class: 'faint', text: t('campSub') }))),
+    osoulyRow,
+    h('details', { class: 'campaign-rules' },
+      h('summary', { text: t('campAuto') }),
+      h('ul', {}, ['campA1', 'campA2', 'campA3', 'campA4', 'campA5', 'campA6'].map((k) => h('li', { text: t(k) })))),
+    h('details', { class: 'campaign-rules' },
+      h('summary', { text: t('campManual') }),
+      h('ul', {}, ['campM1', 'campM2', 'campM3', 'campM4', 'campM5'].map((k) => h('li', { text: t(k) }))))) : null;
+  const syncCampaign = () => { osoulyRow.hidden = !campBox.checked; };
+  campBox.addEventListener('change', syncCampaign); syncCampaign();
   const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.youtube.com/watch?v=…', value: source?.source_url || '' });
   const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
   const fileLabel = h('small', { text: t('dropHint') });
@@ -551,8 +584,10 @@ async function renderProject(id) {
   const uploadNote = h('small', { class: 'faint' });
   const saveAndStart = h('button', { class: 'btn', style: 'width:100%', disabled: busy, text: `▶ ${source ? t('saveAndRestart') : t('saveAndStart')}`, onclick: async () => {
     if (!rights.checked) { toast(t('rightsConfirm'), true); return; }
+    if (owner && campBox.checked && osoulyBox.checked && !wmStatus.configured) { toast(t('err_WATERMARK_MISSING'), true); return; }
     saveAndStart.disabled = true;
     try {
+      if (owner) await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: { ...settingsFrom(s), ...campaignSettings() } } });
       if (mode === 'file') {
         if (!fileInput.files[0]) { toast(t('dropTitle'), true); saveAndStart.disabled = false; return; }
         uploadNote.textContent = t('uploading');
@@ -583,6 +618,7 @@ async function renderProject(id) {
       h('span', { class: 'ltr', text: source.provider === 'upload' ? source.original_filename : source.source_url })) : null,
     h('div', { class: 'tabs' }, tabLink, tabFile),
     linkPane, filePane,
+    campaignCard,
     h('label', { class: 'check', for: 'rights', style: 'margin:14px 0' }, rights, h('span', { text: t('rightsConfirm') })),
     h('div', { class: 'stack' }, saveAndStart, retry, uploadNote));
 
@@ -616,7 +652,7 @@ async function renderProject(id) {
         await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: {
           minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
           aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
-          framing: framing.value, autoExport: autoExport.checked } } });
+          framing: framing.value, autoExport: autoExport.checked, ...settingsFrom(s, ['campaign', 'osoulyWatermark']), ...campaignSettings() } } });
         toast(`✓ ${t('saved')}`);
       } catch (e) { fail(e); }
     } }));
@@ -669,6 +705,8 @@ async function renderProject(id) {
           c.transcript ? h('p', { text: c.transcript }) : null) : null,
         h('div', { class: 'clip-actions' },
           shown ? h('a', { class: 'btn sm', href: downloadUrl(c, shown), text: `⬇ ${t('downloadReel')} ${shown}` }) : null,
+          s.campaign === ALI_CAMPAIGN ? h('button', { class: 'btn ghost sm', type: 'button', text: `📋 ${t('copyCaptionTiktok')}`, onclick: () => copy(campaignCaption(c, 'tiktok')) }) : null,
+          s.campaign === ALI_CAMPAIGN ? h('button', { class: 'btn ghost sm', type: 'button', text: `📋 ${t('copyCaptionInstagram')}`, onclick: () => copy(campaignCaption(c, 'instagram')) }) : null,
           c.renders.filter((r) => r.aspectRatio !== shown).map((r) => h('a', { class: 'btn ghost sm', href: downloadUrl(c, r.aspectRatio), text: `⬇ ${r.aspectRatio}` })),
           h('span', { class: 'grow' }),
           pick, exportBtn)));
@@ -712,10 +750,11 @@ async function renderProject(id) {
 // ---------------- owner panel ----------------
 async function renderAdmin() {
   if (!state.user.isOwner) { location.hash = '#/'; return; }
-  const [{ codes }, yt, ov] = await Promise.all([
+  const [{ codes }, ov, yt, wm] = await Promise.all([
     api('/api/admin/codes'),
     api('/api/admin/overview').catch(() => null),
     api('/api/admin/youtube-cookies').catch(() => ({ configured: false, updatedAt: null })),
+    api('/api/admin/campaign-watermark').catch(() => ({ configured: false, updatedAt: null, preview: null })),
   ]);
 
   // ---- create code
@@ -770,6 +809,27 @@ async function renderAdmin() {
     catch (e) { fail(e); saveCookies.disabled = false; }
   } });
 
+  // ---- campaign watermark (Osouly podcast logo)
+  const wmFile = h('input', { type: 'file', accept: 'image/png' });
+  const wmCard = h('div', { class: 'card' },
+    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🏷️' }),
+      h('div', {}, h('h2', { text: t('wmTitle') }), h('div', { class: 'sub', text: t('wmHelp') })))),
+    h('div', { class: `alert ${wm.configured ? 'ok' : 'info'}`, style: 'margin-bottom:14px' },
+      h('span', { text: wm.configured ? `${t('wmOn')} · ${t('ytUpdated')}: ${new Date(wm.updatedAt).toLocaleString(state.locale)}` : t('wmOff') })),
+    wm.preview ? h('div', { class: 'wm-preview' }, h('img', { src: wm.preview, alt: t('wmTitle') })) : null,
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('span', { class: 'muted', text: t('wmChoose') }), h('div', { class: 'grow' }, wmFile)),
+    wm.configured ? h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn danger', text: t('wmDelete'), onclick: async () => {
+      try { await api('/api/admin/campaign-watermark', { method: 'DELETE' }); renderAdmin(); } catch (e) { fail(e); }
+    } })) : null);
+  wmFile.addEventListener('change', async () => {
+    const f = wmFile.files[0];
+    if (!f) return;
+    if (f.type !== 'image/png' || f.size > 1.5 * 1024 * 1024) return toast(t('err_WATERMARK_INVALID'), true);
+    const png = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
+    try { await api('/api/admin/campaign-watermark', { method: 'PUT', body: { png } }); toast(`✓ ${t('saved')}`); renderAdmin(); }
+    catch (e) { fail(e); }
+  });
+
   $app.replaceChildren(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('adminPanel') }), h('p', { text: t('adminSub') }))),
     ov ? h('div', { class: 'kpis four' },
@@ -794,7 +854,8 @@ async function renderAdmin() {
       h('div', { class: 'row', style: 'margin-top:12px' }, saveCookies,
         yt.configured ? h('button', { class: 'btn danger', text: t('ytDelete'), onclick: async () => {
           try { await api('/api/admin/youtube-cookies', { method: 'DELETE' }); renderAdmin(); } catch (e) { fail(e); }
-        } }) : null))
+        } }) : null)),
+    wmCard
   );
 }
 

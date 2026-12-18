@@ -529,3 +529,15 @@ button.chip.on { background: var(--gradient); color: #fff; border-color: transpa
   .reveal { opacity: 1; transform: none; }
   .btn:hover, .feature:hover, .assistant-fab:hover { transform: none; }
 }
+
+/* ---- clipping campaign (owner) ---- */
+.campaign-box { margin-top: 16px; padding: 16px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface-2, var(--surface)); display: flex; flex-direction: column; gap: 8px; }
+.campaign-box .check > span { display: flex; flex-direction: column; gap: 2px; }
+.campaign-sub { padding-inline-start: 32px; display: flex; flex-direction: column; gap: 6px; }
+.campaign-warn { color: var(--warn, #f5b74e); }
+.campaign-warn a { color: inherit; text-decoration: underline; }
+.campaign-rules summary { cursor: pointer; color: var(--muted); font-size: .88rem; padding: 4px 0; }
+.campaign-rules ul { margin: 8px 0 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; font-size: .88rem; color: var(--muted); }
+.badge.campaign { background: rgba(16, 185, 129, .14); color: #34d399; border: 1px solid rgba(16, 185, 129, .35); }
+.wm-preview { display: inline-flex; padding: 12px; border-radius: 12px; border: 1px dashed var(--border-strong); background: repeating-conic-gradient(#2a2d36 0% 25%, #1d2029 0% 50%) 50% / 16px 16px; }
+.wm-preview img { max-width: 220px; max-height: 120px; display: block; }

@@ -60,6 +60,8 @@ export async function renderClipMp4(params: {
   maxSide?: number;
   /** Builds ASS subtitle text for the output size; when given, captions are burned into the video. */
   captions?: (width: number, height: number) => string | null;
+  /** A PNG shown in the top-right corner for the whole clip (campaign watermark). */
+  watermarkPath?: string;
 }): Promise<void> {
   const duration = params.endSeconds - params.startSeconds;
   if (duration <= 0 || duration > 600) throw new Error('INVALID_CLIP_DURATION');
@@ -80,6 +82,21 @@ export async function renderClipMp4(params: {
     vfFilter += `,ass=${assPath}`;
   }
 
+  // With a watermark: frame the video, overlay the logo top-right, then burn captions on top of both.
+  const wm = params.watermarkPath;
+  const filterArgs = wm
+    ? (() => {
+        const [frame, subs] = splitAss(vfFilter);
+        const wmW = even(dims.w * 0.22);
+        const margin = Math.round(dims.w * 0.04);
+        return [
+          '-filter_complex',
+          `[0:v]${frame}[base];[1:v]scale=${wmW}:-1,format=rgba[wm];[base][wm]overlay=W-w-${margin}:${margin}:eof_action=repeat${subs ? ',' + subs : ''}[v]`,
+          '-map', '[v]', '-map', '0:a?',
+        ];
+      })()
+    : ['-vf', vfFilter];
+
   try {
     await execFileAsync(
       'ffmpeg',
@@ -88,7 +105,10 @@ export async function renderClipMp4(params: {
         '-ss', params.startSeconds.toFixed(3),
         '-t', duration.toFixed(3),
         ...safeInput(params.inputPath),
-        '-vf', vfFilter,
+        // Our own validated PNG (owner upload): image2 demuxer, looped for the whole clip.
+        ...(wm ? ['-loop', '1', '-f', 'image2', '-i', wm] : []),
+        ...filterArgs,
+        ...(wm ? ['-shortest'] : []),
         '-c:v', 'libx264',
         '-preset', params.preset ?? 'medium',
         '-threads', '2',
@@ -106,6 +126,12 @@ export async function renderClipMp4(params: {
 }
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
+/** Separates a trailing ",ass=…" captions filter from the framing chain. */
+function splitAss(vf: string): [string, string | undefined] {
+  const i = vf.lastIndexOf(',ass=');
+  return i < 0 ? [vf, undefined] : [vf.slice(0, i), vf.slice(i + 1)];
+}
 
 /** Output size for an aspect ratio, scaled so the longest side is at most maxSide (default 1920). */
 export function outputDimensions(aspectRatio: '9:16' | '16:9' | '1:1' | '4:5', maxSide = 1920): { w: number; h: number } {
