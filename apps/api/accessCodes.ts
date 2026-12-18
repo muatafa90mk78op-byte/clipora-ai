@@ -42,24 +42,53 @@ const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 export async function createAccessCode(
   db: Queryable,
   masterSecret: string,
-  params: { label: string; expiresAt: Date | null; createdBy: string }
-): Promise<{ id: string; code: string }> {
+  params: { label: string; expiresAt: Date | null; createdBy: string; idempotencyKey?: string | null }
+): Promise<{ id: string; code: string; deduplicated?: boolean }> {
+  const key = params.idempotencyKey ?? null;
+  const existing = async () => {
+    if (!key) return null;
+    const row = (
+      await db.query(`SELECT id, code_ciphertext FROM access_codes WHERE created_by = $1 AND idempotency_key = $2`, [params.createdBy, key])
+    ).rows[0];
+    return row ? { id: row.id as string, code: decryptSecret(masterSecret, row.code_ciphertext), deduplicated: true } : null;
+  };
+  const before = await existing();
+  if (before) return before;
+
   const code = generateAccessCode();
-  const user = await db.query(
-    `INSERT INTO users (display_name, email, role) VALUES ($1, $2, 'user') RETURNING id`,
-    [params.label.slice(0, 100), `code-${crypto.randomUUID()}@codes.clipora.local`]
-  );
-  const userId = user.rows[0].id;
-  const row = await db.query(
-    `INSERT INTO access_codes (user_id, code_hash, code_ciphertext, label, expires_at, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [userId, hashAccessCode(code), encryptSecret(masterSecret, code), params.label, params.expiresAt, params.createdBy]
-  );
-  await db.query(
-    `INSERT INTO auth_identities (user_id, provider, provider_subject, verified_email) VALUES ($1, 'access_code', $2, TRUE)`,
-    [userId, row.rows[0].id]
-  );
-  return { id: row.rows[0].id, code };
+  try {
+    // One statement = all or nothing: the account, the code and its sign-in identity are made together.
+    const row = await db.query(
+      `WITH u AS (
+         INSERT INTO users (display_name, email, role) VALUES ($1, $2, 'user') RETURNING id
+       ), c AS (
+         INSERT INTO access_codes (user_id, code_hash, code_ciphertext, label, expires_at, created_by, idempotency_key)
+         SELECT u.id, $3, $4, $5, $6, $7, $8 FROM u RETURNING id, user_id
+       ), i AS (
+         INSERT INTO auth_identities (user_id, provider, provider_subject, verified_email)
+         SELECT c.user_id, 'access_code', c.id::text, TRUE FROM c
+       )
+       SELECT id FROM c`,
+      [
+        params.label.slice(0, 100),
+        `code-${crypto.randomUUID()}@codes.clipora.local`,
+        hashAccessCode(code),
+        encryptSecret(masterSecret, code),
+        params.label,
+        params.expiresAt,
+        params.createdBy,
+        key,
+      ]
+    );
+    return { id: row.rows[0].id, code };
+  } catch (e) {
+    // Two identical requests at the same moment: the second one returns the first one's code.
+    if ((e as { code?: string }).code === '23505') {
+      const raced = await existing();
+      if (raced) return raced;
+    }
+    throw e;
+  }
 }
 
 /** Returns the user id for a valid, active code, or null. */

@@ -462,7 +462,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const body = z.object({ label: z.string().trim().min(1).max(100), expiresAt: ExpirySchema.default(null) }).parse(req.body);
     const expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
     if (expiresAt && expiresAt.getTime() <= Date.now()) throw new HttpError(400, 'EXPIRY_IN_PAST');
-    const created = await createAccessCode(db, config.COOKIE_SECRET, { label: body.label, expiresAt, createdBy: owner.id });
+    const header = req.headers['idempotency-key'];
+    const idempotencyKey = typeof header === 'string' && /^[A-Za-z0-9_.:-]{8,128}$/.test(header) ? header : null;
+    const created = await createAccessCode(db, config.COOKIE_SECRET, { label: body.label, expiresAt, createdBy: owner.id, idempotencyKey });
+    if (created.deduplicated) return reply.code(200).send({ id: created.id, code: created.code });
     await db.query(
       `INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'ACCESS_CODE_CREATED', 'access_code', $2)`,
       [owner.id, created.id]

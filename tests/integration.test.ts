@@ -516,6 +516,24 @@ suite('integration: API + media pipeline', () => {
     expect(again.statusCode).toBe(304);
   });
 
+  it('makes one access code per request, even when the request is sent twice', async () => {
+    const owner = await login('owner@clipora.local');
+    const headers = { ...owner, 'idempotency-key': 'code-request-12345' };
+    const send = () => app.inject({ method: 'POST', url: '/api/admin/codes', headers, payload: { label: 'Twice' } });
+    const [a, b] = await Promise.all([send(), send()]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 201]);
+    expect(a.json().code).toBe(b.json().code);
+    const again = await send();
+    expect(again.statusCode).toBe(200);
+    expect(again.json().id).toBe(a.json().id);
+    expect((await pool.query(`SELECT COUNT(*)::int AS n FROM access_codes WHERE label = 'Twice'`)).rows[0].n).toBe(1);
+    expect((await pool.query(`SELECT COUNT(*)::int AS n FROM users WHERE display_name = 'Twice'`)).rows[0].n).toBe(1);
+    // Without a key, each click is a new code (as before).
+    const plain = await app.inject({ method: 'POST', url: '/api/admin/codes', headers: owner, payload: { label: 'Twice' } });
+    expect(plain.statusCode).toBe(201);
+    expect(plain.json().code).not.toBe(a.json().code);
+  });
+
   it('blocks cross-origin state-changing requests (CSRF)', async () => {
     const alice = await login('alice@example.com');
     const res = await app.inject({

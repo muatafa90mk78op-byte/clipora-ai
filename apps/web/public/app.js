@@ -1308,13 +1308,16 @@ async function renderAdmin() {
   const duration = h('select', {}, [['life', 'durLifetime'], ['7', 'dur7'], ['30', 'dur30'], ['90', 'dur90'], ['182', 'dur180'], ['365', 'dur365']]
     .map(([v, k]) => h('option', { value: v, text: t(k) })));
   const reveal = h('div');
+  // One key per code being made: a double click or a retry after a network error returns the same code.
+  let codeKey = crypto.randomUUID();
   const createBtn = h('button', { class: 'btn', text: `＋ ${t('createCode')}`, onclick: async () => {
     if (!label.value.trim()) return flagEmpty(label);
     createBtn.disabled = true;
     try {
       const days = duration.value === 'life' ? null : Number(duration.value);
       const expiresAt = days ? new Date(Date.now() + days * 86400_000).toISOString() : null;
-      const { code } = await api('/api/admin/codes', { method: 'POST', body: { label: label.value.trim(), expiresAt } });
+      const { code } = await api('/api/admin/codes', { method: 'POST', headers: { 'Idempotency-Key': codeKey }, body: { label: label.value.trim(), expiresAt } });
+      codeKey = crypto.randomUUID();
       await renderAdmin();
       document.getElementById('code-reveal')?.replaceChildren(codeReveal(code, label.value.trim()));
     } catch (e) { fail(e); createBtn.disabled = false; }
