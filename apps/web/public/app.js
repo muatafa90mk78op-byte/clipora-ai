@@ -338,6 +338,7 @@ async function renderLanding() {
     h('section', { class: 'hero' },
       h('div', {},
         h('h1', { text: t('tagline') }),
+        h('div', { class: 'hero-track', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('b')),
         h('p', { class: 'lead', text: t('landingLead') }),
         h('div', { class: 'hero-cta' },
           h('button', { class: 'btn lg', text: t('getStarted'), onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }),
