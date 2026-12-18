@@ -498,6 +498,23 @@ suite('integration: API + media pipeline', () => {
     expect(fakePdf.statusCode).toBe(400);
   });
 
+  it('caches site files by version and lets browsers reuse the translations', async () => {
+    const page = await app.inject({ method: 'GET', url: '/' });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['cache-control']).toBe('no-cache');
+    const script = page.body.match(/src="(\/app\.js\?v=[0-9a-f]{12})"/)?.[1];
+    expect(script).toBeTruthy();
+    const js = await app.inject({ method: 'GET', url: script!, headers: { 'accept-encoding': 'identity' } });
+    expect(js.statusCode).toBe(200);
+    expect(js.headers['cache-control']).toContain('immutable');
+    expect((await app.inject({ method: 'GET', url: '/projects/anything' })).body).toBe(page.body);
+
+    const i18n = await app.inject({ method: 'GET', url: '/api/i18n' });
+    expect(i18n.json().dictionary.ar.loadMore).toBe('عرض المزيد');
+    const again = await app.inject({ method: 'GET', url: '/api/i18n', headers: { 'if-none-match': i18n.headers.etag as string } });
+    expect(again.statusCode).toBe(304);
+  });
+
   it('blocks cross-origin state-changing requests (CSRF)', async () => {
     const alice = await login('alice@example.com');
     const res = await app.inject({

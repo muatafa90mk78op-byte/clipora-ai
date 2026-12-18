@@ -15,6 +15,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY packages ./packages
 COPY apps ./apps
 COPY workers ./workers
+# Pre-compress the web app once at build time (Brotli + gzip): smaller downloads, no CPU spent per request.
+RUN node -e "const fs=require('fs'),z=require('zlib'),p=require('path');(function w(d){for(const f of fs.readdirSync(d)){const x=p.join(d,f);if(fs.statSync(x).isDirectory())w(x);else if(/\\.(js|css|html|svg|json|txt)$/.test(f)){const b=fs.readFileSync(x);fs.writeFileSync(x+'.br',z.brotliCompressSync(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:11}}));fs.writeFileSync(x+'.gz',z.gzipSync(b,{level:9}));}}})('apps/web/public')"
 COPY infra/migrate.ts ./infra/migrate.ts
 COPY infra/migrations ./infra/migrations
 

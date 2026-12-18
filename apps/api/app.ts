@@ -4,6 +4,7 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Transform, type Readable } from 'node:stream';
@@ -198,7 +199,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // ---------- public ----------
   app.get('/api/health', async () => ({ ok: true }));
 
-  app.get('/api/i18n', async () => ({ locales: LOCALE_CONFIG, dictionary: UI_DICTIONARY }));
+  // The translations only change with a deploy: an ETag lets browsers reuse their copy (304, no body).
+  const i18nBody = JSON.stringify({ locales: LOCALE_CONFIG, dictionary: UI_DICTIONARY });
+  const i18nTag = `"${crypto.createHash('sha256').update(i18nBody).digest('hex').slice(0, 16)}"`;
+  app.get('/api/i18n', async (req, reply) => {
+    reply.header('ETag', i18nTag).header('Cache-Control', 'public, max-age=300, must-revalidate');
+    if (req.headers['if-none-match'] === i18nTag) return reply.code(304).send();
+    return reply.type('application/json; charset=utf-8').send(i18nBody);
+  });
 
   // ---------- auth ----------
   app.get('/api/auth/config', async (_req, reply) => {
@@ -998,9 +1006,28 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   // ---------- web app ----------
   const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'public');
-  await app.register(fastifyStatic, { root: webRoot, prefix: '/' });
+  // index.html names each script and stylesheet with a content hash (?v=…), so browsers keep those files for a year
+  // and fetch new ones the moment a deploy changes them. The page itself is always re-checked.
+  const assetVersion = crypto.createHash('sha256');
+  for (const f of ['app.js', 'styles.css', 'theme.js']) assetVersion.update(await fs.readFile(path.join(webRoot, f)).catch(() => Buffer.alloc(0)));
+  const version = assetVersion.digest('hex').slice(0, 12);
+  const indexHtml = (await fs.readFile(path.join(webRoot, 'index.html'), 'utf8'))
+    .replace(/(src|href)="\/(app\.js|styles\.css|theme\.js)"/g, `$1="/$2?v=${version}"`);
+  const sendIndex = (reply: FastifyReply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(indexHtml);
+  await app.register(fastifyStatic, {
+    root: webRoot,
+    prefix: '/',
+    index: false,
+    preCompressed: true, // serves the .br / .gz copies made at image build time
+    setHeaders: (res, file) => {
+      const long = /[\\/]fonts[\\/]/.test(file) || /\.(js|css)$/.test(file);
+      res.header('Cache-Control', long ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
+    },
+  });
+  app.get('/', (_req, reply) => sendIndex(reply));
+  app.get('/index.html', (_req, reply) => sendIndex(reply));
   app.setNotFoundHandler((req, reply) => {
-    if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
+    if (req.method === 'GET' && !req.url.startsWith('/api/')) return sendIndex(reply);
     return reply.code(404).send({ error: 'NOT_FOUND' });
   });
 
