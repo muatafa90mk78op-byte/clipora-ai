@@ -14,7 +14,8 @@
     "start:worker": "tsx workers/media-worker/worker.ts",
     "migrate": "tsx infra/migrate.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest"
+    "test": "vitest",
+    "explainer": "node scripts/explainer/make.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

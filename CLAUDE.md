@@ -38,6 +38,11 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 4. Fix everything, screenshot again, and confirm. Do not change wording or colors while fixing.
 5. Report before/after for each fix.
 
+## Explainer video (keep it current)
+- After any change to the screens it shows (sign-in card, project page, results), rebuild it with the local site running
+  (DEV_AUTH=true, demo projects): `npm run explainer`, check a few frames, and commit
+  `apps/web/public/media/explainer.mp4` and `explainer.jpg` with the change. Scene text lives in `scripts/explainer/explainer.html`.
+
 ## Figma builds
 - Read the frame's variables and named styles; do not eyeball values.
 - Reuse the project's existing components before making new ones; download images and icons from the design.

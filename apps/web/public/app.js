@@ -245,7 +245,19 @@ function revealOnScroll(root) {
 }
 
 // Shown at the top of the sign-in card so people can reach the developer (for a code or any problem).
-const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email: '' };
+const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email: 'muatafa90mk.78.op@gmail.com' };
+
+/** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
+function explainerVideo() {
+  const v = h('video', { class: 'explainer', src: '/media/explainer.mp4', poster: '/media/explainer.jpg', controls: true, muted: true,
+    playsinline: true, preload: 'metadata', 'aria-label': t('explainerLabel') });
+  v.muted = true;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { v.play().catch(() => {}); io.disconnect(); } }, { threshold: 0.4 });
+    io.observe(v);
+  }
+  return v;
+}
 
 async function renderLanding() {
   const cfg = await api('/api/auth/config');
@@ -310,15 +322,17 @@ async function renderLanding() {
         h('p', { class: 'lead', text: t('landingLead') }),
         h('div', { class: 'hero-cta' },
           h('button', { class: 'btn lg', text: t('getStarted'), onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }),
-          h('button', { class: 'btn secondary lg', text: t('howItWorks'), onclick: () => scrollToId('how') })),
+          h('button', { class: 'btn secondary lg', text: t('howItWorks'), onclick: () => scrollToId('watch') })),
         h('div', { class: 'hero-note' }, h('span', { text: t('note1') }), h('span', { text: t('note2') }), h('span', { text: t('note3') }), h('span', { text: t('heroPill') }))),
       signin),
     h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s))),
     h('dl', { class: 'lfacts' },
       [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'fact' }, h('dt', { class: 'ltr', text: n }), h('dd', { text: t(k) })))),
+    h('section', { id: 'watch', class: 'watch' },
+      h('div', { class: 'section-head' }, h('h2', { text: t('watchTitle') }), h('p', { text: t('watchSub') })),
+      explainerVideo()),
     h('section', { id: 'how' },
       h('div', { class: 'section-head' }, h('h2', { text: t('howItWorks') }), h('p', { text: t('howSub') })),
-      h('video', { class: 'explainer', src: '/media/explainer.mp4', poster: '/media/explainer.jpg', controls: true, preload: 'none', playsinline: true, 'aria-label': t('explainerLabel') }),
       h('div', { class: 'steps' }, steps.map(([n, k]) => h('div', { class: 'step' }, h('div', { class: 'num', text: n }), h('h3', { text: t(k) }), h('p', { text: t(k + 'b') }))))),
     h('section', {},
       h('div', { class: 'section-head' }, h('h2', { text: t('featuresTitle') }), h('p', { text: t('featuresSub') })),

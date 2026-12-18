@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<style>
+@font-face { font-family: Kufi; font-weight: 800; src: url(../../apps/web/public/fonts/kufi-arabic-800.woff2); }
+@font-face { font-family: Plex; font-weight: 400; src: url(../../apps/web/public/fonts/plex-arabic-400.woff2); }
+@font-face { font-family: Plex; font-weight: 600; src: url(../../apps/web/public/fonts/plex-arabic-600.woff2); }
+@font-face { font-family: Plex; font-weight: 700; src: url(../../apps/web/public/fonts/plex-latin-700.woff2); unicode-range: U+0000-00FF; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 1280px; height: 720px; overflow: hidden; background: #0b1220; color: #e9eef7; font-family: Plex, sans-serif; }
+.scene { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; display: grid; align-items: center; padding: 0 88px; }
+.scene.on { opacity: 1; }
+.split { grid-template-columns: 1fr 1.7fr; gap: 56px; padding: 0 72px; }
+.copy { display: flex; flex-direction: column; gap: 20px; }
+.num { width: 56px; height: 56px; border-radius: 16px; background: #3dff8b; color: #04210f; font: 800 28px Kufi, Plex; display: grid; place-items: center; }
+h1 { font: 800 50px/1.4 Kufi, Plex; }
+h2 { font: 800 40px/1.45 Kufi, Plex; }
+p.lead { font-size: 22px; line-height: 1.8; color: #9aa6ba; max-width: 30ch; }
+.shot { justify-self: center; border-radius: 18px; overflow: hidden; border: 1px solid rgba(200,215,240,.15); box-shadow: 0 40px 80px -30px rgba(0,0,0,.8); background: #121b2d; position: relative; }
+.shot .bar { height: 30px; background: #172237; display: flex; gap: 7px; align-items: center; padding: 0 14px; direction: ltr; }
+.shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2b3a57; }
+.shot .vp { position: relative; overflow: hidden; }
+.shot img { position: absolute; transform-origin: 0 0; }
+.on .shot .vp img { animation: drift 6s ease-out forwards; }
+@keyframes drift { from { translate: 0 0; } to { translate: 0 -8px; } }
+.on .copy > * { animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+.on .copy > *:nth-child(2) { animation-delay: .12s; } .on .copy > *:nth-child(3) { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.center { text-align: center; justify-items: center; align-content: center; gap: 22px; }
+.logo { display: flex; gap: 14px; align-items: center; direction: ltr; font: 700 30px Plex; letter-spacing: .04em; }
+.logo b { width: 52px; height: 52px; border-radius: 14px; background: #3dff8b; display: grid; place-items: center; }
+.logo b::after { content: ""; border-left: 16px solid #04210f; border-top: 10px solid transparent; border-bottom: 10px solid transparent; margin-left: 4px; }
+.steps { position: absolute; bottom: 40px; inset-inline: 0; display: flex; justify-content: center; gap: 10px; transition: opacity .4s; }
+.steps i { width: 36px; height: 4px; border-radius: 4px; background: #1f2c44; transition: background .4s; }
+.steps i.on { background: #3dff8b; }
+.verse { font: 800 56px/1.6 Kufi, Plex; color: #f2c94c; }
+.ref { color: #8893a8; font-size: 20px; }
+.remind { font-size: 28px; color: #e9eef7; }
+.hl { position: absolute; border: 3px solid #3dff8b; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(11,18,32,.35); opacity: 0; transition: opacity .5s .9s; }
+.on .hl { opacity: 1; }
+</style></head><body>
+<div class="scene center" data-d="4500">
+  <div class="logo"><b></b>CLIPORA AI</div>
+  <h1>كيف بيشتغل الموقع؟</h1>
+  <p class="lead" style="max-width:none">من فيديو طويل إلى مقاطع قصيرة جاهزة للنشر، بخمس خطوات</p>
+</div>
+<div class="scene split" data-d="6500" data-step="1">
+  <div class="copy"><div class="num">١</div><h2>سجّل دخولك</h2><p class="lead">ادخل بحساب جوجل وجرّب الموقع ٧ أيام مجاناً، أو ادخل بكود الدخول. واسم المطوّر موجود للتواصل.</p></div>
+  <div class="shot" data-shot="signin" data-w="380"></div>
+</div>
+<div class="scene split" data-d="7000" data-step="2">
+  <div class="copy"><div class="num">٢</div><h2>أضف الفيديو</h2><p class="lead">الصق رابط يوتيوب أو ارفع الفيديو من جهازك، واختار طول المقاطع والمقاس.</p></div>
+  <div class="shot" data-shot="project" data-w="740"></div>
+</div>
+<div class="scene split" data-d="7000" data-step="3">
+  <div class="copy"><div class="num">٣</div><h2>الذكاء الاصطناعي بيحلّل</h2><p class="lead">بيسمع الفيديو كامل، بيحوّل الكلام لنص، وبيختار أقوى اللحظات.</p></div>
+  <div class="shot" data-shot="analysis" data-w="740"></div>
+</div>
+<div class="scene split" data-d="7000" data-step="4">
+  <div class="copy"><div class="num">٤</div><h2>مقاطع مرتّبة بتقييم</h2><p class="lead">كل مقطع معه تقييم من ١٠٠ وعنوان قوي وسبب اختياره.</p></div>
+  <div class="shot" data-shot="ranked" data-w="700"></div>
+</div>
+<div class="scene split" data-d="7000" data-step="5">
+  <div class="copy"><div class="num">٥</div><h2>حمّل وانشر</h2><p class="lead">حمّل المقطع MP4 مع الكلام مكتوب عليه ووصف جاهز، وبدون علامة مائية.</p></div>
+  <div class="shot" data-shot="download" data-w="640"></div>
+</div>
+<div class="scene center" data-d="8000">
+  <div class="verse">﴿ أَلَمْ يَعْلَم بِأَنَّ اللَّهَ يَرَىٰ ﴾</div>
+  <div class="ref">[العلق: ١٤]</div>
+  <div class="remind">نرجو استعمال الموقع فيما يرضي الله</div>
+  <div class="logo" style="margin-top:18px"><b></b>CLIPORA AI</div>
+</div>
+<div class="steps"><i></i><i></i><i></i><i></i><i></i></div>
+<script>
+/* make.cjs calls setup() with each shot's screenshot file and the crop rectangle (page pixels at 1440 wide). */
+window.setup = (shots) => {
+  for (const s of document.querySelectorAll('.shot')) {
+    const { src, rect: [x, y, w, h] } = shots[s.dataset.shot], W = Number(s.dataset.w), k = W / w;
+    s.style.width = W + 'px';
+    const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i><i></i><i></i>';
+    const vp = document.createElement('div'); vp.className = 'vp'; vp.style.height = Math.round(h * k) + 'px';
+    const img = new Image(); img.src = src; img.style.width = (1440 * k) + 'px'; img.style.left = (-x * k) + 'px'; img.style.top = (-y * k) + 'px';
+    vp.append(img); s.append(bar, vp);
+  }
+  return Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
+};
+window.play = async () => {
+  await document.fonts.ready;
+  const scenes = [...document.querySelectorAll('.scene')], dots = [...document.querySelectorAll('.steps i')], steps = document.querySelector('.steps');
+  for (const sc of scenes) {
+    scenes.forEach((x) => x.classList.toggle('on', x === sc));
+    const n = Number(sc.dataset.step || 0);
+    steps.style.opacity = n ? 1 : 0;
+    dots.forEach((d, i) => d.classList.toggle('on', i < n));
+    await new Promise((r) => setTimeout(r, Number(sc.dataset.d)));
+  }
+  return true;
+};
+</script></body></html>
