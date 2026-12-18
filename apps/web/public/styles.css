@@ -10,29 +10,30 @@
 @font-face { font-family: "Plex"; font-weight: 700; font-display: swap; src: url(/fonts/plex-latin-700.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 :root {
-  /* Editing-suite world: warm graphite surfaces, paper-white type, one tally-light orange for the action that matters. */
-  --bg: #0f0f0e; --bg-2: #141413; --surface: #181816; --surface-2: #201f1c; --surface-3: #2a2925;
-  --border: rgba(255, 248, 235, .08); --border-strong: rgba(255, 248, 235, .15);
-  --text: #f2efe8; --muted: #aaa598; --faint: #8c877b;
-  --accent: #ff6b35; --accent-ink: #1a120c; --accent-text: #ff8a5c; --accent-hover: #ff7d4d;
+  /* Calm night world: deep green-ink surfaces, soft paper text, one emerald for the action that matters, a quiet gold for the verse. */
+  --bg: #0f1716; --bg-2: #121b1a; --surface: #16201f; --surface-2: #1c2827; --surface-3: #24312f;
+  --border: rgba(225, 245, 238, .08); --border-strong: rgba(225, 245, 238, .15);
+  --text: #e8efec; --muted: #9fb0ab; --faint: #81918c;
+  --accent: #2fb98c; --accent-ink: #062a1e; --accent-text: #5cd1a8; --accent-hover: #45c79b;
   --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
-  --blue: #7ea3c9; --green: #4cb782; --amber: #e3a44a; --red: #ee5a52;
+  --gold: #d8b26a;
+  --blue: #7ea8d0; --green: #7cc46b; --amber: #e3a44a; --red: #ee5a52;
   --violet: var(--accent); --cyan: var(--blue);
   --gradient: linear-gradient(var(--accent), var(--accent));
   --gradient-soft: linear-gradient(var(--surface-2), var(--surface-2));
   --radius: 14px; --radius-sm: 10px;
-  --shadow: 0 1px 0 rgba(255, 248, 235, .03) inset, 0 12px 32px -18px rgba(0, 0, 0, .6);
+  --shadow: 0 1px 0 rgba(225, 245, 238, .03) inset, 0 12px 32px -18px rgba(0, 0, 0, .6);
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
   color-scheme: dark;
   font-family: "Plex", "Segoe UI", Tahoma, system-ui, sans-serif;
 }
 [hidden], .hidden { display: none !important; }
 :root[data-theme=light] {
-  --bg: #f6f4ef; --bg-2: #efece5; --surface: #ffffff; --surface-2: #f3f0e9; --surface-3: #e8e4da;
-  --border: rgba(40, 32, 20, .09); --border-strong: rgba(40, 32, 20, .17);
-  --text: #1a1814; --muted: #5d584e; --faint: #6f6a61;
-  --accent-text: #b83f0f; --blue: #3f6f9f; --green: #2f8a5c; --amber: #a86a12; --red: #c9372f;
-  --shadow: 0 1px 2px rgba(40, 32, 20, .05), 0 12px 28px -18px rgba(40, 32, 20, .22);
+  --bg: #f3f6f4; --bg-2: #e9efec; --surface: #ffffff; --surface-2: #eef3f0; --surface-3: #e0e8e4;
+  --border: rgba(20, 40, 34, .09); --border-strong: rgba(20, 40, 34, .17);
+  --text: #14201c; --muted: #4f5f59; --faint: #5e6d67;
+  --accent-text: #0d7a58; --gold: #8a6a1e; --blue: #3f6f9f; --green: #3d8a2f; --amber: #a86a12; --red: #c9372f;
+  --shadow: 0 1px 2px rgba(20, 40, 34, .05), 0 12px 28px -18px rgba(20, 40, 34, .22);
   color-scheme: light;
 }
 
@@ -465,7 +466,7 @@ button.chip.on { background: var(--gradient); color: var(--accent-ink); border-c
 .reel-media.r-9x16 { aspect-ratio: 9 / 16; } .reel-media.r-16x9 { aspect-ratio: 16 / 9; } .reel-media.r-1x1 { aspect-ratio: 1; } .reel-media.r-4x5 { aspect-ratio: 4 / 5; }
 .reel-media video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
 .reel-media.placeholder { display: flex; flex-direction: column; justify-content: space-between; padding: 18px 14px; text-align: center;
-  background: #0c0c0b; }
+  background: #0b1110; }
 .ph-hook { background: #fff; color: #111; font-weight: 700; padding: 8px 10px; border-radius: 8px; font-size: .92rem; line-height: 1.5; }
 .ph-state { color: #cfd3e1; font-size: .85rem; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: spin .8s linear infinite; }
@@ -688,6 +689,6 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 
 /* Footer reminder: a Quran verse and a request to use the app in what pleases God */
 .footer-faith { max-width: 1180px; margin: -14px auto 0; padding: 0 20px 26px; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 14px; text-align: center; color: var(--muted); font-size: .85rem; }
-.footer-verse { font-family: "Kufi Display", "Plex", serif; color: var(--text); font-size: .95rem; }
+.footer-verse { font-family: "Kufi Display", "Plex", serif; color: var(--gold); font-size: 1.05rem; }
 .footer-verse small { color: var(--faint); font-size: .75rem; }
 @media (max-width: 760px) { .footer-faith { padding-bottom: 96px; } }
