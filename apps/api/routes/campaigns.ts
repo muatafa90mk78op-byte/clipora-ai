@@ -160,13 +160,22 @@ export function registerCampaignRoutes(
 
   app.get('/api/campaigns', async (req) => {
     const user = requireUser(req);
+    // 20 at a time; a project's campaign picker asks for up to 50 (the per-user maximum).
+    const page = z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), offset: z.coerce.number().int().min(0).max(100_000).default(0) })
+      .safeParse(req.query ?? {});
+    const { limit, offset } = page.success ? page.data : { limit: 20, offset: 0 };
     const res = await db.query(
       `SELECT c.*, (SELECT COUNT(*)::int FROM projects p WHERE p.owner_user_id = c.owner_user_id AND p.deleted_at IS NULL
                      AND p.settings_json->>'campaign' = c.id::text) AS project_count
-         FROM campaigns c WHERE c.owner_user_id = $1 ORDER BY c.updated_at DESC LIMIT 100`,
-      [user.id]
+         FROM campaigns c WHERE c.owner_user_id = $1 ORDER BY c.updated_at DESC, c.id LIMIT $2 OFFSET $3`,
+      [user.id, limit, offset]
     );
-    return { campaigns: res.rows.map((r) => ({ ...publicCampaign(r as CampaignRow), project_count: r.project_count })) };
+    const total = (await db.query(`SELECT COUNT(*)::int AS n FROM campaigns WHERE owner_user_id = $1`, [user.id])).rows[0].n;
+    return {
+      campaigns: res.rows.map((r) => ({ ...publicCampaign(r as CampaignRow), project_count: r.project_count })),
+      total,
+      hasMore: offset + res.rows.length < total,
+    };
   });
 
   app.post('/api/campaigns', async (req, reply) => {

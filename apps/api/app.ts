@@ -324,6 +324,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return user;
   };
 
+  /** ?limit=&offset= for every list: 20 at a time by default, never more than `max`. */
+  const pageOf = (req: FastifyRequest, max = 50) => {
+    const q = z
+      .object({ limit: z.coerce.number().int().min(1).max(max).default(20), offset: z.coerce.number().int().min(0).max(100_000).default(0) })
+      .safeParse(req.query ?? {});
+    return q.success ? q.data : { limit: 20, offset: 0 };
+  };
+  const pageResult = <T>(rows: T[], total: number, page: { limit: number; offset: number }) => ({ total, hasMore: page.offset + rows.length < total });
+
   app.get('/api/me', async (req) => {
     const user = requireSignedIn(req);
     const owner = isOwner(user);
@@ -346,6 +355,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // ---------- owner: people who signed in (free trial) ----------
   app.get('/api/admin/users', async (req) => {
     requireOwner(req);
+    const page = pageOf(req);
     const res = await db.query(
       `SELECT u.id, u.display_name, u.email, u.created_at, u.access_until, u.trial_started_at,
               (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_login,
@@ -353,10 +363,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          FROM users u
         WHERE u.status = 'active' AND EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'google')
           AND lower(u.email) <> lower($1)
-        ORDER BY u.created_at DESC LIMIT 500`,
-      [config.OWNER_EMAIL]
+        ORDER BY u.created_at DESC, u.id LIMIT $2 OFFSET $3`,
+      [config.OWNER_EMAIL, page.limit, page.offset]
     );
+    const total = (await db.query(
+      `SELECT COUNT(*)::int AS n FROM users u
+        WHERE u.status = 'active' AND EXISTS (SELECT 1 FROM auth_identities i WHERE i.user_id = u.id AND i.provider = 'google')
+          AND lower(u.email) <> lower($1)`,
+      [config.OWNER_EMAIL]
+    )).rows[0].n;
     return {
+      ...pageResult(res.rows, total, page),
       users: res.rows.map((r) => ({
         id: r.id,
         name: r.display_name,
@@ -406,7 +423,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get('/api/admin/codes', async (req) => {
     requireOwner(req);
-    return { codes: await listAccessCodes(db, config.COOKIE_SECRET) };
+    const page = pageOf(req);
+    const codes = await listAccessCodes(db, config.COOKIE_SECRET, page);
+    const total = (await db.query(`SELECT COUNT(*)::int AS n FROM access_codes`)).rows[0].n;
+    return { codes, ...pageResult(codes, total, page) };
   });
 
   app.post('/api/admin/codes', async (req, reply) => {
@@ -567,6 +587,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get('/api/admin/reports', async (req) => {
     requireOwner(req);
+    const page = pageOf(req);
     const res = await db.query(
       `SELECT r.id, r.message, r.ai_summary, r.page, r.status, r.created_at, r.resolved_at,
               (r.screenshot IS NOT NULL) AS has_screenshot,
@@ -574,9 +595,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          FROM support_reports r
          LEFT JOIN users u ON u.id = r.user_id
          LEFT JOIN access_codes ac ON ac.user_id = r.user_id
-        ORDER BY (r.status = 'open') DESC, r.created_at DESC LIMIT 200`
+        ORDER BY (r.status = 'open') DESC, r.created_at DESC, r.id LIMIT $1 OFFSET $2`,
+      [page.limit, page.offset]
     );
-    return { reports: res.rows };
+    const total = (await db.query(`SELECT COUNT(*)::int AS n FROM support_reports`)).rows[0].n;
+    return { reports: res.rows, ...pageResult(res.rows, total, page) };
   });
 
   app.get<{ Params: { reportId: string } }>('/api/admin/reports/:reportId/screenshot', async (req, reply) => {
@@ -615,22 +638,65 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   // ---------- projects ----------
+  /** The user's projects, 20 at a time, optionally one status group and a title search; plus counts for the dashboard. */
+  const PROJECT_GROUPS: Record<string, string> = {
+    all: 'TRUE',
+    busy: `p.status IN ('queued','validating','importing','transcribing','analyzing','rendering','quality_checking')`,
+    completed: `p.status = 'completed'`,
+    failed: `p.status = 'failed'`,
+    draft: `p.status = 'draft'`,
+  };
   app.get('/api/projects', async (req) => {
     const user = requireUser(req);
-    const res = await db.query(
-      `SELECT p.id, p.title, p.status, p.created_at, p.updated_at,
-              (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count
-         FROM projects p
-        WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL
-        ORDER BY p.updated_at DESC LIMIT 100`,
-      [user.id]
-    );
-    return { projects: res.rows };
+    const page = pageOf(req);
+    const q = z.object({ status: z.enum(['all', 'busy', 'completed', 'failed', 'draft']).default('all'), q: z.string().trim().max(100).default('') })
+      .safeParse(req.query ?? {});
+    const { status, q: search } = q.success ? q.data : { status: 'all' as const, q: '' };
+    // Keyset cursor ("after this project"): stays fast however far the list is scrolled.
+    const cur = z.object({ cursor: z.string().max(200).optional() }).safeParse(req.query ?? {});
+    let after: [string, string] | null = null;
+    if (cur.success && cur.data.cursor) {
+      const [ts, cid] = Buffer.from(cur.data.cursor, 'base64url').toString('utf8').split('|');
+      if (!Number.isNaN(Date.parse(ts ?? '')) && /^[0-9a-f-]{36}$/i.test(cid ?? '')) after = [ts, cid];
+    }
+    const where = `p.owner_user_id = $1 AND p.deleted_at IS NULL AND ${PROJECT_GROUPS[status]} AND ($2 = '' OR p.title ILIKE '%' || $2 || '%')`;
+    const like = search.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const [rows, counts] = await Promise.all([
+      db.query(
+        `SELECT p.id, p.title, p.status, p.created_at, p.updated_at,
+                (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count
+           FROM projects p WHERE ${where}
+            AND ($5::timestamptz IS NULL OR (p.updated_at, p.id) < ($5::timestamptz, $6::uuid))
+          ORDER BY p.updated_at DESC, p.id DESC LIMIT $3 OFFSET $4`,
+        [user.id, like, page.limit + 1, after ? 0 : page.offset, after?.[0] ?? null, after?.[1] ?? null]
+      ),
+      db.query(
+        `SELECT COUNT(*)::int AS all,
+                COUNT(*) FILTER (WHERE ${PROJECT_GROUPS.busy})::int AS busy,
+                COUNT(*) FILTER (WHERE ${PROJECT_GROUPS.completed})::int AS completed,
+                COUNT(*) FILTER (WHERE ${PROJECT_GROUPS.failed})::int AS failed,
+                COUNT(*) FILTER (WHERE ${PROJECT_GROUPS.draft})::int AS draft,
+                COUNT(*) FILTER (WHERE ${PROJECT_GROUPS[status]} AND ($2 = '' OR p.title ILIKE '%' || $2 || '%'))::int AS matching,
+                (SELECT COUNT(*)::int FROM clip_candidates c JOIN projects pp ON pp.id = c.project_id
+                  WHERE pp.owner_user_id = $1 AND pp.deleted_at IS NULL) AS clips
+           FROM projects p WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL`,
+        [user.id, like]
+      ),
+    ]);
+    const { matching, clips, ...groups } = counts.rows[0];
+    // One extra row tells whether another page exists.
+    const list = rows.rows.slice(0, page.limit);
+    const last = list[list.length - 1];
+    const nextCursor = rows.rows.length > page.limit && last
+      ? Buffer.from(`${new Date(last.updated_at).toISOString()}|${last.id}`).toString('base64url')
+      : null;
+    return { projects: list, counts: groups, totalClips: clips, total: matching, hasMore: nextCursor !== null, nextCursor };
   });
 
   /** Every reel across the user's own projects, newest project first (the dashboard's "clips found" card). */
   app.get('/api/clips', async (req) => {
     const user = requireUser(req);
+    const page = pageOf(req);
     const res = await db.query(
       `SELECT c.id, c.project_id, p.title AS project_title, c.start_time, c.end_time, c.score, c.title, c.hook_text, c.rank,
               COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution))
@@ -640,11 +706,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          LEFT JOIN rendered_assets a ON a.clip_id = c.id
         WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL
         GROUP BY c.id, p.id
-        ORDER BY p.updated_at DESC, c.rank ASC NULLS LAST
-        LIMIT 300`,
-      [user.id]
+        ORDER BY p.updated_at DESC, p.id, c.rank ASC NULLS LAST, c.id
+        LIMIT $2 OFFSET $3`,
+      [user.id, page.limit, page.offset]
     );
-    return { clips: res.rows };
+    const totals = (await db.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM rendered_assets a WHERE a.clip_id = c.id))::int AS ready
+         FROM clip_candidates c JOIN projects p ON p.id = c.project_id
+        WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL`,
+      [user.id]
+    )).rows[0];
+    return { clips: res.rows, ready: totals.ready, ...pageResult(res.rows, totals.total, page) };
   });
 
   app.post('/api/projects', async (req, reply) => {

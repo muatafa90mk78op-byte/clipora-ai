@@ -166,6 +166,15 @@ const fmtTime = (s) => {
   return (hh ? `${hh}:${String(m).padStart(2, '0')}` : `${m}`) + `:${String(sec).padStart(2, '0')}`;
 };
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(state.locale, { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
+/** «Show more» under a list: loads the next 20 and appends them; hides itself when nothing is left. */
+function moreButton(loadNext, hasMore) {
+  const btn = h('button', { class: 'btn secondary more-btn', type: 'button', text: t('loadMore'), hidden: !hasMore });
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try { btn.hidden = !(await loadNext()); } catch (e) { fail(e); } finally { btn.disabled = false; }
+  };
+  return h('div', { class: 'more-wrap' }, btn);
+}
 const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
 const NAV = [
@@ -365,11 +374,12 @@ function newProjectCard() {
 }
 
 async function renderHome() {
-  const { projects } = await api('/api/projects');
-  const totalClips = projects.reduce((n, p) => n + Number(p.clip_count || 0), 0);
-  const done = projects.filter((p) => p.status === 'completed').length;
-  const busy = projects.filter((p) => IN_FLIGHT.includes(p.status));
-  const failed = projects.filter((p) => p.status === 'failed');
+  const { projects, counts, totalClips } = await api('/api/projects?limit=6');
+  const [busy, failed] = await Promise.all([
+    counts.busy ? api('/api/projects?status=busy&limit=10').then((r) => r.projects) : [],
+    counts.failed ? api('/api/projects?status=failed&limit=1').then((r) => r.projects) : [],
+  ]);
+  const done = counts.completed;
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('goodMorning') : hour < 18 ? t('goodAfternoon') : t('goodEvening');
 
@@ -383,7 +393,7 @@ async function renderHome() {
         h('a', { class: 'btn lg', href: '#/projects', text: `＋ ${t('createProject')}`, onclick: (ev) => { ev.preventDefault(); scrollToId('quick-create'); document.querySelector('#quick-create input')?.focus(); } }),
         h('button', { class: 'btn secondary lg', type: 'button', text: `✨ ${t('askAssistant')}`, onclick: () => openAssistant() }))),
     h('div', { class: 'kpis four' },
-      [['📁', projects.length, 'kpiProjects', '#/projects'], ['✂️', totalClips, 'kpiClips', '#/clips'], ['⏳', busy.length, 'kpiBusy', '#/projects?f=busy'], ['✅', done, 'kpiDone', '#/projects?f=completed']].map(([i, n, k, href]) =>
+      [['📁', counts.all, 'kpiProjects', '#/projects'], ['✂️', totalClips, 'kpiClips', '#/clips'], ['⏳', counts.busy, 'kpiBusy', '#/projects?f=busy'], ['✅', done, 'kpiDone', '#/projects?f=completed']].map(([i, n, k, href]) =>
         h('a', { class: 'kpi', href }, h('div', { class: 'section-icon', text: i }), h('div', {}, h('b', { text: n }), h('span', { text: t(k) }))))),
     h('div', { class: 'home-grid' },
       h('div', { class: 'home-main' },
@@ -412,10 +422,11 @@ async function renderHome() {
 
 /** Every reel from every project in one place (opened from the dashboard's "clips found" card). */
 async function renderAllClips() {
-  const { clips } = await api('/api/clips');
+  const first = await api('/api/clips?limit=20');
+  const { clips } = first;
   const url = (c, a, inline) => `/api/projects/${c.project_id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(a)}${inline ? '&inline=1' : ''}`;
-  const ready = clips.filter((c) => c.renders.length).length;
-  const cards = clips.map((c) => {
+  const ready = first.ready;
+  const clipCard = (c) => {
     const shown = c.renders.find((r) => r.aspectRatio === '9:16')?.aspectRatio ?? c.renders[0]?.aspectRatio;
     const ratioClass = `r-${(shown || '9:16').replace(':', 'x')}`;
     const durationSec = Math.round(Number(c.end_time) - Number(c.start_time));
@@ -437,7 +448,15 @@ async function renderAllClips() {
           shown ? h('a', { class: 'btn sm', href: url(c, shown), text: `⬇ ${t('downloadReel')} ${shown}` }) : null,
           h('span', { class: 'grow' }),
           h('a', { class: 'btn ghost sm', href: `#/p/${c.project_id}`, text: t('openProject') }))));
-  });
+  };
+  const list = h('div', { class: 'reels' }, clips.map(clipCard));
+  let offset = clips.length;
+  const more = moreButton(async () => {
+    const next = await api(`/api/clips?limit=20&offset=${offset}`);
+    offset += next.clips.length;
+    list.append(...next.clips.map(clipCard));
+    return next.hasMore;
+  }, first.hasMore);
   $app.replaceChildren(
     h('div', { class: 'row', style: 'margin-bottom:16px' },
       h('a', { href: '#/', class: 'btn ghost sm', text: `→ ${t('back')}` }),
@@ -445,30 +464,45 @@ async function renderAllClips() {
     h('div', { class: 'card' },
       h('div', { class: 'card-title' },
         h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }),
-          h('div', {}, h('h2', { text: `${t('kpiClips')} · ${clips.length}` }), h('div', { class: 'sub', text: `${ready}/${clips.length} ${t('reelsReady')}` })))),
-      clips.length ? h('div', { class: 'reels' }, cards)
+          h('div', {}, h('h2', { text: `${t('kpiClips')} · ${first.total}` }), h('div', { class: 'sub', text: `${ready}/${first.total} ${t('reelsReady')}` })))),
+      clips.length ? h('div', {}, list, more)
         : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎬' }), h('p', { text: t('noClipsYet') }),
             h('a', { class: 'btn', href: '#/projects', text: t('navProjects') }))));
 }
 
 async function renderProjectList(initialFilter = 'all') {
-  const { projects } = await api('/api/projects');
-  let filter = initialFilter;
+  const groups = ['all', 'busy', 'completed', 'failed', 'draft'];
+  let filter = groups.includes(initialFilter) ? initialFilter : 'all';
   const search = h('input', { type: 'search', placeholder: t('searchProjects') });
   const grid = h('div');
-  const groups = { all: () => true, busy: (p) => IN_FLIGHT.includes(p.status), completed: (p) => p.status === 'completed', failed: (p) => p.status === 'failed', draft: (p) => p.status === 'draft' };
-  if (!groups[filter]) filter = 'all';
   const chips = h('div', { class: 'chips' });
-  const draw = () => {
-    chips.replaceChildren(...Object.keys(groups).map((g) => h('button', { type: 'button', class: `chip${filter === g ? ' on' : ''}`,
-      text: `${t('filter_' + g)} · ${projects.filter(groups[g]).length}`, onclick: () => { filter = g; draw(); } })));
-    const q = search.value.trim().toLowerCase();
-    const list = projects.filter(groups[filter]).filter((p) => !q || p.title.toLowerCase().includes(q));
-    grid.replaceChildren(list.length ? h('div', { class: 'projects' }, list.map(projectCard))
-      : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🔎' }), h('p', { text: projects.length ? t('noMatches') : t('noProjects') })));
+  let counts = null;
+  let seq = 0;
+  const query = (extra) => `/api/projects?limit=20&status=${filter}&q=${encodeURIComponent(search.value.trim())}${extra}`;
+  const draw = async () => {
+    const mine = ++seq;
+    const page = await api(query(''));
+    if (mine !== seq) return; // a newer search already answered
+    counts = page.counts;
+    chips.replaceChildren(...groups.map((g) => h('button', { type: 'button', class: `chip${filter === g ? ' on' : ''}`,
+      text: `${t('filter_' + g)} · ${counts[g] ?? 0}`, onclick: () => { filter = g; draw().catch(fail); } })));
+    if (!page.projects.length) {
+      grid.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'big', text: '🔎' }), h('p', { text: counts.all ? t('noMatches') : t('noProjects') })));
+      return;
+    }
+    const list = h('div', { class: 'projects' }, page.projects.map(projectCard));
+    const seen = new Set(page.projects.map((p) => p.id));
+    let cursor = page.nextCursor;
+    grid.replaceChildren(list, moreButton(async () => {
+      const next = await api(query(`&cursor=${encodeURIComponent(cursor)}`));
+      cursor = next.nextCursor;
+      list.append(...next.projects.filter((p) => !seen.has(p.id) && seen.add(p.id)).map(projectCard));
+      return next.hasMore;
+    }, page.hasMore));
   };
-  search.addEventListener('input', draw);
-  draw();
+  let timer;
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => draw().catch(fail), 300); });
+  await draw();
   $app.replaceChildren(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('navProjects') }), h('p', { text: t('projectsSub') }))),
     newProjectCard(),
@@ -560,7 +594,8 @@ function postRow(p, after) {
 }
 
 async function renderCampaigns() {
-  const { campaigns } = await api('/api/campaigns');
+  const first = await api('/api/campaigns?limit=20');
+  const { campaigns } = first;
   const remove = async (c) => {
     if (!confirm(t('campConfirmDelete'))) return;
     try { await api(`/api/campaigns/${c.id}`, { method: 'DELETE' }); toast(`✓ ${t('campDeleted')}`); route(); } catch (e) { fail(e); }
@@ -570,7 +605,13 @@ async function renderCampaigns() {
       h('div', {}, h('h1', { text: t('campaignsTitle') }), h('p', { text: t('campaignsSub') })),
       h('a', { class: 'btn', href: '#/campaigns/new', text: `＋ ${t('campNew')}` })),
     campaigns.length
-      ? h('div', { class: 'camp-grid' }, campaigns.map((c) => h('div', { class: 'card camp-card' },
+      ? campaignGrid(campaigns, first.hasMore, remove)
+      : h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎯' }), h('p', { text: t('campaignsEmpty') }),
+          h('a', { class: 'btn', href: '#/campaigns/new', text: `＋ ${t('campNew')}` }))));
+}
+
+function campaignGrid(campaigns, hasMore, remove) {
+  const card = (c) => h('div', { class: 'card camp-card' },
           h('div', { class: 'row between' }, h('h2', { text: c.name }), h('span', { class: 'badge campaign', text: `${c.project_count} ${t('campProjects')}` })),
           h('div', { class: 'chips' },
             h('span', { class: 'chip', text: `${(c.source_videos || []).length} ${t('campVideosFound')}` }),
@@ -580,9 +621,15 @@ async function renderCampaigns() {
             h('a', { class: 'btn sm', href: `#/campaigns/${c.id}`, text: `▶ ${t('campOpen')}` }),
             h('a', { class: 'btn secondary sm', href: `#/campaigns/${c.id}/edit`, text: t('campEdit') }),
             h('span', { class: 'grow' }),
-            h('button', { class: 'btn danger sm', type: 'button', text: t('campDelete'), onclick: () => remove(c) })))))
-      : h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎯' }), h('p', { text: t('campaignsEmpty') }),
-          h('a', { class: 'btn', href: '#/campaigns/new', text: `＋ ${t('campNew')}` }))));
+            h('button', { class: 'btn danger sm', type: 'button', text: t('campDelete'), onclick: () => remove(c) })));
+  const grid = h('div', { class: 'camp-grid' }, campaigns.map(card));
+  let offset = campaigns.length;
+  return h('div', {}, grid, moreButton(async () => {
+    const next = await api(`/api/campaigns?limit=20&offset=${offset}`);
+    offset += next.campaigns.length;
+    grid.append(...next.campaigns.map(card));
+    return next.hasMore;
+  }, hasMore));
 }
 
 /** "📎 Add a file" next to a box: PDF, Word or text; its text (and links) come back from the server. */
@@ -935,7 +982,7 @@ async function renderProject(id) {
   }
   const { project, source, jobs, clips } = data;
   const campaignInfo = data.campaign;
-  const { campaigns } = await api('/api/campaigns').catch(() => ({ campaigns: [] }));
+  const { campaigns } = await api('/api/campaigns?limit=50').catch(() => ({ campaigns: [] }));
   const busy = IN_FLIGHT.includes(project.status);
   const latestJob = jobs[0];
   const s = project.settings_json || {};
@@ -1239,12 +1286,14 @@ async function renderProject(id) {
 // ---------------- owner panel ----------------
 async function renderAdmin() {
   if (!state.user.isOwner) { location.hash = '#/'; return; }
-  const [{ codes }, ov, yt, { users: trialUsers }] = await Promise.all([
-    api('/api/admin/codes'),
+  const [codePage, ov, yt, userPage] = await Promise.all([
+    api('/api/admin/codes?limit=20'),
     api('/api/admin/overview').catch(() => null),
     api('/api/admin/youtube-cookies').catch(() => ({ configured: false, updatedAt: null })),
-    api('/api/admin/users').catch(() => ({ users: [] })),
+    api('/api/admin/users?limit=20').catch(() => ({ users: [], hasMore: false })),
   ]);
+  const { codes } = codePage;
+  const trialUsers = userPage.users;
 
   // ---- create code
   const label = h('input', { placeholder: t('codeLabel'), maxlength: '100' });
@@ -1263,11 +1312,13 @@ async function renderAdmin() {
     } catch (e) { fail(e); createBtn.disabled = false; }
   } });
 
+  let codeBody;
+  let codeRow;
   const statusText = { active: 'codeActive', expired: 'codeExpired', revoked: 'codeRevoked' };
   const table = codes.length
     ? h('div', { class: 'table-wrap' }, h('table', {},
         h('thead', {}, h('tr', {}, ['thName', 'thCode', 'thStatus', 'thExpires', 'thLastUsed', 'thProjects', ''].map((k) => h('th', { text: k ? t(k) : '' })))),
-        h('tbody', {}, codes.map((c) => h('tr', {},
+        codeBody = h('tbody', {}, codes.map(codeRow = (c) => h('tr', {},
           h('td', { text: c.label }),
           h('td', {}, h('span', { class: 'code ltr', text: c.code ?? '—' }), ' ',
             c.code ? h('button', { class: 'btn ghost sm', text: t('copy'), onclick: () => copy(c.code) }) : null),
@@ -1284,7 +1335,12 @@ async function renderAdmin() {
               patchCode(c.id, { expiresAt: new Date(base.getTime() + 30 * 86400_000).toISOString() });
             } }),
             c.expiresAt ? h('button', { class: 'btn ghost sm', text: t('makeLifetime'), onclick: () => patchCode(c.id, { expiresAt: null }) }) : null))
-        )))))
+        )))),
+        moreButton(async () => {
+          const next = await api(`/api/admin/codes?limit=20&offset=${codeBody.children.length}`);
+          codeBody.append(...next.codes.map(codeRow));
+          return next.hasMore;
+        }, codePage.hasMore))
     : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎟️' }), h('p', { text: t('noCodes') }));
 
   // ---- people who signed in with Google (one free week each; the owner can renew)
@@ -1294,13 +1350,15 @@ async function renderAdmin() {
   const userStatus = (u) => u.status === 'unlimited' ? h('span', { class: 'badge completed', text: t('trialUnlimited') })
     : u.status === 'trial' ? h('span', { class: 'badge running', text: `${t('trialUntil')} ${fmtDate(u.accessUntil)}` })
     : h('span', { class: 'badge failed', text: t('trialEnded') });
+  let userBody;
+  let userRow;
   const usersCard = h('div', { class: 'card' },
     h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '👥' }),
       h('div', {}, h('h2', { text: t('trialUsersTitle') }), h('div', { class: 'sub', text: t('trialUsersSub') })))),
     trialUsers.length
       ? h('div', { class: 'table-wrap' }, h('table', {},
           h('thead', {}, h('tr', {}, ['thName', 'thEmail', 'thStatus', 'thProjects', ''].map((k) => h('th', { text: k ? t(k) : '' })))),
-          h('tbody', {}, trialUsers.map((u) => h('tr', {},
+          userBody = h('tbody', {}, trialUsers.map(userRow = (u) => h('tr', {},
             h('td', {}, h('bdi', { text: u.name })),
             h('td', { class: 'ltr', text: u.email }),
             h('td', {}, userStatus(u)),
@@ -1309,7 +1367,12 @@ async function renderAdmin() {
               h('button', { class: 'btn secondary sm', type: 'button', text: t('trialAdd7'), onclick: () => userAct(u, { action: 'extend', days: 7 }) }),
               h('button', { class: 'btn ghost sm', type: 'button', text: t('trialAdd30'), onclick: () => userAct(u, { action: 'extend', days: 30 }) }),
               u.status !== 'unlimited' ? h('button', { class: 'btn ghost sm', type: 'button', text: t('makeLifetime'), onclick: () => userAct(u, { action: 'unlimited' }) }) : null,
-              u.status !== 'ended' ? h('button', { class: 'btn danger sm', type: 'button', text: t('disable'), onclick: () => confirm(t('confirmDisable')) && userAct(u, { action: 'stop' }) }) : null)))))))
+              u.status !== 'ended' ? h('button', { class: 'btn danger sm', type: 'button', text: t('disable'), onclick: () => confirm(t('confirmDisable')) && userAct(u, { action: 'stop' }) }) : null)))))),
+          moreButton(async () => {
+            const next = await api(`/api/admin/users?limit=20&offset=${userBody.children.length}`);
+            userBody.append(...next.users.map(userRow));
+            return next.hasMore;
+          }, userPage.hasMore))
       : h('div', { class: 'empty' }, h('div', { class: 'big', text: '👥' }), h('p', { text: t('trialUsersEmpty') })));
 
   // ---- YouTube cookies
@@ -1606,13 +1669,19 @@ function renderPlans() {
 // ---------------- owner: reports ----------------
 async function renderReports() {
   if (!state.user.isOwner) { location.hash = '#/'; return; }
-  const { reports } = await api('/api/admin/reports');
-  state.openReports = reports.filter((r) => r.status === 'open').length;
+  const [first, ov] = await Promise.all([api('/api/admin/reports?limit=20'), api('/api/admin/overview').catch(() => null)]);
+  const { reports } = first;
+  if (ov) state.openReports = ov.open_reports;
   renderNav();
   const who = (r) => r.code_label || (r.email && !/@codes\.clipora\.local$/i.test(r.email) ? r.email : r.display_name) || '—';
   $app.replaceChildren(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: `📨 ${t('navReports')}` }), h('p', { text: t('reportsSub') }))),
-    reports.length ? h('div', { class: 'reports' }, reports.map((r) => h('div', { class: `card report ${r.status}` },
+    reports.length ? reportList(reports, first.hasMore, who)
+      : h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎉' }), h('p', { text: t('noReports') }))));
+}
+
+function reportList(reports, hasMore, who) {
+  const card = (r) => h('div', { class: `card report ${r.status}` },
       h('div', { class: 'report-head' },
         h('div', { class: 'row' }, h('div', { class: 'avatar', text: who(r).charAt(0).toUpperCase() }),
           h('div', {}, h('b', { text: who(r) }), h('div', { class: 'muted small', text: `${new Date(r.created_at).toLocaleString(state.locale)}${r.page ? ' · ' + r.page : ''}` }))),
@@ -1625,8 +1694,13 @@ async function renderReports() {
           h('img', { src: `/api/admin/reports/${r.id}/screenshot`, alt: t('screenshot'), loading: 'lazy' })) : null),
       h('div', { class: 'row' },
         h('button', { class: `btn ${r.status === 'open' ? 'success' : 'secondary'} sm`, type: 'button', text: r.status === 'open' ? `✓ ${t('markResolved')}` : t('reopen'),
-          onclick: async () => { try { await api(`/api/admin/reports/${r.id}`, { method: 'PATCH', body: { resolved: r.status === 'open' } }); renderReports(); } catch (e) { fail(e); } } })))))
-      : h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎉' }), h('p', { text: t('noReports') }))));
+          onclick: async () => { try { await api(`/api/admin/reports/${r.id}`, { method: 'PATCH', body: { resolved: r.status === 'open' } }); renderReports(); } catch (e) { fail(e); } } })));
+  const list = h('div', { class: 'reports' }, reports.map(card));
+  return h('div', {}, list, moreButton(async () => {
+    const next = await api(`/api/admin/reports?limit=20&offset=${list.children.length}`);
+    list.append(...next.reports.map(card));
+    return next.hasMore;
+  }, hasMore));
 }
 
 // ---------------- routing / boot ----------------

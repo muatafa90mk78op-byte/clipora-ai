@@ -74,12 +74,13 @@ export async function redeemAccessCode(db: Queryable, raw: string): Promise<stri
   return res.rows[0]?.user_id ?? null;
 }
 
-export async function listAccessCodes(db: Queryable, masterSecret: string): Promise<AccessCodeRow[]> {
+export async function listAccessCodes(db: Queryable, masterSecret: string, page: { limit: number; offset: number } = { limit: 500, offset: 0 }): Promise<AccessCodeRow[]> {
   const res = await db.query(
     `SELECT c.id, c.label, c.code_ciphertext, c.expires_at, c.revoked_at, c.last_used_at, c.created_at,
             (SELECT COUNT(*)::int FROM projects p WHERE p.owner_user_id = c.user_id AND p.deleted_at IS NULL) AS project_count,
             (c.expires_at IS NOT NULL AND c.expires_at <= NOW()) AS expired
-       FROM access_codes c ORDER BY c.created_at DESC`
+       FROM access_codes c ORDER BY c.created_at DESC, c.id LIMIT $1 OFFSET $2`,
+    [page.limit, page.offset]
   );
   return res.rows.map((r) => {
     let code: string | null = null;

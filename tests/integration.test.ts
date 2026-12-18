@@ -527,6 +527,31 @@ suite('integration: API + media pipeline', () => {
     expect(list.json().projects).toEqual([]);
   });
 
+  it('pages the project list 20 at a time, with filters, search and counts', async () => {
+    const pager = await login('pager@example.com');
+    for (let i = 0; i < 23; i++) {
+      await app.inject({ method: 'POST', url: '/api/projects', headers: pager, payload: { title: i === 7 ? 'Special 50%_x' : `Episode ${i}` } });
+    }
+    const first = (await app.inject({ method: 'GET', url: '/api/projects', headers: pager })).json();
+    expect(first.projects).toHaveLength(20);
+    expect(first.hasMore).toBe(true);
+    expect(first.counts.all).toBe(23);
+    expect(first.counts.draft).toBe(23);
+    const second = (await app.inject({ method: 'GET', url: `/api/projects?cursor=${encodeURIComponent(first.nextCursor)}`, headers: pager })).json();
+    expect(second.projects).toHaveLength(3);
+    expect(second.hasMore).toBe(false);
+    const ids = new Set([...first.projects, ...second.projects].map((p: any) => p.id));
+    expect(ids.size).toBe(23);
+
+    // Search treats % and _ literally; filters narrow the list.
+    const found = (await app.inject({ method: 'GET', url: '/api/projects?q=50%25_', headers: pager })).json();
+    expect(found.projects.map((p: any) => p.title)).toEqual(['Special 50%_x']);
+    expect((await app.inject({ method: 'GET', url: '/api/projects?status=failed', headers: pager })).json().projects).toEqual([]);
+    // Out-of-range input falls back to the first page of 20 instead of dumping everything.
+    expect((await app.inject({ method: 'GET', url: '/api/projects?limit=500', headers: pager })).json().projects).toHaveLength(20);
+    expect((await app.inject({ method: 'GET', url: '/api/projects?cursor=garbage', headers: pager })).json().projects).toHaveLength(20);
+  });
+
   it('requires a rights confirmation and a valid URL before accepting a source', async () => {
     const alice = await login('alice@example.com');
     const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: alice, payload: { title: 'p' } })).json().project.id;
