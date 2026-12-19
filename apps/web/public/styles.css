@@ -1151,3 +1151,22 @@ body::before { background:
 .project-thumb.has-cover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35), transparent 45%); pointer-events: none; }
 .project-thumb.has-cover .badge { background: rgba(6, 12, 12, .72); color: #fff; border-color: rgba(255,255,255,.25); }
 .site-footer .footer-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; } .site-footer .footer-link:hover { color: var(--text); }
+
+/* Google sign-in: first thing under the heading, in its own lit box, full width. */
+.google-box { display: grid; gap: 12px; padding: 18px; margin-bottom: 18px; border-radius: var(--radius);
+  border: 2px solid color-mix(in srgb, #4285f4 55%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, #4285f4 14%, var(--surface)), var(--surface)); }
+.google-box .trial-note { justify-content: center; margin: 0; text-align: center; }
+.google-box .google-host { margin: 0; width: 100%; }
+
+/* Caption look: its own box right above the Start button. */
+.cap-box { display: grid; gap: 14px; padding: 18px; border-radius: var(--radius);
+  border: 2px solid color-mix(in srgb, var(--pink) 50%, transparent); border-inline-start-width: 5px; border-inline-start-color: var(--pink);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pink) 14%, var(--surface)), var(--surface) 70%); }
+.cap-box[hidden] { display: none; }
+.cap-box-head { display: flex; gap: 12px; align-items: center; }
+.cap-box-head h3 { margin: 0; font-size: 1.05rem; color: var(--pink); }
+.cap-box-head p { margin: 2px 0 0; font-size: .9rem; }
+.cap-box-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--pink); color: var(--pop-ink); }
+.cap-box-ico .i { width: 20px; height: 20px; }
+.cap-box .cap-style { background: transparent; border: 0; padding: 0; }

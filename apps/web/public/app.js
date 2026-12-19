@@ -310,6 +310,8 @@ async function renderLanding() {
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
   signin.append(h('div', { class: 'signin-head' }, h('span', { class: 'signin-ico' }, icon('ticket')),
     h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') })));
+  const googleSlot = h('div', { class: 'google-slot' });
+  signin.append(googleSlot);
   signin.append(h('div', { class: 'dev-contact' },
     h('span', { class: 'faint', text: t('devContact') }),
     h('b', { lang: 'ar', text: DEVELOPER.name }),
@@ -317,13 +319,16 @@ async function renderLanding() {
 
   if (cfg.googleClientId) {
     const host = h('div', { class: 'google-host' });
-    signin.append(h('div', { class: 'trial-note' }, h('b', { text: t('googleTrialBadge') }), h('span', { text: t('googleTrialNote') })), host);
+    googleSlot.append(h('div', { class: 'google-box' },
+      h('div', { class: 'trial-note' }, h('b', { text: t('googleTrialBadge') }), h('span', { text: t('googleTrialNote') })), host));
     loadScript('https://accounts.google.com/gsi/client').then(() => {
       window.google.accounts.id.initialize({
         client_id: cfg.googleClientId, nonce: cfg.nonce,
         callback: async ({ credential }) => { try { await api('/api/auth/google', { method: 'POST', body: { credential } }); await boot(); } catch (e) { fail(e); } },
       });
-      window.google.accounts.id.renderButton(host, { theme: 'filled_black', size: 'large', shape: 'pill', width: 320, text: 'signin_with', locale: state.locale });
+      // As wide as the card allows (Google caps it at 400px), so it is the first thing people see.
+      const width = Math.max(240, Math.min(400, Math.floor(host.getBoundingClientRect().width || 320)));
+      window.google.accounts.id.renderButton(host, { theme: 'filled_blue', size: 'large', shape: 'pill', width, text: 'continue_with', logo_alignment: 'left', locale: state.locale });
     }).catch(() => {});
   }
 
@@ -1198,6 +1203,11 @@ async function renderProject(id) {
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: s.captionLanguage === code })));
   const framing = framingSelect(s.framing);
   const capStyle = captionStylePicker(s.captionFont, s.captionColor);
+  const capBox = h('section', { class: 'cap-box', hidden: s.captions === false },
+    h('div', { class: 'cap-box-head' }, h('span', { class: 'cap-box-ico' }, icon('palette')), h('div', {},
+      h('h3', { text: t('captionLookTitle') }), h('p', { class: 'muted', text: t('captionLookSub') }))),
+    capStyle.el);
+  captions.addEventListener('change', () => { capBox.hidden = !captions.checked; });
   const autoExport = h('input', { type: 'checkbox', id: 'auto-export', checked: s.autoExport !== false });
   function formSettings() {
     return {
@@ -1222,12 +1232,13 @@ async function renderProject(id) {
       h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
       h('label', { class: 'field' }, h('span', { text: t('outputLanguage') }), lang),
       h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
-      capStyle.el,
       campaignField ? h('div', { class: 'span-all' }, campaignField) : null),
     h('div', { class: 'checks' },
       h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
       h('label', { class: 'check', for: 'auto-export' }, autoExport, h('span', { text: t('autoExportOn') })),
       h('label', { class: 'check', for: 'rights' }, rights, h('span', { text: t('rightsConfirm') }))),
+    // The caption font and color sit right above Start, so they are chosen before processing begins.
+    capBox,
     h('div', { class: 'stack' }, saveAndStart, retry, uploadNote, h('div', { class: 'row center' }, saveOnly),
       state.user?.limits?.keepVideoDays ? h('small', { class: 'faint center', text: t('retentionNote').replace('{v}', state.user.limits.keepVideoDays).replace('{r}', state.user.limits.keepReelDays) }) : null),
   ];
