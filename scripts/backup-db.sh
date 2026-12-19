@@ -4,6 +4,9 @@
 # Output: clipora-YYYY-MM-DD-HHMM.dump.gpg (AES-256). Without the passphrase the file is unreadable.
 set -euo pipefail
 : "${DATABASE_URL:?DATABASE_URL is not set}"
+# The app's link may say sslmode=no-verify (a Node setting). pg tools call the same thing "require":
+# encrypted, without checking the certificate.
+DATABASE_URL="${DATABASE_URL//sslmode=no-verify/sslmode=require}"
 : "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE is not set}"
 out_dir="${1:-backups}"
 mkdir -p "$out_dir"

@@ -4,6 +4,9 @@
 set -euo pipefail
 file="${1:?give the .dump.gpg file}"
 : "${TARGET_DATABASE_URL:?TARGET_DATABASE_URL is not set}"
+# The app's link may say sslmode=no-verify (a Node setting). pg tools call the same thing "require":
+# encrypted, without checking the certificate.
+TARGET_DATABASE_URL="${TARGET_DATABASE_URL//sslmode=no-verify/sslmode=require}"
 : "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE is not set}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --decrypt --output "$tmp/db.dump" "$file" 3<<<"$BACKUP_PASSPHRASE"
