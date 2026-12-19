@@ -5,8 +5,9 @@ FROM node:22-bookworm-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg fonts-noto-core ca-certificates python3 python3-venv poppler-utils unzip \
  && python3 -m venv /opt/yt \
- && /opt/yt/bin/pip install --no-cache-dir "yt-dlp[default]" \
+ && /opt/yt/bin/pip install --no-cache-dir --pre "yt-dlp[default]" \
  && ln -s /opt/yt/bin/yt-dlp /usr/local/bin/yt-dlp \
+ && chown -R node:node /opt/yt \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

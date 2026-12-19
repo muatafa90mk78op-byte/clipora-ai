@@ -49,8 +49,9 @@ export async function processOneJob(deps: WorkerDeps): Promise<boolean> {
     await runJob(deps, data, { isFinal });
   } catch (err) {
     if (!isFinal) {
-      // Exponential backoff: 10 s, 40 s, ...
-      const delaySeconds = 10 * 4 ** attempts;
+      // Exponential backoff: 10 s, 40 s, ... A YouTube refusal waits longer (2 then 8 minutes): it usually passes.
+      const blocked = (err as Error)?.message === 'SOURCE_BLOCKED_BY_PLATFORM';
+      const delaySeconds = blocked ? 120 * 4 ** attempts : 10 * 4 ** attempts;
       await deps.db.query(
         `UPDATE analysis_jobs SET run_after = NOW() + make_interval(secs => $2) WHERE id = $1 AND status = 'queued'`,
         [data.jobId, delaySeconds]

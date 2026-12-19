@@ -1105,13 +1105,24 @@ async function renderProject(id) {
     if (!confirm(t('confirmDelete'))) return;
     try { await api(`/api/projects/${id}`, { method: 'DELETE' }); location.hash = '#/projects'; } catch (e) { fail(e); }
   } });
+  // YouTube refusals: retried by the site first; ordinary users are never told about cookies, only offered the file route.
+  const jobAlert = () => {
+    const code = latestJob.error_code;
+    if (code !== 'SOURCE_BLOCKED_BY_PLATFORM') return h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(code) }));
+    if (latestJob.status !== 'failed') return h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: '⏳' }), h('span', { text: t('err_SOURCE_BLOCKED_RETRYING') }));
+    return h('div', { class: 'alert soft-fail', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }),
+      h('div', { class: 'stack' }, h('span', { text: t(state.user?.isOwner ? 'err_SOURCE_BLOCKED_OWNER' : 'err_SOURCE_BLOCKED_BY_PLATFORM') }),
+        h('button', { class: 'btn sm', type: 'button', text: `⬆ ${t('uploadInstead')}`, onclick: () => {
+          setMode('file'); const fold = setupCard.querySelector('details'); if (fold) fold.open = true; setupCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => drop.focus({ preventScroll: true }), 400);
+        } })));
+  };
   const header = h('div', { class: 'card' },
     h('div', { class: 'row between' },
       h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: `→ ${t('back')}` }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status),
         campaignInfo ? h('a', { class: 'badge campaign', href: `#/campaigns/${campaignInfo.id}`, text: `🎯 ${campaignInfo.name}` }) : null),
       del),
     project.status !== 'draft' ? stepper(project.status, latestJob?.progress, data.queue) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
-    latestJob?.error_code && latestJob.status !== 'completed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(latestJob.error_code) })) : null,
+    latestJob?.error_code && latestJob.status !== 'completed' ? jobAlert() : null,
     latestJob?.error_code === 'NO_NEW_CLIPS' && latestJob.status === 'completed' ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }), h('span', { text: t('noNewClips') })) : null,
     campaignInfo?.check?.status === 'not_allowed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: t('srcNotAllowedProject') })) : null,
     campaignInfo?.check?.status === 'allowed' ? h('div', { class: 'alert ok', style: 'margin-top:14px' }, h('span', { text: '✓' }),

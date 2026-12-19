@@ -1191,3 +1191,9 @@ body::before { background:
   color: var(--muted); font-size: .92rem; }
 .notify-row.on { border-style: solid; border-color: color-mix(in srgb, var(--green) 55%, transparent);
   background: color-mix(in srgb, var(--green) 10%, transparent); color: var(--text); }
+
+/* A YouTube refusal is not the user's fault: calm look, with the file route as the next step */
+.alert.soft-fail { align-items: flex-start; border-color: color-mix(in srgb, var(--blue) 35%, transparent);
+  background: color-mix(in srgb, var(--blue) 8%, transparent); color: var(--text); }
+.alert.soft-fail .stack { gap: 16px; justify-items: start; }
+.alert.soft-fail .btn { width: auto; align-self: flex-start; justify-self: start; }

@@ -10,6 +10,7 @@ import { flushMonitoring, initMonitoring } from '../../packages/server-common/mo
 import { groqCaptionWriter } from '../../workers/media-worker/captionWriter';
 import { createCampaignAnalyzer } from '../../workers/media-worker/campaignAnalyzer';
 import { YOUTUBE_COOKIES_SECRET, loadSecret } from '../../packages/server-common/secrets';
+import { createOwnerNotifier } from '../../packages/server-common/notify';
 
 const config = getConfig();
 const monitoring = await initMonitoring({ dsn: config.SENTRY_DSN, environment: config.NODE_ENV, release: process.env.RENDER_GIT_COMMIT });
@@ -22,12 +23,7 @@ const app = await buildApp({
   queue,
   storage: { uploadStream, presignDownload, openStream: openObjectStream, remove: deleteStored },
   verifyGoogleIdToken,
-  notifyOwner: config.NTFY_TOPIC
-    ? async (text: string) => {
-        const res = await fetch(`https://ntfy.sh/${config.NTFY_TOPIC}`, { method: 'POST', body: text, headers: { Title: 'CLIPORA AI', Tags: 'bell' }, signal: AbortSignal.timeout(8000) });
-        if (!res.ok) throw new Error(`ntfy answered ${res.status}`);
-      }
-    : undefined,
+  notifyOwner: createOwnerNotifier(config.NTFY_TOPIC),
   captionWriter: config.GROQ_API_KEY ? groqCaptionWriter({ apiKey: config.GROQ_API_KEY, model: config.GROQ_MODEL }) : undefined,
   campaignAnalyzer: createCampaignAnalyzer({
     groqApiKey: config.GROQ_API_KEY,
@@ -50,6 +46,8 @@ if (config.RUN_WORKER_IN_PROCESS) {
   const { startPgWorker } = await import('../../workers/media-worker/pgWorker');
   stopWorker = startPgWorker(createWorkerDeps(queue), { concurrency: config.WORKER_CONCURRENCY }).stop;
   app.log.info('media worker running in-process');
+  const { startYtDlpUpdater } = await import('../../workers/media-worker/ytdlpUpdater');
+  startYtDlpUpdater((m) => app.log.info(m));
 
   // Campaign Mode: sends scheduled social posts when their time comes.
   const { startSocialPublisher } = await import('../../workers/media-worker/socialPublisher');

@@ -22,41 +22,86 @@ export async function downloadRemoteSource(params: {
   const source = await validateAndResolveMediaUrl(params.rawUrl);
   const outTemplate = path.join(params.workDir, 'source.%(ext)s');
 
-  const cookieArgs: string[] = [];
+  let cookiePath: string | null = null;
   if (params.youtubeCookies && source.provider === 'youtube') {
     // Private per-job copy: yt-dlp rewrites the file, and the work dir is deleted afterwards.
-    const cookiePath = path.join(params.workDir, 'cookies.txt');
+    cookiePath = path.join(params.workDir, 'cookies.txt');
     await fs.writeFile(cookiePath, params.youtubeCookies, { mode: 0o600 });
-    cookieArgs.push('--cookies', cookiePath);
   }
 
-  await execFileAsync(
-    params.ytDlpPath,
-    [
-      '--no-playlist',
-      '--no-exec',
-      '--ignore-config',
-      '--no-cache-dir',
-      '--restrict-filenames',
-      // YouTube needs a JavaScript runtime for its player; Node is already in the image.
-      '--js-runtimes', 'node',
-      ...cookieArgs,
-      '--max-filesize', `${params.maxFilesizeMb}M`,
-      // 720p keeps long sources small enough for the free host's disk and memory; clips are rendered at 1080p.
-      '-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[height<=720]/b',
-      '--merge-output-format', 'mp4',
-      '-o', outTemplate,
-      // Who published it, for Campaign Mode's allowed-channel check (one tab-separated line).
-      '--print-to-file', '%(channel_id)s\t%(uploader_id)s\t%(title).200s', path.join(params.workDir, 'source-info.txt'),
-      '--', source.canonicalUrl,
-    ],
-    { timeout: 30 * 60_000, maxBuffer: 20 * 1024 * 1024 }
-  );
+  const base = [
+    '--no-playlist',
+    '--no-exec',
+    '--ignore-config',
+    '--no-cache-dir',
+    '--restrict-filenames',
+    // YouTube needs a JavaScript runtime for its player; Node is already in the image.
+    '--js-runtimes', 'node',
+    '--max-filesize', `${params.maxFilesizeMb}M`,
+    // 720p keeps long sources small enough for the free host's disk and memory; clips are rendered at 1080p.
+    '-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[height<=720]/b',
+    '--merge-output-format', 'mp4',
+    '-o', outTemplate,
+    // Who published it, for Campaign Mode's allowed-channel check (one tab-separated line).
+    '--print-to-file', '%(channel_id)s\t%(uploader_id)s\t%(title).200s', path.join(params.workDir, 'source-info.txt'),
+  ];
+
+  // YouTube often refuses servers. Several ways in are tried before giving up, so one refusal is not the end.
+  const failures: string[] = [];
+  for (const attempt of downloadAttempts(source.provider, Boolean(cookiePath))) {
+    const args = [...base, ...(attempt.cookies && cookiePath ? ['--cookies', cookiePath] : []), ...attempt.extra, '--', source.canonicalUrl];
+    try {
+      await execFileAsync(params.ytDlpPath, args, { timeout: 30 * 60_000, maxBuffer: 20 * 1024 * 1024 });
+      failures.length = 0;
+      break;
+    } catch (err) {
+      const e = err as { stderr?: string; message?: string };
+      const msg = `${e.stderr || ''}\n${e.message || ''}`;
+      failures.push(`[${attempt.name}] ${msg.slice(-1200)}`);
+      await removePartial(params.workDir);
+      // A video that is gone or private will not come back with another client.
+      if (isVideoGone(msg)) break;
+    }
+  }
+  if (failures.length) throw new Error(failures.join('\n').slice(-4000));
 
   const produced = (await fs.readdir(params.workDir)).find((f) => f.startsWith('source.') && !f.endsWith('.part'));
   if (!produced) throw new Error('DOWNLOAD_PRODUCED_NO_FILE');
   const info = await fs.readFile(path.join(params.workDir, 'source-info.txt'), 'utf8').catch(() => '');
   return { filePath: path.join(params.workDir, produced), info: parseSourceInfo(info) };
+}
+
+export interface DownloadAttempt {
+  name: string;
+  cookies: boolean;
+  extra: string[];
+}
+
+/** The ways in, in order: the normal player first, then players YouTube checks less, then without the saved cookies (expired cookies make things worse). */
+export function downloadAttempts(provider: string, hasCookies: boolean): DownloadAttempt[] {
+  if (provider !== 'youtube') return [{ name: 'default', cookies: false, extra: [] }];
+  const list: DownloadAttempt[] = [
+    { name: 'default', cookies: hasCookies, extra: [] },
+    { name: 'tv', cookies: hasCookies, extra: ['--extractor-args', 'youtube:player_client=tv_simply,tv,web_safari'] },
+    { name: 'mobile', cookies: hasCookies, extra: ['--extractor-args', 'youtube:player_client=android_vr,web_embedded,mweb'] },
+  ];
+  if (hasCookies) list.push({ name: 'no-cookies', cookies: false, extra: ['--extractor-args', 'youtube:player_client=tv_simply,android_vr,web_embedded'] });
+  return list;
+}
+
+export function isVideoGone(msg: string): boolean {
+  return /video unavailable|private video|does not exist|has been removed|HTTP Error 404/i.test(msg);
+}
+
+/** The owner's saved YouTube cookies were rejected as expired or rotated. */
+export function cookiesExpired(msg: string): boolean {
+  return /cookies are no longer valid|cookies.*(expired|rotated)/i.test(msg);
+}
+
+async function removePartial(dir: string): Promise<void> {
+  for (const f of await fs.readdir(dir).catch(() => [] as string[])) {
+    if (f.startsWith('source.') || f === 'source-info.txt') await fs.rm(path.join(dir, f), { force: true }).catch(() => undefined);
+  }
 }
 
 export interface SourceInfo {
