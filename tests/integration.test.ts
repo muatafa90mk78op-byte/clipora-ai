@@ -765,7 +765,25 @@ suite('integration: API + media pipeline', () => {
     detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
     expect(detail.project.status).toBe('completed');
     expect(detail.jobs.every((j: any) => j.status === 'completed')).toBe(true);
-    for (const c of detail.clips) expect(c.renders).toEqual([expect.objectContaining({ aspectRatio: '9:16', resolution: '720x1280' })]);
+    for (const c of detail.clips) expect(c.renders).toEqual([expect.objectContaining({ aspectRatio: '9:16', resolution: '720x1280', cover: true })]);
+
+    // ---- each reel has a cover: a real JPEG frame taken from the reel, same size, served only to the owner
+    const coverClip = detail.clips[0].id;
+    const coverFile = path.join(storageDir, `projects/${id}/clips/${coverClip}-9x16-cover.jpg`);
+    const jpeg = await fs.readFile(coverFile);
+    expect(jpeg.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+    const coverProbe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', coverFile]).toString());
+    expect([coverProbe.streams[0].width, coverProbe.streams[0].height]).toEqual([720, 1280]);
+    const coverRes = await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${coverClip}/cover?aspectRatio=9:16`, headers: alice });
+    expect(coverRes.statusCode).toBe(302);
+    expect(coverRes.headers.location).toContain('-cover.jpg');
+    const bobCover = await login('bob-cover@example.com');
+    expect((await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${coverClip}/cover`, headers: bobCover })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${coverClip}/cover` })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/not-a-uuid/cover`, headers: alice })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${coverClip}/cover?aspectRatio=../../x`, headers: alice })).statusCode).toBe(400);
+    const listed = (await app.inject({ method: 'GET', url: '/api/projects', headers: alice })).json().projects.find((p: any) => p.id === id);
+    expect(listed.cover).toEqual({ clipId: coverClip, aspectRatio: '9:16' });
     // Arabic speech, English captions requested: each reel's cues were sent for translation.
     expect(translations).toHaveLength(2);
     expect(translations[0].target).toBe('en');

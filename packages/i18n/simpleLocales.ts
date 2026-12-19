@@ -1,6 +1,7 @@
 /** Words for the simple campaign flow (sources + terms only), the free week, and the merged project setup. */
 export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Record<string, string>> = {
   ar: {
+    downloadCover: "تحميل الغلاف",
     thEmail: 'الإيميل',
     loadMore: 'عرض المزيد',
     queueAhead: 'قبلك {n} بالدور',
@@ -119,6 +120,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'انحذف الفيديو الأصلي تلقائياً بعد فترة لتوفير المساحة. المقاطع والنصوص موجودة؛ أضف الفيديو من جديد عشان تصدّر مقاطع جديدة.',
   },
   en: {
+    downloadCover: "Download cover",
     thEmail: 'Email',
     loadMore: 'Show more',
     queueAhead: '{n} ahead of you',
@@ -237,6 +239,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'The original video was deleted automatically after a while to save space. Your reels and texts are kept; add the video again to export new reels.',
   },
   es: {
+    downloadCover: "Descargar portada",
     thEmail: 'Correo',
     loadMore: 'Ver más',
     queueAhead: '{n} antes que tú',
@@ -355,6 +358,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'El video original se borró automáticamente tras un tiempo para ahorrar espacio. Tus reels y textos se conservan; añade el video de nuevo para exportar más.',
   },
   fr: {
+    downloadCover: "Télécharger la couverture",
     thEmail: 'E-mail',
     loadMore: 'Afficher plus',
     queueAhead: '{n} avant vous',
@@ -473,6 +477,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'La vidéo d’origine a été supprimée automatiquement après un certain temps pour gagner de la place. Vos reels et textes sont conservés ; ajoutez de nouveau la vidéo pour en exporter d’autres.',
   },
   de: {
+    downloadCover: "Cover herunterladen",
     thEmail: 'E-Mail',
     loadMore: 'Mehr anzeigen',
     queueAhead: '{n} vor dir',
@@ -591,6 +596,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'Das Originalvideo wurde nach einiger Zeit automatisch gelöscht, um Platz zu sparen. Deine Reels und Texte bleiben; füge das Video erneut hinzu, um neue zu exportieren.',
   },
   tr: {
+    downloadCover: "Kapağı indir",
     thEmail: 'E-posta',
     loadMore: 'Daha fazla göster',
     queueAhead: 'önünde {n} iş var',

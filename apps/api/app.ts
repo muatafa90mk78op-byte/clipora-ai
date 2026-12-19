@@ -58,7 +58,7 @@ export interface AppDeps {
   queue: JobQueue;
   storage: {
     uploadStream(key: string, body: Readable, contentType: string): Promise<void>;
-    presignDownload(key: string, filename: string, expiresInSeconds?: number, inline?: boolean): Promise<string>;
+    presignDownload(key: string, filename: string, expiresInSeconds?: number, inline?: boolean, contentType?: string): Promise<string>;
     openStream?(key: string): Promise<Readable>;
     remove?(key: string): Promise<void>;
   };
@@ -753,7 +753,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const [rows, counts] = await Promise.all([
       db.query(
         `SELECT p.id, p.title, p.status, p.created_at, p.updated_at,
-                (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count
+                (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count,
+                (SELECT json_build_object('clipId', c.id, 'aspectRatio', a.aspect_ratio)
+                   FROM clip_candidates c JOIN rendered_assets a ON a.clip_id = c.id AND a.cover_key IS NOT NULL
+                  WHERE c.project_id = p.id ORDER BY c.rank ASC NULLS LAST, (a.aspect_ratio = '9:16') DESC LIMIT 1) AS cover
            FROM projects p WHERE ${where}
             AND ($5::timestamptz IS NULL OR (p.updated_at, p.id) < ($5::timestamptz, $6::uuid))
           ORDER BY p.updated_at DESC, p.id DESC LIMIT $3 OFFSET $4`,
@@ -840,7 +843,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank, c.score_breakdown, c.hook_text,
                 c.caption_hook, c.caption_body, c.caption_variant, c.caption_overrides,
                 COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution,
-                         'durationSeconds', a.duration_seconds)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
+                         'durationSeconds', a.duration_seconds, 'cover', a.cover_key IS NOT NULL)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
            FROM clip_candidates c LEFT JOIN rendered_assets a ON a.clip_id = c.id
           WHERE c.project_id = $1 GROUP BY c.id ORDER BY c.rank ASC NULLS LAST`,
         [project.id]
@@ -1119,6 +1122,27 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       );
       const url = await deps.storage.presignDownload(asset.rows[0].storage_key, `${clipFileBase(asset.rows[0].title)}.mp4`);
       return reply.redirect(url, 302);
+    }
+  );
+
+  /** The reel's cover (one frame from the reel itself): shown in the page, or downloaded as a JPEG with ?download=1. */
+  app.get<{ Params: { id: string; clipId: string }; Querystring: { aspectRatio?: string; download?: string } }>(
+    '/api/projects/:id/clips/:clipId/cover',
+    async (req, reply) => {
+      const user = requireUser(req);
+      const project = await loadOwnedProject(db, req.params.id, user);
+      const aspectRatio = z.enum(ASPECT_RATIOS).parse(req.query.aspectRatio ?? '9:16');
+      if (!isUuid(req.params.clipId)) throw new HttpError(404, 'COVER_NOT_FOUND');
+      const asset = await db.query(
+        `SELECT a.cover_key, c.title FROM rendered_assets a JOIN clip_candidates c ON c.id = a.clip_id
+          WHERE a.clip_id = $1 AND c.project_id = $2 AND a.aspect_ratio = $3 AND a.cover_key IS NOT NULL`,
+        [req.params.clipId, project.id, aspectRatio]
+      );
+      if (!asset.rows[0]) throw new HttpError(404, 'COVER_NOT_FOUND');
+      const download = req.query.download === '1';
+      const url = await deps.storage.presignDownload(asset.rows[0].cover_key, `${clipFileBase(asset.rows[0].title)}-cover.jpg`,
+        download ? 300 : 3600, !download, 'image/jpeg');
+      return reply.header('Cache-Control', download ? 'no-store' : 'private, max-age=1800').redirect(url, 302);
     }
   );
 

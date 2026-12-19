@@ -40,6 +40,7 @@ const ICONS = {
   users: ['c:9,8,4', 'p:M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M18 14.5a6 6 0 0 1 4 6.5'],
   send: ['p:M22 2 11 13M22 2l-7 20-4-9-9-4z'],
   x: ['p:M18 6 6 18M6 6l12 12'],
+  image: ['r:3,4,18,16,2', 'c:9,10,2', 'p:M21 16l-5-5-9 9'],
   camera: ['p:M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z', 'c:12,13,4'],
   paperclip: ['p:M21 11.5 12.5 20a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10.4 18a2 2 0 0 1-2.8-2.8L15 7.8'],
   flag: ['p:M4 21V4M4 4h12l-2 4 2 4H4'],
@@ -63,7 +64,7 @@ const EMOJI_ICON = {
   '⏳': 'clock', '⏱': 'clock', '⚠': 'alert', '📁': 'folder', '＋': 'plus', '✂': 'scissors', '✅': 'checkCircle', '✓': 'check',
   '💡': 'bulb', '↻': 'refresh', '🎣': 'zap', '🎟': 'ticket', '👥': 'users', '➤': 'send', '✕': 'x', '📸': 'camera',
   '📎': 'paperclip', '🚩': 'flag', '🧹': 'messagePlus', '⤢': 'expand', '👤': 'user', '🎨': 'palette', '🌙': 'moon',
-  '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📋': 'copy', '📅': 'calendar',
+  '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📋': 'copy', '📅': 'calendar', '🖼': 'image',
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function icon(name) {
@@ -437,10 +438,19 @@ function framingSelect(value) {
 // ---------------- home + projects ----------------
 const loadDefaults = () => { try { return JSON.parse(localStorage.getItem('clipora.defaults') || '{}'); } catch { return {}; } };
 
+/** A reel's cover image: one frame from the reel itself (shown as the video's poster, or downloaded as a JPEG). */
+const coverUrl = (projectId, clipId, aspect, download) =>
+  `/api/projects/${projectId}/clips/${clipId}/cover?aspectRatio=${encodeURIComponent(aspect)}${download ? '&download=1' : ''}`;
+const coverBtn = (projectId, clipId, aspect) =>
+  h('a', { class: 'btn ghost sm', href: coverUrl(projectId, clipId, aspect, true), text: `🖼 ${t('downloadCover')}` });
+
 function projectCard(p) {
   const st = p.status === 'completed' ? 'done' : p.status === 'failed' ? 'failed' : IN_FLIGHT.includes(p.status) ? 'busy' : 'draft';
   return h('a', { class: `project-card st-${st}`, href: `#/p/${p.id}` },
-    h('div', { class: 'project-thumb' }, statusBadge(p.status), h('span', { text: p.status === 'completed' ? '🎬' : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
+    h('div', { class: `project-thumb${p.cover ? ' has-cover' : ''}` },
+      p.cover ? h('img', { class: 'cover-img', src: coverUrl(p.id, p.cover.clipId, p.cover.aspectRatio), alt: '', loading: 'lazy', decoding: 'async',
+        onerror: (ev) => { ev.target.closest('.project-thumb')?.classList.remove('has-cover'); ev.target.remove(); } }) : null,
+      statusBadge(p.status), h('span', { text: p.status === 'completed' ? '🎬' : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
     h('div', { class: 'project-body' },
       h('h3', { text: p.title }),
       h('div', { class: 'meta' }, h('span', { text: `${p.clip_count} ${t('clips')}` }), h('span', { text: fmtDate(p.updated_at || p.created_at) }))));
@@ -525,7 +535,8 @@ async function renderAllClips() {
     const durationSec = Math.round(Number(c.end_time) - Number(c.start_time));
     return h('article', { class: 'reel' },
       shown
-        ? h('div', { class: `reel-media ${ratioClass}` }, h('video', { src: url(c, shown, true), controls: true, preload: 'metadata', playsinline: true }))
+        ? h('div', { class: `reel-media ${ratioClass}` }, h('video', { src: url(c, shown, true), controls: true, preload: 'metadata', playsinline: true,
+            poster: c.renders.find((r) => r.aspectRatio === shown)?.cover ? coverUrl(c.project_id, c.id, shown) : null }))
         : h('div', { class: `reel-media placeholder ${ratioClass}` }, h('div', { class: 'ph-hook', text: c.hook_text || c.title || '' }),
             h('div', { class: 'ph-state' }, h('span', { text: t('reelNotExported') }))),
       h('div', { class: 'reel-info' },
@@ -539,6 +550,7 @@ async function renderAllClips() {
           scoreRing(c.score)),
         h('div', { class: 'clip-actions' },
           shown ? h('a', { class: 'btn sm', href: url(c, shown), text: `⬇ ${t('downloadReel')} ${shown}` }) : null,
+          shown && c.renders.find((r) => r.aspectRatio === shown)?.cover ? coverBtn(c.project_id, c.id, shown) : null,
           h('span', { class: 'grow' }),
           h('a', { class: 'btn ghost sm', href: `#/p/${c.project_id}`, text: t('openProject') }))));
   };
@@ -1289,7 +1301,8 @@ async function renderProject(id) {
     const ratioClass = `r-${(shown || mainAspect).replace(':', 'x')}`;
     const media = shown
       ? h('div', { class: `reel-media ${ratioClass}` },
-          h('video', { src: previewUrl(c, shown), controls: true, preload: 'metadata', playsinline: true }))
+          h('video', { src: previewUrl(c, shown), controls: true, preload: 'metadata', playsinline: true,
+            poster: renderedFor(shown)?.cover ? coverUrl(id, c.id, shown) : null }))
       : h('div', { class: `reel-media placeholder ${ratioClass}` },
           h('div', { class: 'ph-hook', text: c.hook_text || c.title || '' }),
           h('div', { class: 'ph-state' }, exporting ? h('span', { class: 'spinner' }) : null, h('span', { text: exporting ? t('reelPreparing') : t('reelNotExported') })));
@@ -1326,6 +1339,7 @@ async function renderProject(id) {
           c.transcript ? h('p', { text: c.transcript }) : null) : null,
         h('div', { class: 'clip-actions' },
           shown ? h('a', { class: 'btn sm', href: downloadUrl(c, shown), text: `⬇ ${t('downloadReel')} ${shown}`, onclick: () => setTimeout(() => fetchFile(captionTxtUrl(c)), 700) }) : null,
+          shown && renderedFor(shown)?.cover ? coverBtn(id, c.id, shown) : null,
           c.renders.filter((r) => r.aspectRatio !== shown).map((r) => h('a', { class: 'btn ghost sm', href: downloadUrl(c, r.aspectRatio), text: `⬇ ${r.aspectRatio}`, onclick: () => setTimeout(() => fetchFile(captionTxtUrl(c)), 700) })),
           h('span', { class: 'grow' }),
           pick, exportBtn),

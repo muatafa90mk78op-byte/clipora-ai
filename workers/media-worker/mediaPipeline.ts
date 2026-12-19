@@ -61,7 +61,9 @@ export async function renderClipMp4(params: {
   maxSide?: number;
   /** Builds ASS subtitle text for the output size; when given, captions are burned into the video. */
   captions?: (width: number, height: number) => string | null;
-}): Promise<void> {
+  /** When given, a JPEG cover is written here: the most typical frame of the reel's opening, same framing, no captions. */
+  coverPath?: string;
+}): Promise<{ cover: boolean }> {
   const duration = params.endSeconds - params.startSeconds;
   if (duration <= 0 || duration > 600) throw new Error('INVALID_CLIP_DURATION');
 
@@ -74,6 +76,7 @@ export async function renderClipMp4(params: {
       ? await detectCropTrack(params.inputPath, params.startSeconds, duration, dims.w / dims.h).catch(() => 0.5)
       : 0.5;
   let vfFilter = framingFilter(framing, dims.w, dims.h, focus);
+  const framedOnly = vfFilter;
   const ass = params.captions?.(dims.w, dims.h);
   if (ass) {
     const assPath = path.join(params.workDir, 'captions.ass');
@@ -106,6 +109,38 @@ export async function renderClipMp4(params: {
   } finally {
     await fs.rm(path.join(params.workDir, 'tmp'), { recursive: true, force: true }).catch(() => {});
   }
+  if (!params.coverPath) return { cover: false };
+  // The cover never blocks the reel: if picking a frame fails, the reel is still delivered without one.
+  const cover = await extractCoverJpeg({
+    inputPath: params.inputPath, outputPath: params.coverPath, startSeconds: params.startSeconds, durationSeconds: duration, filter: framedOnly,
+  }).then(() => true, (err) => { console.error(`cover frame failed: ${(err as Error).message}`); return false; });
+  return { cover };
+}
+
+/**
+ * Writes one JPEG cover from the clip itself. It looks at two frames a second over the first ten seconds (where the
+ * strong line is) and keeps the most typical one, which skips blurry cut frames and black fades.
+ */
+export async function extractCoverJpeg(params: { inputPath: string; outputPath: string; startSeconds: number; durationSeconds: number; filter: string }): Promise<void> {
+  const span = Math.max(1, Math.min(10, params.durationSeconds));
+  const frames = Math.max(2, Math.round(span * 2));
+  await execFileAsync(
+    'ffmpeg',
+    [
+      '-y',
+      '-ss', params.startSeconds.toFixed(3),
+      '-t', span.toFixed(3),
+      ...safeInput(params.inputPath),
+      '-vf', `${params.filter},fps=2,thumbnail=${frames}`,
+      '-frames:v', '1',
+      '-q:v', '3',
+      '-an',
+      params.outputPath,
+    ],
+    { timeout: 2 * 60_000, maxBuffer: 10 * 1024 * 1024 }
+  );
+  const st = await fs.stat(params.outputPath);
+  if (st.size < 1000) throw new Error('COVER_EMPTY');
 }
 
 /** The caption fonts shipped with the web app (also used by the settings preview). */

@@ -86,7 +86,7 @@ export async function runCleanup(deps: CleanupDeps): Promise<CleanupReport | nul
 
     // Exported reel files past their time, unless a post still needs them.
     const renders = await db.query(
-      `SELECT a.id, a.storage_key
+      `SELECT a.id, a.storage_key, a.cover_key
          FROM rendered_assets a
         WHERE a.created_at < NOW() - make_interval(days => $1)
           AND NOT EXISTS (SELECT 1 FROM social_posts sp WHERE sp.storage_key = a.storage_key AND sp.status IN ('scheduled','publishing'))
@@ -94,7 +94,7 @@ export async function runCleanup(deps: CleanupDeps): Promise<CleanupReport | nul
       [deps.renderRetentionDays]
     );
     for (const r of renders.rows) {
-      if (!(await removeAll(deps, [r.storage_key]))) continue;
+      if (!(await removeAll(deps, [r.storage_key, r.cover_key]))) continue;
       await db.query(`DELETE FROM rendered_assets WHERE id = $1`, [r.id]);
       report.renders++;
     }
@@ -102,7 +102,8 @@ export async function runCleanup(deps: CleanupDeps): Promise<CleanupReport | nul
     // Projects the user deleted more than a day ago: their files, then the rows.
     const gone = await db.query(
       `SELECT p.id, s.storage_key, s.audio_storage_key,
-              COALESCE((SELECT array_agg(a.storage_key) FROM rendered_assets a JOIN clip_candidates c ON c.id = a.clip_id WHERE c.project_id = p.id), '{}') AS renders
+              COALESCE((SELECT array_agg(k) FROM rendered_assets a JOIN clip_candidates c ON c.id = a.clip_id, unnest(ARRAY[a.storage_key, a.cover_key]) k
+                         WHERE c.project_id = p.id AND k IS NOT NULL), '{}') AS renders
          FROM projects p LEFT JOIN source_media s ON s.project_id = p.id
         WHERE p.deleted_at < NOW() - INTERVAL '1 day'
           AND NOT EXISTS (SELECT 1 FROM analysis_jobs j WHERE j.project_id = p.id AND j.status = 'running')

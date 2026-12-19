@@ -405,7 +405,8 @@ async function renderClipAsset(
       });
 
   const output = path.join(dir, `clip-${clip.id}.mp4`);
-  await renderClipMp4({
+  const coverFile = path.join(dir, `clip-${clip.id}-cover.jpg`);
+  const rendered = await renderClipMp4({
     workDir: dir,
     inputPath: input,
     outputPath: output,
@@ -417,6 +418,7 @@ async function renderClipAsset(
     framing: (await projectCampaign(deps.db, project)) ? 'fill' : ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
     maxSide: deps.renderMaxSide,
     captions: captionsFor,
+    coverPath: coverFile,
   });
 
   const probe = await probeMediaFile(output);
@@ -426,15 +428,24 @@ async function renderClipAsset(
   const key = `projects/${project.id}/clips/${clip.id}-${aspectRatio.replace(':', 'x')}.mp4`;
   await deps.storage.uploadFile(key, output, 'video/mp4');
   await fs.rm(output, { force: true });
+  let coverKey: string | null = null;
+  if (rendered?.cover) {
+    coverKey = key.replace(/\.mp4$/, '-cover.jpg');
+    await deps.storage.uploadFile(coverKey, coverFile, 'image/jpeg').catch((err) => {
+      console.error(`cover upload failed for clip ${clip.id}: ${(err as Error).message}`);
+      coverKey = null;
+    });
+    await fs.rm(coverFile, { force: true });
+  }
 
   await db.query(
-    `INSERT INTO rendered_assets (clip_id, storage_key, format, resolution, duration_seconds, checksum_sha256, aspect_ratio)
-     VALUES ($1, $2, 'mp4', $3, $4, $5, $6)
+    `INSERT INTO rendered_assets (clip_id, storage_key, format, resolution, duration_seconds, checksum_sha256, aspect_ratio, cover_key)
+     VALUES ($1, $2, 'mp4', $3, $4, $5, $6, $7)
      ON CONFLICT (clip_id, aspect_ratio) DO UPDATE
        SET storage_key = EXCLUDED.storage_key, resolution = EXCLUDED.resolution,
            duration_seconds = EXCLUDED.duration_seconds, checksum_sha256 = EXCLUDED.checksum_sha256,
-           created_at = NOW()`,
-    [clip.id, key, `${probe.width}x${probe.height}`, probe.durationSeconds.toFixed(2), checksum, aspectRatio]
+           cover_key = EXCLUDED.cover_key, created_at = NOW()`,
+    [clip.id, key, `${probe.width}x${probe.height}`, probe.durationSeconds.toFixed(2), checksum, aspectRatio, coverKey]
   );
   await db.query(
     `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)

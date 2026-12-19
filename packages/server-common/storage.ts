@@ -138,7 +138,7 @@ export async function downloadToFile(key: string, filePath: string): Promise<voi
   await getFromParts(s3PartStore(), key, filePath);
 }
 
-export async function presignDownload(key: string, filename: string, expiresInSeconds = 300, inline = false): Promise<string> {
+export async function presignDownload(key: string, filename: string, expiresInSeconds = 300, inline = false, contentType = 'video/mp4'): Promise<string> {
   const safeName = filename.replace(/[^\p{L}\p{N}_.-]+/gu, '_').slice(0, 120) || 'clip.mp4';
   return getSignedUrl(
     getS3(),
@@ -146,7 +146,7 @@ export async function presignDownload(key: string, filename: string, expiresInSe
       Bucket: getConfig().S3_BUCKET_PRIVATE,
       Key: key,
       ResponseContentDisposition: `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(safeName)}`,
-      ResponseContentType: 'video/mp4',
+      ResponseContentType: contentType,
     }),
     { expiresIn: expiresInSeconds }
   );
