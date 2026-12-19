@@ -1170,3 +1170,17 @@ body::before { background:
 .cap-box-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--pink); color: var(--pop-ink); }
 .cap-box-ico .i { width: 20px; height: 20px; }
 .cap-box .cap-style { background: transparent; border: 0; padding: 0; }
+
+/* Extension requests: the owner's to-do at the top of the control panel. */
+.ext-card.has-requests { border: 2px solid var(--c2) !important; box-shadow: 0 18px 40px -26px var(--c2); }
+.ext-card h2 { display: flex; align-items: center; gap: 8px; }
+.ext-count { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: var(--c2); color: var(--pop-ink); font-size: .85rem; display: inline-grid; place-items: center; }
+.ext-req { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center; padding: 14px 16px; border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--c2) 40%, transparent); background: color-mix(in srgb, var(--c2) 8%, var(--surface)); }
+.ext-who { display: grid; gap: 4px; min-width: 0; }
+.ext-who .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ext-msg { margin: 4px 0 0; color: var(--text); white-space: pre-wrap; }
+.ext-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ext-custom { display: inline-flex; gap: 6px; align-items: center; }
+.ext-days { width: 76px; }
+.ext-asked { display: grid; gap: 4px; text-align: start; }

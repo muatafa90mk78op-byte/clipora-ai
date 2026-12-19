@@ -44,6 +44,7 @@ suite('integration: API + media pipeline', () => {
   }
 
   const assistantCalls: { ctx: any; history: any; image: any }[] = [];
+  const ownerPings: string[] = [];
   const captionWrites: { hook: string; body: string }[] = [];
   const analyzedUrls: string[] = [];
 
@@ -72,6 +73,7 @@ suite('integration: API + media pipeline', () => {
       db: pool,
       queue,
       storage,
+      notifyOwner: async (text: string) => { ownerPings.push(text); },
       verifyGoogleIdToken: async (credential: string) => {
         if (!credential.startsWith('google-')) throw new Error('bad token');
         const who = credential.slice(7, 40);
@@ -570,6 +572,55 @@ suite('integration: API + media pipeline', () => {
       method: 'POST', url: '/api/projects', headers: { ...alice, origin: 'https://evil.example' }, payload: { title: 'x' },
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it('lets a finished free week ask for more days, and the owner approve or decline', async () => {
+    const g = await googleLogin('extuser');
+    const post = (headers: any, payload: any = {}) => app.inject({ method: 'POST', url: '/api/extension-requests', headers: { ...headers, origin: ORIGIN }, payload });
+    await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 minute' WHERE email LIKE 'extuser%'`);
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(402);
+
+    // Asking twice keeps one open request (the note is updated), and the owner's phone is pinged once.
+    const pingsBefore = ownerPings.length;
+    expect((await post(g, { message: 'please, 3 more videos' })).statusCode).toBe(201);
+    expect((await post(g, { message: 'any time is fine' })).statusCode).toBe(201);
+    expect(ownerPings.length - pingsBefore).toBe(1);
+    expect(ownerPings.at(-1)).not.toMatch(/extuser|@/); // no name or email leaves the site
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.extensionRequested).toBe(true);
+
+    // Only the owner sees and answers requests.
+    const owner = await login('owner@clipora.local');
+    expect((await app.inject({ method: 'GET', url: '/api/admin/extension-requests', headers: g })).statusCode).not.toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/admin/overview', headers: owner })).json().pending_extensions).toBeGreaterThanOrEqual(1);
+    const list = (await app.inject({ method: 'GET', url: '/api/admin/extension-requests', headers: owner })).json().requests;
+    const mine = list.filter((r: any) => r.email.startsWith('extuser'));
+    expect(mine).toHaveLength(1);
+    expect(mine[0].message).toBe('any time is fine');
+    const reqId = mine[0].id;
+    expect((await app.inject({ method: 'PATCH', url: `/api/admin/extension-requests/${reqId}`, headers: { ...g, origin: ORIGIN }, payload: { action: 'approve', days: 10 } })).statusCode).not.toBe(200);
+    expect((await app.inject({ method: 'PATCH', url: `/api/admin/extension-requests/${reqId}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'approve', days: 0 } })).statusCode).toBe(400);
+
+    // +10 days: the account opens again, about ten days from now.
+    const ok = await app.inject({ method: 'PATCH', url: `/api/admin/extension-requests/${reqId}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'approve', days: 10 } });
+    expect(ok.statusCode).toBe(200);
+    const daysLeft = (new Date(ok.json().accessUntil).getTime() - Date.now()) / 86_400_000;
+    expect(daysLeft).toBeGreaterThan(9.9);
+    expect(daysLeft).toBeLessThan(10.1);
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(200);
+    // Answering twice does nothing more.
+    expect((await app.inject({ method: 'PATCH', url: `/api/admin/extension-requests/${reqId}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'approve', days: 10 } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.extensionRequested).toBe(false);
+
+    // A later request can be declined: access stays closed.
+    await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 minute' WHERE email LIKE 'extuser%'`);
+    expect((await post(g)).statusCode).toBe(201);
+    const again = (await app.inject({ method: 'GET', url: '/api/admin/extension-requests', headers: owner })).json().requests.find((r: any) => r.email.startsWith('extuser'));
+    const no = await app.inject({ method: 'PATCH', url: `/api/admin/extension-requests/${again.id}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'decline' } });
+    expect(no.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(402);
+
+    // The owner and unlimited accounts have nothing to ask for.
+    expect((await post(owner)).statusCode).toBe(409);
   });
 
   it('isolates projects between users (IDOR)', async () => {

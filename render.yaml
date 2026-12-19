@@ -51,6 +51,9 @@ services:
       # Error alerts: paste the DSN from sentry.io (free plan). Optional.
       - key: SENTRY_DSN
         sync: false
+      # Phone alerts for new extension requests: a long random topic name, subscribed in the free ntfy app. Optional.
+      - key: NTFY_TOPIC
+        sync: false
       - key: INSTAGRAM_APP_ID
         sync: false
       - key: INSTAGRAM_APP_SECRET

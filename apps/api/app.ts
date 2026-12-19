@@ -71,6 +71,8 @@ export interface AppDeps {
   captionWriter?: CaptionWriter;
   /** Reads campaign terms and lists the videos in campaign sources. */
   campaignAnalyzer?: CampaignAnalyzer;
+  /** Pings the owner's phone (no personal data in the text). Optional: off when no channel is set. */
+  notifyOwner?(text: string): Promise<void>;
 }
 
 declare module 'fastify' {
@@ -391,6 +393,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           daysLeft: limited ? Math.max(0, Math.ceil(msLeft! / 86_400_000)) : null,
           feedbackGiven,
           feedbackDue: !feedbackGiven && ((limited && msLeft! <= 0) || fb.completed >= FEEDBACK_AFTER_VIDEOS),
+          extensionRequested: limited
+            ? (await db.query(`SELECT EXISTS (SELECT 1 FROM extension_requests WHERE user_id = $1 AND status = 'pending') AS r`, [user.id])).rows[0].r
+            : false,
         },
         limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: config.RENDER_RETENTION_DAYS },
       },
@@ -461,6 +466,67 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       [owner.id, req.params.userId, JSON.stringify(body)]
     );
     return { accessUntil: res.rows[0].access_until ? new Date(res.rows[0].access_until).toISOString() : null };
+  });
+
+  // ---------- free week over: ask the owner for more days ----------
+  app.post('/api/extension-requests', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const user = requireSignedIn(req);
+    if (isOwner(user) || user.accessUntil == null) throw new HttpError(409, 'NO_TRIAL');
+    const body = z.object({ message: z.string().trim().max(1000).nullable().optional() }).parse(req.body ?? {});
+    // One open request per person: asking again only updates the note.
+    const res = await db.query(
+      `INSERT INTO extension_requests (user_id, message) VALUES ($1, $2)
+       ON CONFLICT (user_id) WHERE status = 'pending' DO UPDATE SET message = COALESCE(EXCLUDED.message, extension_requests.message)
+       RETURNING id, (xmax = 0) AS created`,
+      [user.id, body.message || null]
+    );
+    if (res.rows[0].created) deps.notifyOwner?.('CLIPORA AI: طلب تمديد جديد للفترة المجانية').catch(() => {});
+    return reply.code(201).send({ ok: true });
+  });
+
+  app.get('/api/admin/extension-requests', async (req) => {
+    requireOwner(req);
+    const res = await db.query(
+      `SELECT r.id, r.message, r.created_at, u.id AS user_id, u.display_name, u.email, u.access_until,
+              (SELECT COUNT(*)::int FROM projects p WHERE p.owner_user_id = u.id AND p.deleted_at IS NULL) AS projects,
+              f.rating, f.wants_continue
+         FROM extension_requests r JOIN users u ON u.id = r.user_id
+         LEFT JOIN trial_feedback f ON f.user_id = u.id
+        WHERE r.status = 'pending' ORDER BY r.created_at ASC LIMIT 100`
+    );
+    return { requests: res.rows };
+  });
+
+  /** Approve with N days (from now, or from the current end if later), or decline. */
+  app.patch<{ Params: { requestId: string } }>('/api/admin/extension-requests/:requestId', async (req) => {
+    const owner = requireOwner(req);
+    const id = z.string().uuid().parse(req.params.requestId);
+    const body = z.discriminatedUnion('action', [
+      z.object({ action: z.literal('approve'), days: z.number().int().min(1).max(365) }),
+      z.object({ action: z.literal('decline') }),
+    ]).parse(req.body);
+    // One statement: the request is closed and the days are added together, or neither happens.
+    const approve = body.action === 'approve';
+    const res = await db.query(
+      `WITH r AS (
+         UPDATE extension_requests SET status = $2, days = $3, resolved_at = NOW()
+          WHERE id = $1 AND status = 'pending' RETURNING user_id
+       ), u AS (
+         UPDATE users SET access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3), updated_at = NOW()
+           FROM r WHERE users.id = r.user_id AND $2 = 'approved' AND lower(users.email) <> lower($4)
+         RETURNING users.access_until
+       )
+       SELECT r.user_id, (SELECT access_until FROM u) AS access_until FROM r`,
+      [id, approve ? 'approved' : 'declined', approve ? body.days : null, config.OWNER_EMAIL]
+    );
+    const row = res.rows[0];
+    if (!row) throw new HttpError(404, 'REQUEST_NOT_FOUND');
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
+       VALUES ($1, 'EXTENSION_REQUEST_RESOLVED', 'user', $2, $3::jsonb)`,
+      [owner.id, row.user_id, JSON.stringify(body)]
+    );
+    return { accessUntil: row.access_until ? new Date(row.access_until).toISOString() : null };
   });
 
   // ---------- owner: access codes ----------
@@ -721,7 +787,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
               (SELECT COUNT(*)::int FROM projects WHERE deleted_at IS NULL) AS projects,
               (SELECT COUNT(*)::int FROM analysis_jobs WHERE status IN ('queued','running')) AS active_jobs,
               (SELECT COUNT(*)::int FROM analysis_jobs WHERE status = 'failed' AND updated_at > NOW() - INTERVAL '24 hours') AS failed_24h,
-              (SELECT COUNT(*)::int FROM support_reports WHERE status = 'open') AS open_reports`
+              (SELECT COUNT(*)::int FROM support_reports WHERE status = 'open') AS open_reports,
+              (SELECT COUNT(*)::int FROM extension_requests WHERE status = 'pending') AS pending_extensions`
     );
     return res.rows[0];
   });

@@ -39,6 +39,11 @@ const EnvSchema = z.object({
   /** Largest single object the storage accepts; bigger files are stored in parts (Supabase free tier: 50 MB). */
   S3_MAX_OBJECT_MB: z.coerce.number().int().min(5).max(5000).default(45),
 
+  /**
+   * Phone alerts through the free ntfy app (ntfy.sh): a long random topic name the owner subscribes to.
+   * Only a short note is sent ("new extension request"), never names or emails. Leave unset to switch it off.
+   */
+  NTFY_TOPIC: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   /** Error alerts (sentry.io, free plan). Leave unset to switch monitoring off. */
   SENTRY_DSN: z.string().url().optional(),
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(2048),

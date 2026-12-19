@@ -22,6 +22,11 @@ const app = await buildApp({
   queue,
   storage: { uploadStream, presignDownload, openStream: openObjectStream, remove: deleteStored },
   verifyGoogleIdToken,
+  notifyOwner: config.NTFY_TOPIC
+    ? async (text: string) => {
+        await fetch(`https://ntfy.sh/${config.NTFY_TOPIC}`, { method: 'POST', body: text, headers: { Title: 'CLIPORA AI', Tags: 'bell' }, signal: AbortSignal.timeout(8000) });
+      }
+    : undefined,
   captionWriter: config.GROQ_API_KEY ? groqCaptionWriter({ apiKey: config.GROQ_API_KEY, model: config.GROQ_MODEL }) : undefined,
   campaignAnalyzer: createCampaignAnalyzer({
     groqApiKey: config.GROQ_API_KEY,

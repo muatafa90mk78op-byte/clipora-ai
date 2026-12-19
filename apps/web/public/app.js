@@ -40,6 +40,7 @@ const ICONS = {
   users: ['c:9,8,4', 'p:M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M18 14.5a6 6 0 0 1 4 6.5'],
   send: ['p:M22 2 11 13M22 2l-7 20-4-9-9-4z'],
   x: ['p:M18 6 6 18M6 6l12 12'],
+  bell: ['p:M6 16V11a6 6 0 1 1 12 0v5l2 2H4z', 'p:M10 20a2 2 0 0 0 4 0'],
   image: ['r:3,4,18,16,2', 'c:9,10,2', 'p:M21 16l-5-5-9 9'],
   camera: ['p:M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z', 'c:12,13,4'],
   paperclip: ['p:M21 11.5 12.5 20a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10.4 18a2 2 0 0 1-2.8-2.8L15 7.8'],
@@ -64,7 +65,7 @@ const EMOJI_ICON = {
   '⏳': 'clock', '⏱': 'clock', '⚠': 'alert', '📁': 'folder', '＋': 'plus', '✂': 'scissors', '✅': 'checkCircle', '✓': 'check',
   '💡': 'bulb', '↻': 'refresh', '🎣': 'zap', '🎟': 'ticket', '👥': 'users', '➤': 'send', '✕': 'x', '📸': 'camera',
   '📎': 'paperclip', '🚩': 'flag', '🧹': 'messagePlus', '⤢': 'expand', '👤': 'user', '🎨': 'palette', '🌙': 'moon',
-  '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📋': 'copy', '📅': 'calendar', '🖼': 'image',
+  '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📋': 'copy', '📅': 'calendar', '🖼': 'image', '🔔': 'bell',
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function icon(name) {
@@ -230,7 +231,7 @@ function renderNav() {
       NAV.map((n) => item(n))),
     ...(state.user.isOwner ? [h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navOwner') }),
-      OWNER_NAV.map((n) => item(n, n[0] === '#/admin' && state.openReports ? String(state.openReports) : null)))] : []),
+      OWNER_NAV.map((n) => item(n, n[0] === '#/admin' && ((state.openReports || 0) + (state.pendingExt || 0)) ? String((state.openReports || 0) + (state.pendingExt || 0)) : null)))] : []),
     h('div', { class: 'side-plan' },
       h('div', { class: 'side-plan-head' }, h('b', { text: state.user.isOwner ? t('planOwner') : state.user.access?.limited ? t('trialName') : t('planFree') }),
         h('span', { class: `badge ${state.user.access?.ended ? 'failed' : 'completed'}`, text: state.user.access?.ended ? t('trialEnded') : t('codeActive') })),
@@ -1411,13 +1412,15 @@ async function renderProject(id) {
 // ---------------- owner panel ----------------
 async function renderAdmin() {
   if (!state.user.isOwner) { location.hash = '#/'; return; }
-  const [codePage, ov, yt, userPage, fbPage] = await Promise.all([
+  const [codePage, ov, yt, userPage, fbPage, extPage] = await Promise.all([
     api('/api/admin/codes?limit=20'),
     api('/api/admin/overview').catch(() => null),
     api('/api/admin/youtube-cookies').catch(() => ({ configured: false, updatedAt: null })),
     api('/api/admin/users?limit=20').catch(() => ({ users: [], hasMore: false })),
     api('/api/admin/feedback?limit=20').catch(() => ({ feedback: [], summary: { n: 0 } })),
+    api('/api/admin/extension-requests').catch(() => ({ requests: [] })),
   ]);
+  if (ov) { state.openReports = ov.open_reports; state.pendingExt = ov.pending_extensions; renderNav(); }
   const { codes } = codePage;
   const trialUsers = userPage.users;
 
@@ -1504,6 +1507,43 @@ async function renderAdmin() {
           }, userPage.hasMore))
       : h('div', { class: 'empty' }, h('div', { class: 'big', text: '👥' }), h('p', { text: t('trialUsersEmpty') })));
 
+  // ---- people whose free week ended and who asked for more days
+  const resolveExt = async (r, body, row) => {
+    try {
+      await api(`/api/admin/extension-requests/${r.id}`, { method: 'PATCH', body });
+      toast(`✓ ${body.action === 'approve' ? t('extApproved').replace('{n}', String(body.days)) : t('extDeclined')}`);
+      renderAdmin();
+    } catch (e) { fail(e); row.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
+  };
+  const extRow = (r) => {
+    const custom = h('input', { type: 'number', min: '1', max: '365', value: '14', class: 'ext-days', 'aria-label': t('extDaysLabel') });
+    const row = h('div', { class: 'ext-req' },
+      h('div', { class: 'ext-who' },
+        h('b', {}, h('bdi', { text: r.display_name || r.email })),
+        h('span', { class: 'faint ltr', text: r.email }),
+        h('span', { class: 'chips' },
+          h('span', { class: 'chip', text: `${r.projects} ${t('extProjects')}` }),
+          r.rating ? h('span', { class: 'chip', text: '★'.repeat(r.rating) }) : null,
+          h('span', { class: 'chip', text: `${t('extAskedOn')} ${fmtDate(r.created_at)}` })),
+        r.message ? h('p', { class: 'ext-msg', dir: 'auto', text: r.message }) : null),
+      h('div', { class: 'ext-actions' },
+        h('button', { class: 'btn sm', type: 'button', text: t('extAdd7'), onclick: (ev) => { ev.target.disabled = true; resolveExt(r, { action: 'approve', days: 7 }, row); } }),
+        h('button', { class: 'btn sm', type: 'button', text: t('extAdd10'), onclick: (ev) => { ev.target.disabled = true; resolveExt(r, { action: 'approve', days: 10 }, row); } }),
+        h('span', { class: 'ext-custom' }, custom, h('button', { class: 'btn secondary sm', type: 'button', text: t('extApprove'), onclick: (ev) => {
+          const n = Number(custom.value);
+          if (!Number.isInteger(n) || n < 1 || n > 365) return flagEmpty(custom);
+          ev.target.disabled = true; resolveExt(r, { action: 'approve', days: n }, row);
+        } })),
+        h('button', { class: 'btn ghost sm', type: 'button', text: t('extDecline'), onclick: (ev) => { if (!confirm(t('extDeclineConfirm'))) return; ev.target.disabled = true; resolveExt(r, { action: 'decline' }, row); } })));
+    return row;
+  };
+  const extCard = h('div', { class: `card ext-card${extPage.requests.length ? ' has-requests' : ''}`, id: 'extension-requests' },
+    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🔔' }),
+      h('div', {}, h('h2', {}, t('extTitle'), extPage.requests.length ? h('span', { class: 'ext-count', text: String(extPage.requests.length) }) : null),
+        h('div', { class: 'sub', text: t('extSub') })))),
+    extPage.requests.length ? h('div', { class: 'stack' }, extPage.requests.map(extRow))
+      : h('div', { class: 'empty' }, h('p', { text: t('extEmpty') })));
+
   // ---- what people said when their free week ended
   const fs = fbPage.summary || { n: 0 };
   const yesNo = (v) => h('span', { class: `badge ${v ? 'completed' : 'failed'}`, text: v ? t('trialYes') : t('trialNo') });
@@ -1535,6 +1575,7 @@ async function renderAdmin() {
 
   $app.replaceChildren(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('adminPanel') }), h('p', { text: t('adminSub') }))),
+    extCard,
     ov ? h('div', { class: 'kpis four' },
       [['👥', ov.users, 'ovUsers'], ['🎟️', ov.active_codes, 'ovCodes'], ['⏳', ov.active_jobs, 'kpiBusy'], ['⚠️', ov.failed_24h, 'ovFailed'], ['📨', ov.open_reports, 'ovReports']].map(([i, n, k]) =>
         h(k === 'ovReports' ? 'a' : 'div', { class: 'kpi', href: k === 'ovReports' ? '#/admin/reports' : null }, h('div', { class: 'section-icon', text: i }), h('div', {}, h('b', { text: n }), h('span', { text: t(k) }))))) : null,
@@ -1828,7 +1869,7 @@ async function renderReports() {
   if (!state.user.isOwner) { location.hash = '#/'; return; }
   const [first, ov] = await Promise.all([api('/api/admin/reports?limit=20'), api('/api/admin/overview').catch(() => null)]);
   const { reports } = first;
-  if (ov) state.openReports = ov.open_reports;
+  if (ov) { state.openReports = ov.open_reports; state.pendingExt = ov.pending_extensions; }
   renderNav();
   const who = (r) => r.code_label || (r.email && !/@codes\.clipora\.local$/i.test(r.email) ? r.email : r.display_name) || '—';
   $app.replaceChildren(
@@ -1940,24 +1981,37 @@ function renderTrialSurvey() {
 /** The free week is over: say so kindly, and let them ask the owner to renew it. */
 function renderTrialEnded() {
   if (state.user?.access?.feedbackDue) return renderTrialSurvey();
-  const msg = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('trialAskPh') });
-  const send = h('button', { class: 'btn', type: 'button', text: `📨 ${t('trialAsk')}`, onclick: async () => {
+  const msg = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('trialAskPh'), maxlength: '1000' });
+  const asked = h('div', { class: 'alert ok ext-asked', hidden: !state.user?.access?.extensionRequested },
+    h('b', { text: `✓ ${t('extAskedTitle')}` }), h('span', { text: t('extAskedBody') }));
+  const send = h('button', { class: 'btn lg', type: 'button', text: '', onclick: async () => {
     send.disabled = true;
     try {
-      await api('/api/support/reports', { method: 'POST', body: { message: `${t('trialAskSubject')}\n${msg.value.trim()}`.trim(), page: 'trial-ended' } });
-      toast(`✓ ${t('trialAskSent')}`); msg.value = '';
+      await api('/api/extension-requests', { method: 'POST', body: { message: msg.value.trim() || null } });
+      if (state.user?.access) state.user.access.extensionRequested = true;
+      asked.hidden = false; label(); toast(`✓ ${t('trialAskSent')}`); msg.value = '';
     } catch (e) { fail(e); } finally { send.disabled = false; }
   } });
+  const label = () => setText(send, `📨 ${state.user?.access?.extensionRequested ? t('extAskUpdate') : t('extAsk')}`);
+  label();
   $app.replaceChildren(h('div', { class: 'card trial-ended' },
     h('div', { class: 'big', text: '⏳' }),
     h('h1', { text: t('trialEndedTitle') }),
     h('p', { class: 'muted', text: t('trialEndedBody') }),
-    msg, send));
+    asked, msg, send));
 }
 
 async function refreshOwnerBadges() {
   if (!state.user?.isOwner) return;
-  try { state.openReports = (await api('/api/admin/overview')).open_reports; renderNav(); } catch { /* ignore */ }
+  try {
+    const ov = await api('/api/admin/overview');
+    state.openReports = ov.open_reports; state.pendingExt = ov.pending_extensions; renderNav();
+    // A clear notice once per visit when someone is waiting for more days.
+    if (ov.pending_extensions && !state.extNoticeShown) {
+      state.extNoticeShown = true;
+      toast(`🔔 ${t('extToast').replace('{n}', String(ov.pending_extensions))}`);
+    }
+  } catch { /* ignore */ }
 }
 
 async function boot() {
