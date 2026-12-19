@@ -1,6 +1,7 @@
 /** Words for the simple campaign flow (sources + terms only), the free week, and the merged project setup. */
 export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Record<string, string>> = {
   ar: {
+    privacyLink: "سياسة الخصوصية",
     downloadCover: "تحميل الغلاف",
     thEmail: 'الإيميل',
     loadMore: 'عرض المزيد',
@@ -120,6 +121,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'انحذف الفيديو الأصلي تلقائياً بعد فترة لتوفير المساحة. المقاطع والنصوص موجودة؛ أضف الفيديو من جديد عشان تصدّر مقاطع جديدة.',
   },
   en: {
+    privacyLink: "Privacy policy",
     downloadCover: "Download cover",
     thEmail: 'Email',
     loadMore: 'Show more',
@@ -239,6 +241,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'The original video was deleted automatically after a while to save space. Your reels and texts are kept; add the video again to export new reels.',
   },
   es: {
+    privacyLink: "Política de privacidad",
     downloadCover: "Descargar portada",
     thEmail: 'Correo',
     loadMore: 'Ver más',
@@ -358,6 +361,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'El video original se borró automáticamente tras un tiempo para ahorrar espacio. Tus reels y textos se conservan; añade el video de nuevo para exportar más.',
   },
   fr: {
+    privacyLink: "Politique de confidentialité",
     downloadCover: "Télécharger la couverture",
     thEmail: 'E-mail',
     loadMore: 'Afficher plus',
@@ -477,6 +481,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'La vidéo d’origine a été supprimée automatiquement après un certain temps pour gagner de la place. Vos reels et textes sont conservés ; ajoutez de nouveau la vidéo pour en exporter d’autres.',
   },
   de: {
+    privacyLink: "Datenschutz",
     downloadCover: "Cover herunterladen",
     thEmail: 'E-Mail',
     loadMore: 'Mehr anzeigen',
@@ -596,6 +601,7 @@ export const SIMPLE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_EXPIRED: 'Das Originalvideo wurde nach einiger Zeit automatisch gelöscht, um Platz zu sparen. Deine Reels und Texte bleiben; füge das Video erneut hinzu, um neue zu exportieren.',
   },
   tr: {
+    privacyLink: "Gizlilik politikası",
     downloadCover: "Kapağı indir",
     thEmail: 'E-posta',
     loadMore: 'Daha fazla göster',

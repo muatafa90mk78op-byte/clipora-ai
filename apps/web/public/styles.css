@@ -1150,3 +1150,4 @@ body::before { background:
 .project-thumb.has-cover .badge { z-index: 1; }
 .project-thumb.has-cover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35), transparent 45%); pointer-events: none; }
 .project-thumb.has-cover .badge { background: rgba(6, 12, 12, .72); color: #fff; border-color: rgba(255,255,255,.25); }
+.site-footer .footer-link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; } .site-footer .footer-link:hover { color: var(--text); }
