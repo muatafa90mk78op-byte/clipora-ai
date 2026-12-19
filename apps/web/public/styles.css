@@ -1184,3 +1184,10 @@ body::before { background:
 .ext-custom { display: inline-flex; gap: 6px; align-items: center; }
 .ext-days { width: 76px; }
 .ext-asked { display: grid; gap: 4px; text-align: start; }
+
+/* Phone alert status inside the extension card */
+.notify-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 8px 16px; margin-block-end: 16px; border-radius: 12px; border: 1px dashed var(--border);
+  color: var(--muted); font-size: .92rem; }
+.notify-row.on { border-style: solid; border-color: color-mix(in srgb, var(--green) 55%, transparent);
+  background: color-mix(in srgb, var(--green) 10%, transparent); color: var(--text); }

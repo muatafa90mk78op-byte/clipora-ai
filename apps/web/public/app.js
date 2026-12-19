@@ -1541,6 +1541,14 @@ async function renderAdmin() {
     h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🔔' }),
       h('div', {}, h('h2', {}, t('extTitle'), extPage.requests.length ? h('span', { class: 'ext-count', text: String(extPage.requests.length) }) : null),
         h('div', { class: 'sub', text: t('extSub') })))),
+    h('div', { class: `notify-row${extPage.notify ? ' on' : ''}` },
+      h('span', { class: 'notify-state', text: t(extPage.notify ? 'notifyOn' : 'notifyOff') }),
+      extPage.notify ? h('button', { class: 'btn secondary sm', type: 'button', text: t('notifyTest'), onclick: async (ev) => {
+        ev.target.disabled = true;
+        try { await api('/api/admin/notify-test', { method: 'POST', body: {} }); toast(t('notifyTestSent')); }
+        catch { toast(t('notifyTestFailed'), true); }
+        finally { ev.target.disabled = false; }
+      } }) : null),
     extPage.requests.length ? h('div', { class: 'stack' }, extPage.requests.map(extRow))
       : h('div', { class: 'empty' }, h('p', { text: t('extEmpty') })));
 

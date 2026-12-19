@@ -24,7 +24,8 @@ const app = await buildApp({
   verifyGoogleIdToken,
   notifyOwner: config.NTFY_TOPIC
     ? async (text: string) => {
-        await fetch(`https://ntfy.sh/${config.NTFY_TOPIC}`, { method: 'POST', body: text, headers: { Title: 'CLIPORA AI', Tags: 'bell' }, signal: AbortSignal.timeout(8000) });
+        const res = await fetch(`https://ntfy.sh/${config.NTFY_TOPIC}`, { method: 'POST', body: text, headers: { Title: 'CLIPORA AI', Tags: 'bell' }, signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error(`ntfy answered ${res.status}`);
       }
     : undefined,
   captionWriter: config.GROQ_API_KEY ? groqCaptionWriter({ apiKey: config.GROQ_API_KEY, model: config.GROQ_MODEL }) : undefined,

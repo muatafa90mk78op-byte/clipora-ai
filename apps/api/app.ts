@@ -494,7 +494,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          LEFT JOIN trial_feedback f ON f.user_id = u.id
         WHERE r.status = 'pending' ORDER BY r.created_at ASC LIMIT 100`
     );
-    return { requests: res.rows };
+    return { requests: res.rows, notify: Boolean(deps.notifyOwner) };
+  });
+
+  /** Owner-only: send one test ping to the phone, so the setup can be checked end to end. */
+  app.post('/api/admin/notify-test', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
+    requireOwner(req);
+    if (!deps.notifyOwner) throw new HttpError(409, 'NOTIFY_NOT_SET');
+    try { await deps.notifyOwner('CLIPORA AI: تجربة إشعار، كل إشي شغّال ✅'); }
+    catch (e) { req.log.warn({ err: e }, 'owner notification test failed'); throw new HttpError(502, 'NOTIFY_FAILED'); }
+    return { ok: true };
   });
 
   /** Approve with N days (from now, or from the current end if later), or decline. */

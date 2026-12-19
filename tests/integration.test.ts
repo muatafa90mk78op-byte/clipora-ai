@@ -621,6 +621,15 @@ suite('integration: API + media pipeline', () => {
 
     // The owner and unlimited accounts have nothing to ask for.
     expect((await post(owner)).statusCode).toBe(409);
+
+    // The owner can send one test alert to their phone; nobody else can.
+    expect((await app.inject({ method: 'GET', url: '/api/admin/extension-requests', headers: owner })).json().notify).toBe(true);
+    const testUrl = { method: 'POST' as const, url: '/api/admin/notify-test', payload: {} };
+    expect((await app.inject({ ...testUrl, headers: { ...g, origin: ORIGIN } })).statusCode).not.toBe(200);
+    expect((await app.inject({ ...testUrl, headers: { origin: ORIGIN } })).statusCode).toBe(401);
+    const before = ownerPings.length;
+    expect((await app.inject({ ...testUrl, headers: { ...owner, origin: ORIGIN } })).statusCode).toBe(200);
+    expect(ownerPings.length - before).toBe(1);
   });
 
   it('isolates projects between users (IDOR)', async () => {
