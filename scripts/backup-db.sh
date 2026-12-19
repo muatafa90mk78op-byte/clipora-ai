@@ -6,6 +6,8 @@ set -euo pipefail
 : "${DATABASE_URL:?DATABASE_URL is not set}"
 # The app's link may say sslmode=no-verify (a Node setting). pg tools call the same thing "require":
 # encrypted, without checking the certificate.
+# A pasted secret can carry a stray line break, space or quotes; strip them.
+DATABASE_URL="$(printf '%s' "$DATABASE_URL" | tr -d "\r\n\t \"'")"
 DATABASE_URL="${DATABASE_URL//sslmode=no-verify/sslmode=require}"
 : "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE is not set}"
 out_dir="${1:-backups}"
