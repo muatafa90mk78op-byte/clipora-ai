@@ -16,6 +16,7 @@
 3. ضيف سرّين:
    - `BACKUP_DATABASE_URL`: نفس قيمة `DATABASE_URL` الموجودة في Render (من Render: Environment، انسخها والصقها هون مباشرة).
    - `BACKUP_PASSPHRASE`: كلمة السر من الخطوة 1.
+   - `BACKUP_DATABASE_PASSWORD`: نفس قيمة `DATABASE_PASSWORD` الموجودة في Render (كلمة سر قاعدة البيانات، لأن Render بيحفظها لحالها برّا الرابط).
 4. روح على **Actions ← daily-db-backup ← Run workflow** عشان تجرّب الحين.
    - لازم تطلع علامة ✅ خضرا.
 

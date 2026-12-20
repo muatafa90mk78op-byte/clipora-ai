@@ -23,6 +23,8 @@ jobs:
       - name: Back up and encrypt
         env:
           DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          # Render keeps the database password apart from the link (DATABASE_PASSWORD); pg tools read it from PGPASSWORD.
+          PGPASSWORD: ${{ secrets.BACKUP_DATABASE_PASSWORD }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
