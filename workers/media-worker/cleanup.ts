@@ -7,7 +7,8 @@ import type { Queryable } from '../../apps/api/jobsService';
  * Automatic clean-up, run every hour by the server (one instance at a time, via a database lock):
  *  - temporary work folders left behind by a crash (older than 12 hours)
  *  - original videos after SOURCE_RETENTION_DAYS (the reels and texts stay; new exports need the video again)
- *  - exported reel files after RENDER_RETENTION_DAYS (the reel stays listed and can be exported again)
+ *  - exported reel files after RENDER_RETENTION_DAYS for free-trial accounts, PAID_RENDER_RETENTION_DAYS for
+ *    subscribers, unlimited accounts and the owner (the reel stays listed and can be exported again)
  *  - deleted projects (after one day), with all their files
  *  - expired sign-in sessions and unfinished sign-in attempts
  * Nothing runs while the project is being processed, and files waiting to be posted are kept.
@@ -17,6 +18,9 @@ export interface CleanupDeps {
   remove(key: string): Promise<void>;
   sourceRetentionDays: number;
   renderRetentionDays: number;
+  /** Accounts without an end date (subscribers, unlimited codes) and the owner keep reels this long. Defaults to renderRetentionDays. */
+  paidRenderRetentionDays?: number;
+  ownerEmail?: string;
   tmpRoot?: string;
   log?: (msg: string) => void;
 }
@@ -88,10 +92,14 @@ export async function runCleanup(deps: CleanupDeps): Promise<CleanupReport | nul
     const renders = await db.query(
       `SELECT a.id, a.storage_key, a.cover_key
          FROM rendered_assets a
-        WHERE a.created_at < NOW() - make_interval(days => $1)
+         LEFT JOIN clip_candidates c ON c.id = a.clip_id
+         LEFT JOIN projects p ON p.id = c.project_id
+         LEFT JOIN users u ON u.id = p.owner_user_id
+        WHERE a.created_at < NOW() - make_interval(days =>
+                CASE WHEN u.id IS NOT NULL AND (u.access_until IS NULL OR lower(u.email) = lower($3::text)) THEN $2::int ELSE $1::int END)
           AND NOT EXISTS (SELECT 1 FROM social_posts sp WHERE sp.storage_key = a.storage_key AND sp.status IN ('scheduled','publishing'))
         LIMIT ${BATCH}`,
-      [deps.renderRetentionDays]
+      [deps.renderRetentionDays, deps.paidRenderRetentionDays ?? deps.renderRetentionDays, deps.ownerEmail ?? '']
     );
     for (const r of renders.rows) {
       if (!(await removeAll(deps, [r.storage_key, r.cover_key]))) continue;

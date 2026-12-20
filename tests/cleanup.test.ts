@@ -72,6 +72,26 @@ suite('automatic clean-up', () => {
     expect(removed.filter((k) => ['src-old', 'reel-old'].includes(k))).toEqual([]);
   });
 
+  it("keeps a free-trial account's reels 7 days and a subscriber's 30", async () => {
+    const mk = async (email: string, until: string | null) =>
+      (await pool.query(`INSERT INTO users (display_name, email, access_until) VALUES ('r', $1, $2) RETURNING id`, [email, until])).rows[0].id;
+    const trial = await mk(`trial-${Date.now()}@example.com`, new Date(Date.now() + 3 * 86400_000).toISOString());
+    const paid = await mk(`paid-${Date.now()}@example.com`, null);
+    const owned = async (owner: string, key: string, ageDays: number) => {
+      const p = await pool.query(`INSERT INTO projects (owner_user_id, title, status) VALUES ($1, 'r', 'completed') RETURNING id`, [owner]);
+      await render(p.rows[0].id, key, ageDays);
+    };
+    await owned(trial, 'trial-10d', 10);
+    await owned(trial, 'trial-3d', 3);
+    await owned(paid, 'paid-10d', 10);
+    await owned(paid, 'paid-40d', 40);
+    removed.length = 0;
+    await runCleanup({ ...deps(), renderRetentionDays: 7, paidRenderRetentionDays: 30 });
+    expect(removed).toEqual(expect.arrayContaining(['trial-10d', 'paid-40d']));
+    expect(removed).not.toContain('trial-3d');
+    expect(removed).not.toContain('paid-10d');
+  });
+
   it('only removes old temp folders that the app itself made', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cleanroot-'));
     for (const name of ['clipora-old', 'camp-old', 'clipora-new', 'other-old']) await fs.mkdir(path.join(root, name));

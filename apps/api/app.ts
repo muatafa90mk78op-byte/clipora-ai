@@ -397,7 +397,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             ? (await db.query(`SELECT EXISTS (SELECT 1 FROM extension_requests WHERE user_id = $1 AND status = 'pending') AS r`, [user.id])).rows[0].r
             : false,
         },
-        limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: config.RENDER_RETENTION_DAYS },
+        limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: limited ? config.RENDER_RETENTION_DAYS : config.PAID_RENDER_RETENTION_DAYS },
       },
     };
   });

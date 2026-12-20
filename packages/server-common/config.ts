@@ -54,7 +54,10 @@ const EnvSchema = z.object({
   MAX_ACTIVE_JOBS_PER_USER: z.coerce.number().int().min(1).default(2),
   // Automatic clean-up: original videos and exported reel files are deleted after these many days.
   SOURCE_RETENTION_DAYS: z.coerce.number().int().min(1).default(7),
-  RENDER_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
+  /** Free-trial accounts: finished reels are kept this many days. */
+  RENDER_RETENTION_DAYS: z.coerce.number().int().min(1).default(7),
+  /** Subscribers, unlimited accounts and the owner: their reels stay longer. */
+  PAID_RENDER_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
   MAX_SOURCE_MINUTES: z.coerce.number().positive().default(300),
 
   // 'groq' (free tier, default) or 'claude' (paid, higher quality).

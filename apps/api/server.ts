@@ -85,6 +85,8 @@ if (config.RUN_WORKER_IN_PROCESS) {
       remove: deleteStored,
       sourceRetentionDays: config.SOURCE_RETENTION_DAYS,
       renderRetentionDays: config.RENDER_RETENTION_DAYS,
+      paidRenderRetentionDays: config.PAID_RENDER_RETENTION_DAYS,
+      ownerEmail: config.OWNER_EMAIL,
       log: (m) => app.log.info(m),
     }).catch((e) => app.log.error({ err: { message: String((e as Error)?.message) } }, 'cleanup failed'));
   setTimeout(clean, 60_000).unref();
