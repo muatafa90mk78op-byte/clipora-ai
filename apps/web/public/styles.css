@@ -1222,3 +1222,56 @@ body::before { background:
 .reel-note.n2 { bottom: 8px; inset-inline-start: max(24px, calc(50vw - 560px)); transform: rotate(6deg); }
 @media (max-width: 820px) { .reel-band { height: 260px; } .reel-note { font-size: 1.1rem; } }
 @media (prefers-reduced-motion: reduce) { .reel-band { cursor: default; } }
+
+/* ================= Premium landing: cinematic stage, editorial serif display, glass ================= */
+.landing > .hero { position: relative; isolation: isolate; min-height: min(860px, calc(100vh - 72px)); align-items: center;
+  padding-block: 56px 72px; grid-template-columns: 1.2fr .8fr; gap: 64px; }
+.hero-aura { position: absolute; z-index: -1; inset-block: -96px 0; inset-inline: calc(50% - 50vw); overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent);
+  background: radial-gradient(120% 80% at 50% 110%, var(--bg) 35%, transparent 70%); }
+.hero-aura i { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; mix-blend-mode: screen; will-change: transform; }
+.hero-aura i:nth-child(1) { width: 62vw; height: 62vw; max-width: 900px; max-height: 900px; top: -28%; inset-inline-start: -12%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 70%, transparent), transparent 65%); animation: aura-a 26s ease-in-out infinite alternate; }
+.hero-aura i:nth-child(2) { width: 46vw; height: 46vw; max-width: 700px; max-height: 700px; top: 8%; inset-inline-end: -10%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--gold) 55%, transparent), transparent 65%); opacity: .35; animation: aura-b 32s ease-in-out infinite alternate; }
+.hero-aura i:nth-child(3) { width: 40vw; height: 40vw; max-width: 620px; max-height: 620px; bottom: -20%; inset-inline-start: 30%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--blue) 60%, transparent), transparent 65%); opacity: .3; animation: aura-a 38s ease-in-out infinite alternate-reverse; }
+/* film grain over the light, so the dark reads like a photograph rather than a flat fill */
+.hero-aura::after { content: ""; position: absolute; inset: 0; opacity: .09; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+@keyframes aura-a { to { transform: translate3d(8vw, 6vh, 0) scale(1.12); } }
+@keyframes aura-b { to { transform: translate3d(-10vw, 8vh, 0) scale(.9); } }
+:root[data-theme=light] .hero-aura i { mix-blend-mode: multiply; opacity: .28; }
+:root[data-theme=light] .hero-aura::after { opacity: .05; }
+
+/* Editorial display: a classical Arabic serif, large and quiet; the key words in the accent */
+.landing > .hero h1 { font-family: "Cap Amiri", "Amiri", Georgia, serif; font-weight: 700; font-size: clamp(2.9rem, 6vw, 5.6rem);
+  line-height: 1.22; margin: 22px 0 18px; letter-spacing: 0; text-wrap: balance; }
+.landing > .hero h1 .hl-mark { color: var(--accent-text); font-style: normal; }
+.landing > .hero .lead { font-size: clamp(1.05rem, 1.3vw, 1.2rem); color: color-mix(in srgb, var(--text) 72%, transparent); max-width: 54ch; }
+.landing > .hero .kicker-pill { background: color-mix(in srgb, var(--text) 6%, transparent); border-color: color-mix(in srgb, var(--text) 16%, transparent);
+  backdrop-filter: blur(12px); letter-spacing: 0; }
+.landing > .hero .hero-cta { margin-top: 36px; }
+.landing > .hero .btn.lg.glow { padding-inline: 30px; border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 18px 44px -18px var(--accent); }
+.landing > .hero .btn.secondary.lg { border-radius: 999px; background: color-mix(in srgb, var(--text) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); backdrop-filter: blur(12px); }
+.landing > .hero .hero-points { margin-top: 40px; padding-top: 24px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  grid-template-columns: repeat(2, auto); gap: 14px 32px; }
+
+/* Sign-in: frosted glass with a hairline edge; the code entry folds away under one line */
+.landing > .hero .signin-card { background: color-mix(in srgb, var(--surface) 55%, transparent) !important; backdrop-filter: blur(22px) saturate(1.2);
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); box-shadow: 0 40px 80px -40px rgba(0,0,0,.65), inset 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent);
+  padding: 32px 28px; }
+.code-fold { margin-top: 18px; border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent); padding-top: 14px; }
+.code-fold > summary { cursor: pointer; list-style: none; text-align: center; color: var(--muted); font-size: .92rem; font-weight: 600; padding: 6px; border-radius: 10px; }
+.code-fold > summary::-webkit-details-marker { display: none; }
+.code-fold > summary::after { content: " ▾"; }
+.code-fold[open] > summary::after { content: " ▴"; }
+.code-fold > summary:hover, .code-fold > summary:focus-visible { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.code-fold > .stack { margin-top: 12px; }
+
+@media (max-width: 960px) {
+  .landing > .hero { grid-template-columns: 1fr; min-height: 0; gap: 40px; padding-block: 32px 48px; }
+  .landing > .hero h1 { font-size: clamp(2.5rem, 10vw, 3.6rem); }
+}
+@media (prefers-reduced-motion: reduce) { .hero-aura i { animation: none; } }

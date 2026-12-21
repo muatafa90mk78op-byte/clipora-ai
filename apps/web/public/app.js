@@ -414,7 +414,9 @@ async function renderLanding() {
   }
 
   if (cfg.passwordAuth || cfg.codeAuth) {
-    if (cfg.googleClientId) signin.append(h('div', { class: 'divider', text: t('orHaveCode') }));
+    // With Google on, the code entry folds away under one line, so the card stays calm and Google comes first.
+    const codeHost = cfg.googleClientId ? h('details', { class: 'code-fold' }, h('summary', { text: t('orHaveCode') })) : signin;
+    if (cfg.googleClientId) signin.append(codeHost);
     const input = h('input', { type: 'password', placeholder: t('codeOrPassword'), class: 'ltr', autocomplete: 'current-password', id: 'signin-input' });
     const submit = async () => {
       const v = input.value.trim();
@@ -428,7 +430,7 @@ async function renderLanding() {
     };
     const btn = h('button', { class: 'btn lg', style: 'width:100%', text: t('signIn'), onclick: submit });
     input.addEventListener('keydown', (ev) => ev.key === 'Enter' && submit());
-    signin.append(h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('codeOrPassword') }), input), btn),
+    codeHost.append(h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('codeOrPassword') }), input), btn),
       h('p', { class: 'muted', style: 'margin-top:16px;font-size:.85rem', text: t('noCodeYet') }));
   }
 
@@ -450,11 +452,11 @@ async function renderLanding() {
 
   $app.replaceChildren(h('div', { class: 'landing' },
     h('section', { class: 'hero' },
+      h('div', { class: 'hero-aura', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
       h('div', { class: 'hero-copy' },
         h('span', { class: 'kicker-pill' }, icon('sparkles'), h('span', { text: t('heroKicker') })),
         markedHeading(t('tagline'), t('taglineMark')),
         h('p', { class: 'lead', text: t('landingLead') }),
-        heroDemo(),
         h('div', { class: 'hero-cta' },
           h('button', { class: 'btn lg glow', onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })),
           h('button', { class: 'btn secondary lg', onclick: () => scrollToId('watch') }, icon('play'), h('span', { text: t('howItWorks') }))),
