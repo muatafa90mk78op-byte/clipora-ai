@@ -1197,3 +1197,28 @@ body::before { background:
   background: color-mix(in srgb, var(--blue) 8%, transparent); color: var(--text); }
 .alert.soft-fail .stack { gap: 16px; justify-items: start; }
 .alert.soft-fail .btn { width: auto; align-self: flex-start; justify-self: start; }
+
+/* Reel wall: a curved, drifting row of tall reels under the hero (layout from JS; clip-path draws each card) */
+.reel-wall { display: grid; gap: 24px; }
+.reel-stage { position: relative; margin-inline: calc(50% - 50vw); }
+.reel-band { position: relative; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; height: 420px; }
+.reel-band.grabbing { cursor: grabbing; }
+.reel-card { position: absolute; top: 0; background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--k) 55%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--k) 30%, #0b1413), #071010); }
+.reel-inner { position: absolute; inset-inline: 0; display: flex; flex-direction: column; justify-content: center;
+  align-items: center; padding: 1.2em .8em; text-align: center; }
+.reel-tag { position: absolute; top: 1.4em; inset-inline-start: .9em; font-size: .7em; font-weight: 700; color: #fff;
+  padding: .2em .6em; border-radius: 99px; background: rgba(255,255,255,.14); backdrop-filter: blur(6px); }
+.reel-cap { margin: 0; color: #fff; font-size: 1.35em; line-height: 1.35; text-shadow: 0 2px 10px rgba(0,0,0,.45); }
+.reel-cap mark { background: var(--k); color: var(--pop-ink); padding: 0 .2em; border-radius: .2em; }
+.reel-play { position: absolute; bottom: 1.4em; inset-inline-start: .9em; width: 2em; height: 2em; border-radius: 50%;
+  background: rgba(255,255,255,.2); backdrop-filter: blur(6px); }
+.reel-play::after { content: ""; position: absolute; inset: 0; margin: auto; width: 0; height: 0; transform: translateX(10%);
+  border-block: .38em solid transparent; border-left: .6em solid #fff; }
+.reel-note { position: absolute; z-index: 2; font-family: "Cap Ruqaa", "Readex", serif; color: var(--accent-text);
+  font-size: clamp(1.2rem, 2vw, 1.7rem); pointer-events: none; }
+.reel-note.n1 { top: -8px; inset-inline-end: max(24px, calc(50vw - 560px)); transform: rotate(-8deg); }
+.reel-note.n2 { bottom: 8px; inset-inline-start: max(24px, calc(50vw - 560px)); transform: rotate(6deg); }
+@media (max-width: 820px) { .reel-band { height: 260px; } .reel-note { font-size: 1.1rem; } }
+@media (prefers-reduced-motion: reduce) { .reel-band { cursor: default; } }

@@ -294,6 +294,86 @@ function heroDemo() {
     h('div', { class: 'hero-track' }, h('i'), h('i'), h('i'), h('i'), h('b')));
 }
 
+/**
+ * Reel wall: a curved, slowly drifting row of tall reels (like the inside of a cylinder), draggable with a fling.
+ * Each card shows a caption in one of the six languages and one of the caption fonts, so it shows what the site makes.
+ * Drawn in CSS only (no stock video, no invented numbers). Paused off screen; static for reduced motion.
+ */
+const REEL_SAMPLES = [
+  ['ar', 'kufi', 'أهم لحظة بالحلقة', 1], ['en', 'sans', 'The moment that matters', 3], ['es', 'bold', 'El momento clave', 2],
+  ['ar', 'ruqaa', 'الفكرة بجملة وحدة', 2], ['fr', 'sans', 'Le moment clé', 2], ['tr', 'bold', 'İşte o an', 2],
+  ['ar', 'amiri', 'اسمع هالجزء للآخر', 1], ['de', 'sans', 'Der entscheidende Moment', 2], ['ar', 'bold', 'من ساعة لدقيقة', 2],
+];
+function reelWall() {
+  const band = h('div', { class: 'reel-band', role: 'img', 'aria-label': t('reelWallTitle') });
+  const cards = REEL_SAMPLES.map(([lang, font, text, mark], i) => {
+    const words = text.split(' ');
+    const inner = h('div', { class: 'reel-inner' },
+      h('span', { class: 'reel-tag ltr', text: '9:16' }),
+      h('p', { class: `reel-cap cap-font-${font}`, lang, dir: lang === 'ar' ? 'rtl' : 'ltr' },
+        ...words.flatMap((w, j) => [j ? ' ' : '', j === mark ? h('mark', { text: w }) : w])),
+      h('span', { class: 'reel-play' }));
+    const card = h('div', { class: 'reel-card', style: `--k:var(--${['accent-text', 'blue', 'pink', 'c3', 'c2', 'green'][i % 6]})` }, inner);
+    band.append(card);
+    return { card, inner };
+  });
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let scroll = 0, vel = 0, dragging = false, lastX = 0, last = performance.now(), running = false, visible = false;
+  const layout = () => {
+    const W = band.clientWidth; if (!W) return;
+    const u = W / (W <= 820 ? 640 : 1440);
+    const H = 420 * u; band.style.height = `${H}px`;
+    const pitch = 196 * u, span = pitch * cards.length, cx = W / 2, R = 706 * u, r = 15 * u;
+    cards.forEach(({ card, inner }, i) => {
+      let tt = ((i * pitch - scroll) % span + span) % span - span / 2;
+      const x = cx + tt * (1 + 0.083 * (tt / R) ** 2);
+      const d = Math.min(1, Math.abs(x - cx) / R);
+      const w = (170 + 48 * d * d) * u;
+      const edge = (ex) => (280 + 92 * Math.min(1, Math.abs(ex - cx) / R) ** 2.6) * u;
+      const hl = edge(x - w / 2), hr = edge(x + w / 2), yc = H / 2 + (6 - 12 * d * d) * u;
+      card.style.cssText += `;left:${x - w / 2}px;width:${w}px;height:${H}px`;
+      const a = yc - hl / 2, b = yc - hr / 2, c = yc + hr / 2, e = yc + hl / 2;
+      card.style.clipPath = `path('M ${r} ${a + r * (b - a) / w} L ${w - r} ${b - r * (b - a) / w} Q ${w} ${b} ${w} ${b + r} L ${w} ${c - r} Q ${w} ${c} ${w - r} ${c + r * (e - c) / w} L ${r} ${e - r * (e - c) / w} Q 0 ${e} 0 ${e - r} L 0 ${a + r} Q 0 ${a} ${r} ${a + r * (b - a) / w} Z')`;
+      const hm = Math.max(hl, hr);
+      inner.style.cssText = `top:${yc - hm / 2}px;height:${hm}px;font-size:${16 * u}px`;
+    });
+  };
+  const tick = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!dragging) {
+      const W = band.clientWidth, u = W / (W <= 820 ? 640 : 1440);
+      vel *= Math.pow(0.05, dt);
+      scroll += (50 * u + vel) * dt;
+    }
+    layout();
+    if (running) requestAnimationFrame(tick);
+  };
+  const start = () => { if (running || reduced || !visible || document.hidden) return; running = true; last = performance.now(); requestAnimationFrame(tick); };
+  const stop = () => { running = false; };
+  band.addEventListener('pointerdown', (ev) => { dragging = true; lastX = ev.clientX; vel = 0; band.setPointerCapture(ev.pointerId); band.classList.add('grabbing'); });
+  band.addEventListener('pointermove', (ev) => {
+    if (!dragging) return;
+    const dx = ev.clientX - lastX; lastX = ev.clientX;
+    scroll -= dx; vel = -dx * 60;
+    if (!running) layout();
+  });
+  const release = () => { dragging = false; band.classList.remove('grabbing'); };
+  band.addEventListener('pointerup', release); band.addEventListener('pointercancel', release);
+  new ResizeObserver(() => layout()).observe(band);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? start() : stop(); }).observe(band);
+  } else { visible = true; start(); }
+  document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+
+  return h('section', { class: 'reel-wall' },
+    h('div', { class: 'section-head' }, h('h2', { text: t('reelWallTitle') }), h('p', { text: t('reelWallSub') })),
+    h('div', { class: 'reel-stage' },
+      h('span', { class: 'reel-note n1', 'aria-hidden': 'true', text: t('reelNoteLangs') }),
+      band,
+      h('span', { class: 'reel-note n2', 'aria-hidden': 'true', text: t('reelNoteDrag') })));
+}
+
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
 function explainerVideo() {
   const v = h('video', { class: 'explainer', src: '/media/explainer.mp4' + ASSET_V, poster: '/media/explainer.jpg' + ASSET_V, controls: true, muted: true,
@@ -381,6 +461,7 @@ async function renderLanding() {
         h('ul', { class: 'hero-points' }, [['film', 'note1', 'c3'], ['shield', 'note2', 'pink'], ['globe', 'note3', 'blue'], ['message', 'heroPill', 'c2']]
           .map(([i, k, c]) => h('li', { style: `--k:var(--${c})` }, h('span', { class: 'pt-ico' }, icon(i)), h('span', { text: t(k) }))))),
       signin),
+    reelWall(),
     h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s))),
     h('dl', { class: 'lfacts' },
       [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'fact' }, h('dt', { class: 'ltr', text: n }), h('dd', { text: t(k) })))),
