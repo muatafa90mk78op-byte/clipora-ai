@@ -1477,3 +1477,29 @@ body::before { background:
 .lux .f-vis.capdemo span { font-size: .7rem; }
 .lux .faq-wrap .eyebrow i:first-child { display: none; }
 .lux .faq-wrap .faq { width: 100%; margin: 0; justify-self: stretch; }
+
+/* Calmer pass: one key figure leads, three sit beside it; decoration that only shows off is gone. */
+.lux .lfacts { grid-template-columns: 1.6fr repeat(3, 1fr); align-items: stretch; }
+.lux .lfacts dt, .lux .lfacts .fact:nth-child(n) dt { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--text);
+  font-size: clamp(2rem, 3.2vw, 2.6rem); }
+.lux .lfacts .fact.lead { padding-block: 40px; }
+.lux .lfacts .fact.lead dt { font-size: clamp(3.6rem, 7vw, 5.6rem); color: var(--accent-text); }
+.lux .lfacts .fact.lead dd { font-size: 1.1rem; color: var(--text); }
+.lux .lfacts .fact { align-content: end; }
+.lux .step::before, .lux .feature::before, .lux .step::after, .lux .feature::after { content: none; }
+.lux .step, .lux .feature { background: var(--glass); backdrop-filter: none; }
+.lux .vl-field span { animation: none; border: 0; }
+.lux .vf { background: var(--surface); box-shadow: 0 40px 90px -60px rgba(0,0,0,.8); }
+.lux .cta-band { background: radial-gradient(70% 90% at 50% 120%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%), var(--surface); }
+.lux .faq details::after { content: none; }
+.lux .faq details:hover, .lux .faq details[open] { border-bottom-color: var(--hair-2); }
+.lux .section-head h2 { margin-top: 0; }
+@media (max-width: 960px) {
+  .lux .lfacts { grid-template-columns: repeat(3, 1fr); }
+  .lux .lfacts .fact.lead { grid-column: 1 / -1; text-align: center; justify-items: center; }
+  .lux .lfacts .fact:nth-child(n)::before { display: none; }
+  .lux .lfacts .fact + .fact + .fact::before { display: block; }
+  .lux .lfacts .fact:nth-child(n+2) { border-top: 1px solid var(--hair); padding: 22px 10px; text-align: center; }
+  .lux .lfacts .fact:nth-child(n+3) { border-top: 1px solid var(--hair); }
+  .lux .lfacts .fact:nth-child(n+2) dt { text-align: center; }
+}

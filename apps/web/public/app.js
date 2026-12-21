@@ -454,7 +454,7 @@ async function renderLanding() {
     h('section', { class: 'hero' },
       h('div', { class: 'hero-aura', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
       h('div', { class: 'hero-copy' },
-        h('span', { class: 'kicker-pill' }, icon('sparkles'), h('span', { text: t('heroKicker') })),
+        h('span', { class: 'kicker-pill' }, h('span', { text: t('heroKicker') })),
         markedHeading(t('tagline'), t('taglineMark')),
         h('p', { class: 'lead', text: t('landingLead') }),
         h('div', { class: 'hero-cta' },
@@ -466,12 +466,10 @@ async function renderLanding() {
     reelWall(),
     platformRail(),
     h('dl', { class: 'lfacts' },
-      [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'fact' }, h('dt', { class: 'ltr', 'data-count': n, text: n }), h('dd', { text: t(k) })))),
+      [['100%', 'statWhole'], ['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats']].map(([n, k], i) => h('div', { class: i ? 'fact' : 'fact lead' }, h('dt', { class: 'ltr', 'data-count': n, text: n }), h('dd', { text: t(k) })))),
     h('section', { id: 'watch', class: 'watch' },
       sectionHead('01', t('watchTitle'), t('watchSub')),
-      h('div', { class: 'vf' }, ['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `vf-c ${c}`, 'aria-hidden': 'true' })),
-        h('span', { class: 'vf-rec ltr', 'aria-hidden': 'true' }, h('b'), 'REC'), h('span', { class: 'vf-ratio ltr', 'aria-hidden': 'true', text: '9:16' }),
-        explainerVideo())),
+      h('div', { class: 'vf' }, explainerVideo())),
     h('section', { id: 'how' },
       sectionHead('02', t('howItWorks'), t('howSub')),
       h('div', { class: 'steps' }, steps.map(([n, k], i) => h('div', { class: 'step' },
@@ -486,7 +484,6 @@ async function renderLanding() {
       sectionHead('04', t('faqTitle')),
       h('div', { class: 'faq' }, faqs.map((k, i) => h('details', {}, h('summary', {}, h('span', { class: 'faq-n ltr', text: String(i + 1).padStart(2, '0') }), h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
     h('section', { class: 'cta-band' },
-      h('div', { class: 'cta-rings', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
       h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
       h('button', { class: 'btn lg glow', onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })))
   ));
@@ -496,8 +493,7 @@ async function renderLanding() {
 
 // ---- Landing details: small, quiet touches that make the page feel made by hand ----
 function sectionHead(n, title, sub) {
-  return h('div', { class: 'section-head' }, h('span', { class: 'eyebrow ltr', 'aria-hidden': 'true' }, h('i'), h('b', { text: n }), h('i')),
-    h('h2', { text: title }), sub ? h('p', { text: sub }) : null);
+  return h('div', { class: 'section-head' }, h('h2', { text: title }), sub ? h('p', { text: sub }) : null);
 }
 
 function platformRail() {
@@ -511,7 +507,7 @@ function platformRail() {
 const WAVE = Array.from({ length: 48 }, (_, i) => 18 + Math.round(70 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.43))));
 function waveBars(n = 48, hot = [[14, 20], [31, 36]]) {
   return h('div', { class: 'wave' }, WAVE.slice(0, n).map((v, i) =>
-    h('i', { class: hot.some(([x, y]) => i >= x && i <= y) ? 'hot' : null, style: `--v:${v}%` })), h('span', { class: 'scan' }));
+    h('i', { class: hot.some(([x, y]) => i >= x && i <= y) ? 'hot' : null, style: `--v:${v}%` })));
 }
 
 function stepVisual(i) {
@@ -536,20 +532,6 @@ function landingDetails(root) {
   if (!root) return;
   revealOnScroll(root);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Thin reading line at the very top.
-  const bar = h('div', { class: 'read-line', 'aria-hidden': 'true' });
-  root.prepend(bar);
-  const onScroll = () => {
-    if (!bar.isConnected) return removeEventListener('scroll', onScroll);
-    const max = document.documentElement.scrollHeight - innerHeight;
-    bar.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
-  };
-  addEventListener('scroll', onScroll, { passive: true }); onScroll();
-  // A soft light follows the pointer over cards.
-  root.querySelectorAll('.feature, .step, .faq details').forEach((el) => el.addEventListener('pointermove', (e) => {
-    const r = el.getBoundingClientRect();
-    el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`);
-  }));
   // Numbers count up once when they come into view.
   const facts = root.querySelectorAll('[data-count]');
   if (still || !('IntersectionObserver' in window)) return;
