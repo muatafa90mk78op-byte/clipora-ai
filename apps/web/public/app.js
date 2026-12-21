@@ -450,7 +450,7 @@ async function renderLanding() {
   const steps = [['1', 'step1'], ['2', 'step2'], ['3', 'step3']];
   const faqs = ['faq1', 'faq2', 'faq3', 'faq4'];
 
-  $app.replaceChildren(h('div', { class: 'landing' },
+  $app.replaceChildren(h('div', { class: 'landing lux' },
     h('section', { class: 'hero' },
       h('div', { class: 'hero-aura', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
       h('div', { class: 'hero-copy' },
@@ -464,27 +464,103 @@ async function renderLanding() {
           .map(([i, k, c]) => h('li', { style: `--k:var(--${c})` }, h('span', { class: 'pt-ico' }, icon(i)), h('span', { text: t(k) }))))),
       signin),
     reelWall(),
-    h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s))),
+    platformRail(),
     h('dl', { class: 'lfacts' },
-      [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'fact' }, h('dt', { class: 'ltr', text: n }), h('dd', { text: t(k) })))),
+      [['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats'], ['100%', 'statWhole']].map(([n, k]) => h('div', { class: 'fact' }, h('dt', { class: 'ltr', 'data-count': n, text: n }), h('dd', { text: t(k) })))),
     h('section', { id: 'watch', class: 'watch' },
-      h('div', { class: 'section-head' }, h('h2', { text: t('watchTitle') }), h('p', { text: t('watchSub') })),
-      explainerVideo()),
+      sectionHead('01', t('watchTitle'), t('watchSub')),
+      h('div', { class: 'vf' }, ['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `vf-c ${c}`, 'aria-hidden': 'true' })),
+        h('span', { class: 'vf-rec ltr', 'aria-hidden': 'true' }, h('b'), 'REC'), h('span', { class: 'vf-ratio ltr', 'aria-hidden': 'true', text: '9:16' }),
+        explainerVideo())),
     h('section', { id: 'how' },
-      h('div', { class: 'section-head' }, h('h2', { text: t('howItWorks') }), h('p', { text: t('howSub') })),
-      h('div', { class: 'steps' }, steps.map(([n, k]) => h('div', { class: 'step' }, h('div', { class: 'num', text: n }), h('h3', { text: t(k) }), h('p', { text: t(k + 'b') }))))),
+      sectionHead('02', t('howItWorks'), t('howSub')),
+      h('div', { class: 'steps' }, steps.map(([n, k], i) => h('div', { class: 'step' },
+        h('div', { class: 'step-vis', 'aria-hidden': 'true' }, stepVisual(i)),
+        h('div', { class: 'num', text: n }), h('h3', { text: t(k) }), h('p', { text: t(k + 'b') }))))),
     h('section', {},
-      h('div', { class: 'section-head' }, h('h2', { text: t('featuresTitle') }), h('p', { text: t('featuresSub') })),
-      h('div', { class: 'features' }, features.map(([ico, key]) =>
-        h('div', { class: 'feature' }, h('div', { class: 'ico', text: ico }), h('div', {}, h('h3', { text: t(key) }), h('p', { text: t(key + 'b') })))))),
-    h('section', {},
-      h('div', { class: 'section-head' }, h('h2', { text: t('faqTitle') })),
-      h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', { text: t(k) }), h('p', { text: t(k + 'a') }))))),
+      sectionHead('03', t('featuresTitle'), t('featuresSub')),
+      h('div', { class: 'features bento' }, features.map(([ico, key], i) =>
+        h('div', { class: `feature f${i + 1}` }, featureVisual(i),
+          h('div', { class: 'ico', text: ico }), h('div', {}, h('h3', { text: t(key) }), h('p', { text: t(key + 'b') })))))),
+    h('section', { class: 'faq-wrap' },
+      sectionHead('04', t('faqTitle')),
+      h('div', { class: 'faq' }, faqs.map((k, i) => h('details', {}, h('summary', {}, h('span', { class: 'faq-n ltr', text: String(i + 1).padStart(2, '0') }), h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
     h('section', { class: 'cta-band' },
+      h('div', { class: 'cta-rings', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
       h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
-      h('button', { class: 'btn lg', text: t('getStarted'), onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }))
+      h('button', { class: 'btn lg glow', onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })))
   ));
+  landingDetails($app.querySelector('.landing'));
   revealOnScroll($app.querySelector('.landing'));
+}
+
+// ---- Landing details: small, quiet touches that make the page feel made by hand ----
+function sectionHead(n, title, sub) {
+  return h('div', { class: 'section-head' }, h('span', { class: 'eyebrow ltr', 'aria-hidden': 'true' }, h('i'), h('b', { text: n }), h('i')),
+    h('h2', { text: title }), sub ? h('p', { text: sub }) : null);
+}
+
+function platformRail() {
+  const items = [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]];
+  const row = (hidden) => h('div', { class: 'rail-row', 'aria-hidden': hidden ? 'true' : null },
+    [...items, ...items].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s)));
+  return h('div', { class: 'strip rail' }, h('div', { class: 'rail-track' }, row(false), row(true)));
+}
+
+// A pseudo-random but fixed waveform, so it looks the same on every visit.
+const WAVE = Array.from({ length: 48 }, (_, i) => 18 + Math.round(70 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.43))));
+function waveBars(n = 48, hot = [[14, 20], [31, 36]]) {
+  return h('div', { class: 'wave' }, WAVE.slice(0, n).map((v, i) =>
+    h('i', { class: hot.some(([x, y]) => i >= x && i <= y) ? 'hot' : null, style: `--v:${v}%` })), h('span', { class: 'scan' }));
+}
+
+function stepVisual(i) {
+  if (i === 0) return h('div', { class: 'vis-link ltr' }, h('span', { class: 'vl-field' }, icon('link'), h('span', { text: 'youtube.com/watch?v=…' })), h('span', { class: 'vl-btn' }, icon('upload')));
+  if (i === 1) return waveBars(32, [[8, 13], [21, 25]]);
+  return h('div', { class: 'vis-reels' }, [0, 1, 2].map((k) => h('span', { style: `--r:${(k - 1) * 9}deg;--x:${(k - 1) * 22}px` }, h('i'), h('b'))));
+}
+
+function featureVisual(i) {
+  if (i === 0) return h('div', { class: 'f-vis', 'aria-hidden': 'true' }, waveBars(), h('div', { class: 'f-time ltr' }, h('span', { text: '00:00' }), h('span', { text: '…' }), h('span', { text: '05:00:00' })));
+  if (i === 1) return h('div', { class: 'f-vis bars', 'aria-hidden': 'true' }, [38, 56, 44, 92, 61, 50, 72].map((v, k) => h('i', { class: k === 3 ? 'top' : null, style: `--v:${v}%` })));
+  if (i === 2) return h('div', { class: 'f-vis capdemo', 'aria-hidden': 'true' }, h('div', { class: 'cap-frame' }, h('span', { text: t('captionSample') })));
+  if (i === 5) return h('div', { class: 'f-vis srcs', 'aria-hidden': 'true' }, ['play', 'instagram', 'facebook', 'upload'].map((n) => h('span', {}, icon(n))));
+  if (i === 3) return h('div', { class: 'f-vis ratios ltr', 'aria-hidden': 'true' },
+    [['9:16', 9, 16], ['1:1', 1, 1], ['4:5', 4, 5], ['16:9', 16, 9]].map(([l, w, hh]) => h('span', { style: `aspect-ratio:${w}/${hh}` }, h('b', { text: l }))));
+  if (i === 4) return h('div', { class: 'f-vis langs', 'aria-hidden': 'true' },
+    [['ar', 'العربية'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['tr', 'Türkçe']].map(([l, n]) => h('span', { lang: l, text: n })));
+  return null;
+}
+
+function landingDetails(root) {
+  if (!root) return;
+  revealOnScroll(root);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Thin reading line at the very top.
+  const bar = h('div', { class: 'read-line', 'aria-hidden': 'true' });
+  root.prepend(bar);
+  const onScroll = () => {
+    if (!bar.isConnected) return removeEventListener('scroll', onScroll);
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
+  };
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  // A soft light follows the pointer over cards.
+  root.querySelectorAll('.feature, .step, .faq details').forEach((el) => el.addEventListener('pointermove', (e) => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }));
+  // Numbers count up once when they come into view.
+  const facts = root.querySelectorAll('[data-count]');
+  if (still || !('IntersectionObserver' in window)) return;
+  const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (!en.isIntersecting) return; io.unobserve(en.target);
+    const el = en.target; const m = /^(\d+)(.*)$/.exec(el.dataset.count); if (!m) return;
+    const end = Number(m[1]); const t0 = performance.now();
+    const tick = (now) => { const k = Math.min(1, (now - t0) / 1400); el.textContent = Math.round(end * (1 - (1 - k) ** 3)) + m[2]; if (k < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }), { threshold: 0.6 });
+  facts.forEach((f) => io.observe(f));
 }
 
 function loadScript(src) {
