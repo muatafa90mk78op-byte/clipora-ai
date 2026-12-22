@@ -141,6 +141,22 @@ async function api(path, opts = {}) {
   return data;
 }
 
+/** Sends a file with its true progress (fetch cannot report it). Errors look like api()'s. */
+function uploadForm(path, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', path); x.responseType = 'json';
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.onload = () => {
+      if (x.status < 400) return resolve(x.response);
+      const said = x.response?.error;
+      reject(Object.assign(new Error(x.status === 429 && !/^[A-Z_]+$/.test(said ?? '') ? 'RATE_LIMITED' : said || `HTTP_${x.status}`), { status: x.status }));
+    };
+    x.onerror = () => reject(new Error('NETWORK'));
+    x.send(body);
+  });
+}
+
 function toast(msg, isError = false) {
   const el = document.getElementById('toast');
   setText(el, msg);
@@ -230,11 +246,14 @@ function keepCloth(canvas) {
   clothTimer = setTimeout(() => { try { document.documentElement.style.setProperty('--cloth', `url(${canvas.toDataURL('image/jpeg', .82)})`); } catch { /* the plain gradient stays */ } }, 60);
 }
 
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
+
 function renderNav() {
   const signedIn = !!state.user;
   const light = document.getElementById('app-silk');
   if (signedIn && light.hidden) { light.hidden = false; if (!light.dataset.on) { light.dataset.on = '1'; lightUp(light, { still: true, onframe: keepCloth }); } } else if (!signedIn) light.hidden = true;
   document.body.classList.toggle('app-mode', signedIn);
+  themeSwitch();
   document.getElementById('nav').replaceChildren();
   const chip = document.getElementById('user-chip');
   chip.hidden = !signedIn;
@@ -255,7 +274,9 @@ function renderNav() {
   const fab = document.getElementById('assistant-fab');
   fab.hidden = !signedIn || (location.hash || '').startsWith('#/assistant');
   if (!signedIn) { closeAssistant(); return side.replaceChildren(); }
+  const was = side.querySelector('.side-pill')?.getBoundingClientRect();
   const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}` },
+    navActive(href) ? h('i', { class: 'side-pill', 'aria-hidden': 'true' }) : null,
     h('span', { class: 'side-icon', text: icon }), h('span', { class: 'side-text', text: t(key) }),
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
   const limited = state.user.access?.limited && !state.user.access.ended;
@@ -275,6 +296,12 @@ function renderNav() {
         : t('planFreeSub') }),
       limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / 7 * 100))}%` })) : null,
       h('a', { class: 'btn secondary sm', href: '#/plans', text: t('viewPlans') })));
+  // The lit pill slides from the page you left to the one you opened.
+  const pill = side.querySelector('.side-pill');
+  const now = pill?.getBoundingClientRect();
+  if (was?.width && now?.width && CALM.matches === false && (was.top !== now.top || was.left !== now.left)) {
+    pill.animate([{ transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.25,.4,1)' });
+  }
 }
 
 // ---------------- landing + sign-in ----------------
@@ -612,6 +639,14 @@ function framingSelect(value) {
     .map(([v, k]) => h('option', { value: v, text: t(k), selected: (value || 'fill') === v })));
 }
 
+/** Export quality, up to what the server can make (4K appears by itself on a stronger server). */
+function qualitySelect(value) {
+  const max = state.user?.limits?.maxQuality || 1080;
+  const chosen = Math.min(Number(value) || 1080, max);
+  return h('select', {}, [['2160', 'quality4k'], ['1080', 'qualityHd'], ['720', 'qualityFast']].filter(([v]) => Number(v) <= max)
+    .map(([v, k]) => h('option', { value: v, text: t(k), selected: Number(v) === chosen })));
+}
+
 // ---------------- home + projects ----------------
 const loadDefaults = () => { try { return JSON.parse(localStorage.getItem('clipora.defaults') || '{}'); } catch { return {}; } };
 
@@ -642,7 +677,7 @@ function newProjectCard() {
       const d = loadDefaults();
       const settings = { outputLanguage: state.locale };
       for (const k of ['minDuration', 'maxDuration', 'targetCount']) if (Number.isInteger(d[k])) settings[k] = d[k];
-      for (const k of ['aspectRatio', 'captionLanguage', 'captionFont', 'captionColor', 'framing']) if (typeof d[k] === 'string') settings[k] = d[k];
+      for (const k of ['aspectRatio', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'quality']) if (typeof d[k] === 'string') settings[k] = d[k];
       for (const k of ['captions', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
       const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings } });
       location.hash = `#/p/${project.id}`;
@@ -655,8 +690,38 @@ function newProjectCard() {
     h('div', { class: 'new-project' }, title, h('button', { class: 'btn', text: `＋ ${t('createProject')}`, onclick: create })));
 }
 
+/** The strongest opening the user has so far, with its reel's cover: the hook is what the site is for, so it leads. */
+function bestHookCard(c) {
+  const power = Math.round(Number(c.hook_score ?? c.score) || 0);
+  return h('a', { class: `best-hook${c.cover_aspect ? '' : ' plain'}`, href: `#/p/${c.project_id}` },
+    c.cover_aspect ? h('div', { class: 'best-cover' }, h('img', { src: coverUrl(c.project_id, c.id, c.cover_aspect), alt: '', decoding: 'async',
+      onerror: (ev) => { ev.target.closest('.best-hook').classList.add('plain'); ev.target.parentElement.remove(); } }), h('span', { class: 'best-play', 'aria-hidden': 'true' }, icon('play'))) : null,
+    h('div', { class: 'best-copy' },
+      h('span', { class: 'best-tag', text: t('bestHook') }),
+      h('h2', { dir: 'auto', text: c.hook_text || c.title || '' }),
+      h('div', { class: 'best-power' },
+        h('b', { class: 'ltr', text: power }), h('div', {}, h('span', { text: t('hookPower') }), h('div', { class: 'gauge', 'aria-hidden': 'true' }, Array.from({ length: 24 }, (_, i) => h('i', { class: i < Math.round(power / 100 * 24) ? 'on' : '' }))))),
+      h('span', { class: 'card-open', text: t('openProject') })));
+}
+
+/** The last seven days, today in ink, each day marked by how many projects moved; under it, the latest ones. */
+function weekCard(projects) {
+  const day = (d) => new Date(d).toDateString();
+  const perDay = projects.reduce((m, p) => m.set(day(p.updated_at || p.created_at), (m.get(day(p.updated_at || p.created_at)) || 0) + 1), new Map());
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
+  return h('section', { class: 'week' },
+    h('div', { class: 'week-head' }, h('h2', { text: t('yourWeek') }), h('span', { text: new Date().toLocaleDateString(state.locale, { month: 'long', year: 'numeric' }) })),
+    h('ol', { class: 'week-days' }, days.map((d, i) => {
+      const n = perDay.get(d.toDateString()) || 0;
+      return h('li', { class: `${i === 6 ? 'now' : ''}${n ? ' has' : ''}`, title: `${n} ${t('kpiProjects')}` },
+        h('small', { text: d.toLocaleDateString(state.locale, { weekday: 'short' }) }), h('b', { text: d.toLocaleDateString(state.locale, { day: 'numeric' }).replace(/[^\p{N}]/gu, '') }), h('i', { 'aria-hidden': 'true' }));
+    })),
+    h('div', { class: 'week-list' }, projects.slice(0, 3).map((p) => h('a', { href: `#/p/${p.id}` }, h('b', { text: p.title }), statusBadge(p.status)))));
+}
+
 async function renderHome() {
-  const { projects, counts, totalClips } = await api('/api/projects?limit=6');
+  const [{ projects: recent, counts, totalClips }, { best }] = await Promise.all([api('/api/projects?limit=20'), api('/api/clips?limit=1')]);
+  const projects = recent.slice(0, 6);
   const [busy, failed] = await Promise.all([
     counts.busy ? api('/api/projects?status=busy&limit=10').then((r) => r.projects) : [],
     counts.failed ? api('/api/projects?status=failed&limit=1').then((r) => r.projects) : [],
@@ -671,6 +736,7 @@ async function renderHome() {
         h('h1', {}, `${greet}${/^ar/.test(state.locale) ? '،' : ','} `, h('span', { text: state.user.displayName })),
         h('p', { text: t('homeSub') }))),
     h('div', { id: 'quick-create' }, newProjectCard()),
+    best ? h('div', { class: 'today' }, bestHookCard(best), weekCard(recent)) : null,
     // The clips are what people come for, so they lead; the other three stand beside them.
     h('div', { class: 'kpis four' },
       [[totalClips, 'kpiClips', '#/clips'], [counts.all, 'kpiProjects', '#/projects'], [counts.busy, 'kpiBusy', '#/projects?f=busy'], [done, 'kpiDone', '#/projects?f=completed']].map(([n, k, href]) =>
@@ -827,7 +893,7 @@ function scoreBars(b) {
 }
 
 /** The saved settings the API accepts (optionally only some keys), so a partial save never drops the others. */
-const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'autoExport', 'campaign'];
+const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'quality', 'autoExport', 'campaign'];
 const settingsFrom = (s, keys = SETTING_KEYS) => Object.fromEntries(keys.filter((k) => s[k] !== undefined && s[k] !== null).map((k) => [k, s[k]]));
 
 // ---------------- Campaign Mode ----------------
@@ -1313,11 +1379,14 @@ async function renderProject(id) {
   const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
   const fileLabel = h('small', { text: t('dropHint') });
   const drop = h('div', { class: 'dropzone', tabindex: '0', onclick: () => fileInput.click() },
-    h('div', { class: 'big', text: '⬆' }), h('strong', { text: t('dropTitle') }), fileLabel);
-  const pickFile = (f) => { if (!f) return; fileInput.files = f instanceof FileList ? f : fileInput.files; fileLabel.textContent = `${f[0]?.name ?? f.name} · ${((f[0]?.size ?? f.size) / 1048576).toFixed(0)} MB`; };
+    h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
+    h('strong', { class: 'drop-idle', text: t('dropTitle') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), fileLabel,
+    h('div', { class: 'drop-bar', 'aria-hidden': 'true' }, h('b')));
+  const dropProgress = (f) => { drop.classList.toggle('sending', f !== null); drop.style.setProperty('--p', `${Math.round((f ?? 0) * 100)}%`); if (f !== null) uploadNote.textContent = `${t('uploading')} ${Math.round(f * 100)}%`; };
+  const pickFile = (f) => { if (!f) return; fileInput.files = f instanceof FileList ? f : fileInput.files; fileLabel.textContent = `${f[0]?.name ?? f.name} · ${((f[0]?.size ?? f.size) / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); };
   fileInput.addEventListener('change', () => pickFile(fileInput.files));
   drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('drag'); });
-  drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+  drop.addEventListener('dragleave', (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); });
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files.length) { fileInput.files = ev.dataTransfer.files; pickFile(ev.dataTransfer.files); } });
 
   let mode = source?.provider === 'upload' ? 'file' : 'link';
@@ -1343,11 +1412,12 @@ async function renderProject(id) {
         if (!fileInput.files[0]) { toast(t('dropTitle'), true); saveAndStart.disabled = false; return; }
         const maxMb = state.user?.limits?.maxUploadMb;
         if (maxMb && fileInput.files[0].size > maxMb * 1024 * 1024) { toast(errorText('FILE_TOO_LARGE'), true); saveAndStart.disabled = false; return; }
-        uploadNote.textContent = t('uploading');
+        dropProgress(0);
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part
         fd.append('file', fileInput.files[0]);
-        await api(`/api/projects/${id}/source/upload`, { method: 'POST', body: fd });
+        await uploadForm(`/api/projects/${id}/source/upload`, fd, dropProgress);
+        uploadNote.textContent = '';
       } else {
         if (!urlInput.value.trim()) { urlInput.focus(); saveAndStart.disabled = false; return; }
         const res = await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url: urlInput.value.trim(), rightsConfirmed: true } });
@@ -1356,7 +1426,7 @@ async function renderProject(id) {
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       toast(t('processingStarted'));
       route();
-    } catch (e) { fail(e); saveAndStart.disabled = false; uploadNote.textContent = ''; }
+    } catch (e) { fail(e); saveAndStart.disabled = false; dropProgress(null); uploadNote.textContent = ''; }
   } });
   const retry = source && !busy && project.status === 'failed'
     ? h('button', { class: 'btn secondary', style: 'width:100%', text: `↻ ${t('retry')}`, onclick: async (ev) => {
@@ -1383,6 +1453,7 @@ async function renderProject(id) {
     h('option', { value: 'original', text: t('captionOriginal'), selected: (s.captionLanguage ?? 'original') === 'original' }),
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: s.captionLanguage === code })));
   const framing = framingSelect(s.framing);
+  const quality = qualitySelect(s.quality);
   const capStyle = captionStylePicker(s.captionFont, s.captionColor);
   const capBox = h('section', { class: 'cap-box', hidden: s.captions === false },
     h('div', { class: 'cap-box-head' }, h('span', { class: 'cap-box-ico' }, icon('palette')), h('div', {},
@@ -1394,7 +1465,7 @@ async function renderProject(id) {
     return {
       minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
       aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
-      ...capStyle.value(), framing: framing.value, autoExport: autoExport.checked, ...campaignSettings(),
+      ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, ...campaignSettings(),
     };
   }
   const saveOnly = h('button', { class: 'btn ghost sm', type: 'button', text: t('saveSettings'), disabled: busy, onclick: async () => {
@@ -1411,6 +1482,7 @@ async function renderProject(id) {
       h('label', { class: 'field' }, h('span', { text: t('targetCount') }), count),
       h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), aspect),
       h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
+      h('label', { class: 'field' }, h('span', { text: t('qualityLabel') }), quality),
       h('label', { class: 'field' }, h('span', { text: t('outputLanguage') }), lang),
       h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
       campaignField ? h('div', { class: 'span-all' }, campaignField) : null),
@@ -1518,7 +1590,7 @@ async function renderProject(id) {
         h('div', { class: 'reel-top' },
           h('div', { class: 'rank', text: `#${c.rank}` }),
           h('div', { class: 'grow' },
-            c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}` }), h('b', { text: c.hook_text })) : null,
+            c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}${c.score_breakdown?.hook ? ` ${Math.round(c.score_breakdown.hook)}` : ''}` }), h('b', { text: c.hook_text })) : null,
             h('h3', { text: c.title || '' }),
             h('div', { class: 'chips' },
               h('span', { class: 'chip ltr', text: `⏱ ${fmtTime(c.start_time)} → ${fmtTime(c.end_time)}` }),
@@ -1981,6 +2053,7 @@ function renderSettings() {
     Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: d.captionLanguage === code })));
   const captions = h('input', { type: 'checkbox', id: 'def-captions', checked: d.captions !== false });
   const framing = framingSelect(d.framing);
+  const quality = qualitySelect(d.quality);
   const capStyle = captionStylePicker(d.captionFont, d.captionColor);
   const autoExport = h('input', { type: 'checkbox', id: 'def-auto', checked: d.autoExport !== false });
   const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
@@ -2004,11 +2077,11 @@ function renderSettings() {
         h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎨' }), h('h2', { text: t('appearance') }))),
         h('label', { class: 'field' }, h('span', { text: t('themeLabel') }),
           seg(theme, [['dark', `🌙 ${t('themeDark')}`], ['light', `☀️ ${t('themeLight')}`]], (v) => {
-            document.documentElement.dataset.theme = v; localStorage.setItem('clipora.theme', v); renderSettings(); })),
+            document.documentElement.dataset.theme = v; localStorage.setItem('clipora.theme', v); themeSwitch(); renderSettings(); })),
         h('div', { class: 'field', style: 'margin-top:14px', role: 'group', 'aria-labelledby': 'palette-label' }, h('span', { id: 'palette-label', text: t('paletteLabel') }),
           h('div', { class: 'palettes' }, Object.entries(PALETTES).map(([key, [bg, acc]]) => h('button', {
             type: 'button', class: 'palette', 'aria-pressed': String(currentPalette() === key), style: `--sw-bg:${bg};--sw-acc:${acc}`,
-            onclick: () => { setPalette(key); renderSettings(); } }, h('span', { class: 'sw', 'aria-hidden': 'true' }), h('span', { text: t('palette_' + key) }))))),
+            onclick: () => { setPalette(key); themeSwitch(); renderSettings(); } }, h('span', { class: 'sw', 'aria-hidden': 'true' }), h('span', { text: t('palette_' + key) }))))),
         h('label', { class: 'field', style: 'margin-top:14px' }, h('span', { text: t('interfaceLanguage') }), lang),
         h('label', { class: 'check', for: 'dhikr-on', style: 'margin-top:16px' },
           h('input', { type: 'checkbox', id: 'dhikr-on', checked: dhikrOn(), onchange: (ev) => localStorage.setItem('clipora.dhikr', ev.target.checked ? 'on' : 'off') }),
@@ -2023,12 +2096,13 @@ function renderSettings() {
           h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), aspect),
           h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
           h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
+          h('label', { class: 'field' }, h('span', { text: t('qualityLabel') }), quality),
           capStyle.el),
         h('div', { class: 'stack', style: 'margin:16px 0; gap:10px' },
           h('label', { class: 'check', for: 'def-captions' }, captions, h('span', { text: t('captionsOn') })),
           h('label', { class: 'check', for: 'def-auto' }, autoExport, h('span', { text: t('autoExportOn') }))),
         h('button', { class: 'btn', type: 'button', text: t('saveSettings'), onclick: () => {
-          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, ...capStyle.value(), framing: framing.value, autoExport: autoExport.checked };
+          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked };
           if (!(v.maxDuration > v.minDuration)) return toast(t('err_VALIDATION_FAILED'), true);
           localStorage.setItem('clipora.defaults', JSON.stringify(v)); toast(`✓ ${t('saved')}`);
         } }))));
@@ -2090,7 +2164,27 @@ function reportList(reports, hasMore, who) {
 }
 
 // ---------------- routing / boot ----------------
+/**
+ * Moving between pages: the glass stays, what is on it blurs away and the new page comes into focus piece by piece.
+ * A refresh of the same page (a project being processed) is not a move and does not animate.
+ */
+let shownHash = null;
+let turnTimer;
 async function route() {
+  const hash = location.hash || '#/';
+  const moved = state.user && hash !== shownHash;
+  shownHash = hash;
+  if (moved) $app.classList.add('leaving');
+  try { await showRoute(); } finally {
+    $app.classList.remove('leaving');
+    if (moved && !CALM.matches) {
+      clearTimeout(turnTimer); $app.classList.remove('turn'); void $app.offsetWidth; $app.classList.add('turn');
+      turnTimer = setTimeout(() => $app.classList.remove('turn'), 700);
+    }
+  }
+}
+
+async function showRoute() {
   clearTimeout(state.pollTimer);
   state.pollTimer = null;
   renderNav();
@@ -2214,6 +2308,13 @@ async function boot() {
   refreshOwnerBadges();
 }
 
+/** The sun-and-moon switch in the top bar follows the theme, wherever it was changed. */
+function themeSwitch() {
+  const b = document.getElementById('theme-btn');
+  b.setAttribute('aria-checked', String(document.documentElement.dataset.theme !== 'light'));
+  b.setAttribute('aria-label', t('themeDark')); b.title = t('themeLabel');
+}
+
 async function init() {
   state.i18n = await api('/api/i18n');
   if (!state.i18n.locales[state.locale]) state.locale = 'ar';
@@ -2231,6 +2332,7 @@ async function init() {
     const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
     document.documentElement.dataset.theme = next;
     localStorage.setItem('clipora.theme', next);
+    themeSwitch();
   });
   document.getElementById('logout-btn').addEventListener('click', async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});

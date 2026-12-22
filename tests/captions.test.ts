@@ -71,6 +71,13 @@ describe('reel framing', () => {
     const { outputDimensions, framingFilter } = await import('../workers/media-worker/mediaPipeline');
     expect(outputDimensions('9:16', 1280)).toEqual({ w: 720, h: 1280 });
     expect(outputDimensions('16:9')).toEqual({ w: 1920, h: 1080 });
+    expect(outputDimensions('9:16', 3840)).toEqual({ w: 2160, h: 3840 });
+    expect(outputDimensions('1:1', 3840)).toEqual({ w: 2160, h: 2160 });
+    const { qualitySide, parseLeadingSilence } = await import('../workers/media-worker/mediaPipeline');
+    expect([qualitySide(undefined), qualitySide('720'), qualitySide('2160', 1920), qualitySide('2160', 3840), qualitySide('1080', 1280)]).toEqual([1920, 1280, 1920, 3840, 1280]);
+    expect(parseLeadingSilence('silence_start: 0\n silence_end: 0.9 | silence_duration: 0.9')).toBeCloseTo(0.82);
+    expect(parseLeadingSilence('silence_start: 1.2\n silence_end: 2 | silence_duration: 0.8')).toBe(0);
+    expect(parseLeadingSilence('silence_start: 0\n')).toBe(0);
     expect(framingFilter('fill', 720, 1280)).toContain('crop=720:1280');
     expect(framingFilter('fit', 720, 1280)).toContain('pad=720:1280');
     expect(framingFilter('blur', 720, 1280)).toMatch(/split=2.*boxblur.*overlay/);

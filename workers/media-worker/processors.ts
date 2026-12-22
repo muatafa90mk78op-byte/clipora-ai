@@ -15,7 +15,7 @@ import {
 import { checkSource, findForbiddenWords } from '../../packages/shared-types/campaignKit';
 import { loadCampaign, type CampaignRow } from '../../packages/server-common/campaignStore';
 import { cookiesExpired, isVideoGone, type DownloadedSource } from './sourceDownloader';
-import { probeMediaFile, renderClipMp4, sha256File } from './mediaPipeline';
+import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
 import { buildAssSubtitles, buildCaptionCues, CAPTION_FONTS } from './captions';
 import type { CaptionTranslator } from './captionTranslator';
 import { transcribeMedia, type Transcriber } from './transcriber';
@@ -47,6 +47,8 @@ export interface WorkerDeps {
   ffmpegPreset?: string;
   /** Longest side of rendered clips in pixels. */
   renderMaxSide?: number;
+  /** Seconds of silence at a clip's start (tests replace it). */
+  leadingSilence?(inputPath: string, startSeconds: number): Promise<number>;
   /** Short alert to the owner's phone (no personal data). */
   notifyOwner?(text: string): Promise<void>;
 }
@@ -379,8 +381,14 @@ async function renderClipAsset(
 ): Promise<void> {
   const { db } = deps;
   const settings = project.settings_json ?? {};
-  const start = Number(clip.start_time);
   const end = Number(clip.end_time);
+  const campaign = await projectCampaign(db, project);
+  const spokenFrom = Number(clip.start_time);
+  let start = spokenFrom;
+  // The hook must land at once: dead air before the first word is cut, unless it would break a campaign's shortest length.
+  const lead = await (deps.leadingSilence ?? leadingSilence)(input, start).catch(() => 0);
+  const shortest = Math.max(5, campaign?.min_duration ?? 0, campaign?.preset === ALI_CAMPAIGN ? CAMPAIGN_MIN_CLIP_SECONDS : 0);
+  if (lead >= 0.15 && end - start - lead >= shortest) start += lead;
   // No text is drawn over the picture: the reel itself opens on the strong line, and the speaker stays fully visible.
   const hook: string | undefined = undefined;
 
@@ -389,7 +397,10 @@ async function renderClipAsset(
   let cues: ReturnType<typeof buildCaptionCues> = [];
   if (settings.captions !== false) {
     const tr = await db.query(`SELECT segments, language FROM transcripts WHERE project_id = $1`, [project.id]);
-    cues = buildCaptionCues(tr.rows[0]?.segments ?? [], start, end);
+    // Words are timed from the clip's own start, then moved with the cut, so trimming silence never drops the first word.
+    cues = buildCaptionCues(tr.rows[0]?.segments ?? [], spokenFrom, end)
+      .map((c) => ({ ...c, start: Math.max(0, c.start - (start - spokenFrom)), end: c.end - (start - spokenFrom) }))
+      .filter((c) => c.end > 0.05);
     const target = settings.captionLanguage;
     const spoken = spokenLanguageCode(tr.rows[0]?.language);
     const translating = Boolean(target && target !== 'original' && target !== spoken);
@@ -431,8 +442,8 @@ async function renderClipAsset(
     aspectRatio,
     preset: deps.ffmpegPreset,
     // Campaign: no frame or odd background, the speaker fills the screen.
-    framing: (await projectCampaign(deps.db, project)) ? 'fill' : ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
-    maxSide: deps.renderMaxSide,
+    framing: campaign ? 'fill' : ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
+    maxSide: qualitySide(settings.quality, deps.renderMaxSide),
     captions: captionsFor,
     coverPath: coverFile,
   });

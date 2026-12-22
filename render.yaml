@@ -24,7 +24,7 @@ services:
       - key: FFMPEG_PRESET
         value: veryfast
       - key: RENDER_MAX_SIDE
-        value: "1280"
+        value: "1920"
       - key: MAX_UPLOAD_MB
         value: "3072"
       - key: MAX_SOURCE_MINUTES

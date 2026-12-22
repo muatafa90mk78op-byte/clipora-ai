@@ -43,8 +43,27 @@ export function sanitizeHook(h: unknown): string | undefined {
   return text ? text.slice(0, 80) : undefined;
 }
 
+export interface HookVerdict {
+  id: number;
+  start: number;
+  hook: number;
+  headline?: string;
+}
+
 export interface ClipScoringProvider {
   scoreAndEnrich: (prompt: string) => Promise<RankedClip[]>;
+  /** Compares the finalists' openings side by side. Optional: without it the first scores stand. */
+  judgeHooks?: (prompt: string) => Promise<HookVerdict[]>;
+}
+
+/** Words that open nothing: a line made only of these is never the first line of a reel. */
+const FILLER = new Set(
+  ('طيب يعني بس اه آه اها امم ام مم ايوا ايوه اوكي تمام والله هلا هلأ اهلا مرحبا مرحبتين السلام عليكم ورحمة الله وبركاته و يا جماعة شباب ' +
+    'so um uh uhm hmm okay ok well right yeah yes and hello hi hey guys everyone welcome you know like i mean alright').split(' ')
+);
+export function isFillerLine(text: string): boolean {
+  const words = text.toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[أإ]/g, 'ا').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return words.length > 0 && words.length <= 6 && words.every((w) => FILLER.has(w));
 }
 
 /**
@@ -99,11 +118,12 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
  */
 function snapToLines(clip: RankedClip, segments: TranscriptSegment[], minDuration: number, maxDuration: number): RankedClip | null {
   if (![clip.startTime, clip.endTime, clip.score].every(Number.isFinite)) return null;
-  const first = segments.findIndex((s) => Math.abs(s.start - clip.startTime) <= 0.15);
+  let first = segments.findIndex((s) => Math.abs(s.start - clip.startTime) <= 0.15);
   if (first < 0) return null;
   let last = -1;
   for (let k = first; k < segments.length; k++) if (Math.abs(segments[k].end - clip.endTime) <= 0.15) { last = k; break; }
   if (last < 0) return null;
+  while (first < last && isFillerLine(segments[first].text) && segments[last].end - segments[first + 1].start >= minDuration) first++;
   const startTime = segments[first].start;
   const endTime = segments[last].end;
   const duration = endTime - startTime;
@@ -112,14 +132,14 @@ function snapToLines(clip: RankedClip, segments: TranscriptSegment[], minDuratio
   return { ...clip, startTime, endTime, transcript };
 }
 
-/** Overall score weighted toward the opening: on short-form video the first seconds decide whether anyone stays. */
 /** Minimum hook score (0–100) for a reel; the editor prompt scores a generic or slow opening below 50. */
-export const HOOK_FLOOR = 55;
+export const HOOK_FLOOR = 60;
 
+/** Overall score weighted toward the opening: on short-form video the first seconds decide whether anyone stays. */
 function weightedScore(clip: RankedClip): number {
   const b = clip.breakdown;
   if (!b) return Math.max(0, Math.min(100, Math.round(clip.score)));
-  return Math.round(b.hook * 0.4 + b.completeness * 0.25 + b.standalone * 0.2 + b.clarity * 0.15);
+  return Math.round(b.hook * 0.55 + b.completeness * 0.2 + b.standalone * 0.15 + b.clarity * 0.1);
 }
 
 export async function generateAndRankClips(params: {
@@ -186,6 +206,8 @@ export async function generateAndRankClips(params: {
   }
   if (failures === chunks.length && firstError) throw firstError;
 
+  await judgeOpenings(found, segments, params);
+
   // Only moments that really stop the scroll: a weak opening (hook score under the floor) is not worth a reel.
   // If a video has none at all, its best two are still returned rather than nothing.
   const pick = (pool: RankedClip[], limit: number) => {
@@ -198,4 +220,51 @@ export async function generateAndRankClips(params: {
   };
   const strong = pick(found.filter((c) => (c.breakdown?.hook ?? 100) >= HOOK_FLOOR), params.targetCount);
   return strong.length ? strong : pick(found, Math.min(2, params.targetCount));
+}
+
+/** Opening lines offered to the judge: up to this many, all within the first seconds of the clip. */
+const OPENING_LINES = 4;
+const OPENING_SECONDS = 12;
+
+/**
+ * The hook round. Each slice of the video was scored on its own, so its hook scores are not comparable; here the best
+ * candidates are judged together, may start on a stronger line, and get a sharper headline. If it fails, nothing changes.
+ */
+async function judgeOpenings(
+  found: RankedClip[],
+  segments: TranscriptSegment[],
+  params: Pick<Parameters<typeof generateAndRankClips>[0], 'llmProvider' | 'minDuration' | 'targetCount' | 'outputLanguage' | 'acceptClip' | 'rewriteClip'>
+): Promise<void> {
+  if (!params.llmProvider.judgeHooks || found.length < 2) return;
+  const finalists = [...found].sort((a, b) => b.score - a.score).slice(0, Math.min(24, Math.max(10, params.targetCount * 2)));
+  const linesOf = (c: RankedClip) => segments.filter((s) => s.start >= c.startTime - 0.01 && s.end <= c.endTime + 0.01);
+  const openings = finalists.map((c) =>
+    linesOf(c).slice(0, OPENING_LINES).filter((s) => s.start - c.startTime <= OPENING_SECONDS && c.endTime - s.start >= params.minDuration));
+  let verdicts: HookVerdict[];
+  try {
+    verdicts = await params.llmProvider.judgeHooks(JSON.stringify({
+      outputLanguage: params.outputLanguage,
+      clips: finalists.map((c, id) => ({
+        id,
+        openings: (openings[id].length ? openings[id] : linesOf(c).slice(0, 1)).map((s, k) => [k, s.text.trim().slice(0, 160)]),
+        payoff: c.transcript.slice(-160),
+      })),
+    }));
+  } catch (err) {
+    console.error(`hook round skipped: ${(err as Error).message}`);
+    return;
+  }
+  for (const v of verdicts) {
+    const clip = finalists[v.id];
+    if (!clip?.breakdown || !Number.isFinite(v.hook)) continue;
+    const line = openings[v.id][v.start];
+    let next: RankedClip = { ...clip, breakdown: { ...clip.breakdown, hook: clampScore(v.hook) }, hook: sanitizeHook(v.headline) ?? clip.hook };
+    if (line && line.start > clip.startTime) {
+      next.startTime = line.start;
+      next.transcript = linesOf(next).map((s) => s.text.trim()).join(' ');
+    }
+    if (params.acceptClip && !params.acceptClip(next)) continue; // keep the version that already passed the rules
+    if (params.rewriteClip) next = params.rewriteClip(next);
+    Object.assign(clip, next, { score: weightedScore(next) });
+  }
 }

@@ -98,6 +98,8 @@ const SettingsSchema = z
     captionFont: z.enum(['sans', 'ruqaa', 'kufi', 'amiri', 'bold']).default('sans'),
     captionColor: z.enum(['white', 'black']).default('white'),
     framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
+    // Export quality: 720p, Full HD, or 4K where the server is strong enough (otherwise the server's best is used).
+    quality: z.enum(['720', '1080', '2160']).default('1080'),
     hookTitle: z.boolean().default(false), // kept for old saved settings; nothing is drawn over the video
     // Campaign Mode: 'none' or the id of one of the user's saved campaigns.
     campaign: z.string().max(40).default('none'),
@@ -397,7 +399,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             ? (await db.query(`SELECT EXISTS (SELECT 1 FROM extension_requests WHERE user_id = $1 AND status = 'pending') AS r`, [user.id])).rows[0].r
             : false,
         },
-        limits: { ...limits, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: limited ? config.RENDER_RETENTION_DAYS : config.PAID_RENDER_RETENTION_DAYS },
+        limits: { ...limits, maxQuality: config.RENDER_MAX_SIDE >= 3840 ? 2160 : config.RENDER_MAX_SIDE >= 1920 ? 1080 : 720, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: limited ? config.RENDER_RETENTION_DAYS : config.PAID_RENDER_RETENTION_DAYS },
       },
     };
   });
@@ -867,7 +869,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const page = pageOf(req);
     const res = await db.query(
       `SELECT c.id, c.project_id, p.title AS project_title, c.start_time, c.end_time, c.score, c.title, c.hook_text, c.rank,
-              COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution))
+              COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution, 'cover', a.cover_key IS NOT NULL))
                        FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
          FROM clip_candidates c
          JOIN projects p ON p.id = c.project_id
@@ -885,7 +887,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL`,
       [user.id]
     )).rows[0];
-    return { clips: res.rows, ready: totals.ready, ...pageResult(res.rows, totals.total, page) };
+    // The strongest opening the user has, for the dashboard (first page only).
+    const best = page.offset ? null : (await db.query(
+      `SELECT c.id, c.project_id, c.title, c.hook_text, c.score, (c.score_breakdown->>'hook')::numeric AS hook_score,
+              (SELECT a.aspect_ratio FROM rendered_assets a WHERE a.clip_id = c.id AND a.cover_key IS NOT NULL ORDER BY (a.aspect_ratio = '9:16') DESC LIMIT 1) AS cover_aspect
+         FROM clip_candidates c JOIN projects p ON p.id = c.project_id
+        WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL
+        ORDER BY (c.score_breakdown->>'hook')::numeric DESC NULLS LAST, c.score DESC, c.id LIMIT 1`,
+      [user.id]
+    )).rows[0] ?? null;
+    return { clips: res.rows, best, ready: totals.ready, ...pageResult(res.rows, totals.total, page) };
   });
 
   app.post('/api/projects', { config: { rateLimit: { max: 60, timeWindow: '1 hour' } } }, async (req, reply) => {

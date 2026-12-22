@@ -74,8 +74,12 @@ const EnvSchema = z.object({
   YTDLP_PATH: z.string().default('yt-dlp'),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
   // x264 speed/size trade-off; use veryfast or ultrafast on small machines.
-  // Longest side of exported clips; 1280 (720p) renders fast on small machines, 1920 for full HD.
-  RENDER_MAX_SIDE: z.coerce.number().int().min(480).max(1920).default(1920),
+  // The largest export this machine may make: 1280 = 720p, 1920 = Full HD, 3840 = 4K (4K needs about 2 GB of memory).
+  // Each project picks its own quality up to this.
+  RENDER_MAX_SIDE: z.coerce.number().int().min(480).max(3840).default(1920),
+  // Linked videos are fetched up to this height while they stay under SOURCE_HD_MAX_MB; bigger ones fall back to 720p.
+  SOURCE_MAX_HEIGHT: z.coerce.number().int().min(720).max(2160).default(1080),
+  SOURCE_HD_MAX_MB: z.coerce.number().int().min(0).default(300),
   FFMPEG_PRESET: z.enum(['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium']).default('medium'),
 
   // Campaign Mode publishing: each platform is switched on by its developer-app keys (set in the host's dashboard).

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildChunks, generateAndRankClips, sampleEvenly, type RankedClip, type TranscriptSegment } from '../workers/media-worker/clipRanker';
+import { buildChunks, generateAndRankClips, isFillerLine, sampleEvenly, type RankedClip, type TranscriptSegment } from '../workers/media-worker/clipRanker';
 
 /** A long, unpunctuated Arabic transcript like Whisper returns for a podcast (69 minutes, ~2-second phrases). */
 const podcast: TranscriptSegment[] = Array.from({ length: 2000 }, (_, i) => ({ start: i * 2.08, end: i * 2.08 + 2.08, text: `كلام عادي رقم ${i}` }));
@@ -74,7 +74,39 @@ describe('generateAndRankClips', () => {
   it('ranks by a hook-weighted score and drops overlapping clips', async () => {
     const out = await run([clip(0, 30, 60), clip(90, 120, 95), clip(93, 120, 99), clip(150, 177, 80)]);
     expect(out.map((c) => c.startTime)).toEqual([93, 150, 0]);
-    expect(out[0].score).toBe(Math.round(99 * 0.4 + 80 * 0.25 + 80 * 0.2 + 80 * 0.15));
+    expect(out[0].score).toBe(Math.round(99 * 0.55 + 80 * 0.2 + 80 * 0.15 + 80 * 0.1));
+  });
+
+  it('compares the finalists\' hooks, may open on a stronger line, and re-ranks', async () => {
+    let asked: any;
+    const out = await generateAndRankClips({
+      segments: segs, minDuration: 20, maxDuration: 60, targetCount: 5, outputLanguage: 'ar',
+      llmProvider: {
+        scoreAndEnrich: async () => [clip(0, 30, 95), clip(60, 90, 70)],
+        judgeHooks: async (p) => { asked = JSON.parse(p); return [{ id: 0, start: 0, hook: 62 }, { id: 1, start: 2, hook: 96, headline: 'عنوان أقوى' }, { id: 9, start: 0, hook: 99 }]; },
+      },
+    });
+    expect(asked.clips[1].openings.map((o: [number, string]) => o[1])).toEqual(['سطر 20', 'سطر 21', 'سطر 22', 'سطر 23']);
+    expect(out.map((c) => [c.startTime, c.endTime, c.breakdown!.hook])).toEqual([[66, 90, 96], [0, 30, 62]]);
+    expect(out[0].hook).toBe('عنوان أقوى');
+    expect(out[0].transcript.startsWith('سطر 22')).toBe(true);
+  });
+
+  it('keeps the first scores when the hook round fails, and never shortens a clip below the minimum', async () => {
+    const base = { segments: segs, minDuration: 27, maxDuration: 60, targetCount: 5, outputLanguage: 'ar' as const };
+    const list = async () => [clip(0, 30, 90), clip(60, 90, 80)];
+    const failed = await generateAndRankClips({ ...base, llmProvider: { scoreAndEnrich: list, judgeHooks: async () => { throw new Error('X'); } } });
+    expect(failed.map((c) => c.startTime)).toEqual([0, 60]);
+    const short = await generateAndRankClips({ ...base, llmProvider: { scoreAndEnrich: list, judgeHooks: async () => [{ id: 0, start: 3, hook: 90 }] } });
+    expect(short[0].startTime).toBe(0);
+  });
+
+  it('never opens on a line made only of filler', async () => {
+    expect(['طيب، يعني', 'أهلا وسهلا', 'So, um...', 'السلام عليكم ورحمة الله'].map(isFillerLine)).toEqual([true, false, true, true]);
+    expect(['خسرت مليون بيوم', 'So I quit'].map(isFillerLine)).toEqual([false, false]);
+    const lines = segs.map((s, i) => (i === 10 ? { ...s, text: 'طيب يعني' } : s));
+    const [c] = await generateAndRankClips({ segments: lines, minDuration: 20, maxDuration: 60, targetCount: 1, outputLanguage: 'ar', llmProvider: { scoreAndEnrich: async () => [clip(30, 60, 90)] } });
+    expect(c.startTime).toBe(33);
   });
 
   it('sends every slice with timed lines and reports progress', async () => {

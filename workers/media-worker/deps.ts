@@ -37,6 +37,8 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
         workDir,
         ytDlpPath: cfg.YTDLP_PATH,
         maxFilesizeMb: Math.max(cfg.MAX_UPLOAD_MB, 4000),
+        maxHeight: cfg.SOURCE_MAX_HEIGHT,
+        hdMaxMb: cfg.SOURCE_HD_MAX_MB,
         youtubeCookies: await loadSecret(getPool(), cfg.COOKIE_SECRET, YOUTUBE_COOKIES_SECRET),
       }),
     captionTranslator: new GroqCaptionTranslator({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),

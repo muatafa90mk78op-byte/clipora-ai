@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cookiesExpired, downloadAttempts, isVideoGone } from '../workers/media-worker/sourceDownloader';
+import { cookiesExpired, downloadAttempts, isVideoGone, sourceFormat } from '../workers/media-worker/sourceDownloader';
 
 describe('YouTube download attempts', () => {
   it('tries several players, and finally without expired cookies', () => {
@@ -17,5 +17,12 @@ describe('YouTube download attempts', () => {
     expect(isVideoGone("Sign in to confirm you're not a bot")).toBe(false);
     expect(cookiesExpired('The provided YouTube account cookies are no longer valid.')).toBe(true);
     expect(cookiesExpired('HTTP Error 429: Too Many Requests')).toBe(false);
+  });
+  it('asks for a sharp copy only while it is small enough, then 720p', () => {
+    const f = sourceFormat(1080, 300).split('/');
+    expect(f[0]).toBe('bv*[height=1080][ext=mp4][vcodec^=avc1][filesize<300M]+ba[ext=m4a]');
+    expect(f[1]).toContain('height<=720');
+    expect(sourceFormat(2160, 900)).toMatch(/^bv\*\[height=2160\]/);
+    expect(sourceFormat(1080, 0)).toBe(sourceFormat(720, 300));
   });
 });

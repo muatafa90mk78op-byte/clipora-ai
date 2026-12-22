@@ -93,18 +93,24 @@ export async function renderClipMp4(params: {
         '-y',
         '-ss', params.startSeconds.toFixed(3),
         '-t', duration.toFixed(3),
+        '-threads', '1', // decoding: each extra thread holds more full frames in memory
         ...safeInput(params.inputPath),
+        '-filter_threads', '1',
         '-vf', vfFilter,
         '-c:v', 'libx264',
         '-preset', params.preset ?? 'medium',
-        '-threads', '2',
-        '-crf', '22',
+        '-pix_fmt', 'yuv420p',
+        // One thread and a short look-ahead: Full HD in the memory 720p used to take.
+        '-threads', '1',
+        '-x264-params', 'rc-lookahead=5:sync-lookahead=0',
+        '-crf', '20',
         '-c:a', 'aac',
-        '-b:a', '128k',
+        '-b:a', '192k',
         '-movflags', '+faststart',
         params.outputPath,
       ],
-      { timeout: 15 * 60_000, maxBuffer: 10 * 1024 * 1024 }
+      // Small hosts give a fraction of a processor: the limit grows with the reel and its size.
+      { timeout: Math.round((15 + (duration / 60) * 30 * ((dims.w * dims.h) / (1080 * 1920))) * 60_000), maxBuffer: 10 * 1024 * 1024 }
     );
   } finally {
     await fs.rm(path.join(params.workDir, 'tmp'), { recursive: true, force: true }).catch(() => {});
@@ -137,7 +143,7 @@ export async function extractCoverJpeg(params: { inputPath: string; outputPath: 
       '-an',
       params.outputPath,
     ],
-    { timeout: 2 * 60_000, maxBuffer: 10 * 1024 * 1024 }
+    { timeout: 6 * 60_000, maxBuffer: 10 * 1024 * 1024 }
   );
   const st = await fs.stat(params.outputPath);
   if (st.size < 1000) throw new Error('COVER_EMPTY');
@@ -148,14 +154,23 @@ const CAPTION_FONTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.ur
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
-/** Separates a trailing ",ass=…" captions filter from the framing chain. */
-/** Output size for an aspect ratio, scaled so the longest side is at most maxSide (default 1920). */
+/** Longest output side for a project's chosen quality, never above what the machine can make. */
+export function qualitySide(quality: unknown, serverMax = 1920): number {
+  return Math.min(serverMax, quality === '720' ? 1280 : quality === '2160' ? 3840 : 1920);
+}
+
+/** Output size for an aspect ratio, scaled so the longest side is at most maxSide (default 1920, up to 3840 for 4K). */
 export function outputDimensions(aspectRatio: '9:16' | '16:9' | '1:1' | '4:5', maxSide = 1920): { w: number; h: number } {
   const base =
     aspectRatio === '9:16' ? { w: 1080, h: 1920 } : aspectRatio === '16:9' ? { w: 1920, h: 1080 } : aspectRatio === '1:1' ? { w: 1080, h: 1080 } : { w: 1080, h: 1350 };
-  const scale = Math.min(1, Math.max(240, maxSide) / Math.max(base.w, base.h));
+  // 1:1 and 4:5 grow with the same factor as 9:16, so "4K" always means twice the Full HD width.
+  const side = Math.max(240, maxSide);
+  const scale = side > 1920 ? side / 1920 : Math.min(1, side / Math.max(base.w, base.h));
   return { w: even(base.w * scale), h: even(base.h * scale) };
 }
+
+/** Light sharpening of brightness only: gives back the edge that enlarging takes away, without halos. */
+const SHARPEN = 'unsharp=5:5:0.4:5:5:0';
 
 /** ffmpeg video filter that places any input into a w×h frame. */
 export function framingFilter(framing: 'blur' | 'fill' | 'fit', w: number, h: number, focus: number | CropShot[] = 0.5): string {
@@ -171,17 +186,38 @@ export function framingFilter(framing: 'blur' | 'fill' | 'fit', w: number, h: nu
     } else {
       x = at(Array.isArray(focus) ? (focus[0]?.focus ?? 0.5) : focus);
     }
-    return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}:'${x}':'(ih-oh)/2',setsar=1`;
+    return `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h}:'${x}':'(ih-oh)/2',${SHARPEN},setsar=1`;
   }
-  if (framing === 'fit') return `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
+  if (framing === 'fit') return `scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos,${SHARPEN},pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
   // Blurred background: blur a tiny copy (cheap) and scale it up behind the full, uncropped video.
   const sw = even(w / 8), sh = even(h / 8);
   return (
     `split=2[bgsrc][fgsrc];` +
     `[bgsrc]scale=${sw}:${sh}:force_original_aspect_ratio=increase,crop=${sw}:${sh},boxblur=6:2,scale=${w}:${h},eq=brightness=-0.12:saturation=1.15[bg];` +
-    `[fgsrc]scale=${w}:${h}:force_original_aspect_ratio=decrease[fg];` +
+    `[fgsrc]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos,${SHARPEN}[fg];` +
     `[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1`
   );
+}
+
+/** Longest dead air removed from the front of a reel. */
+const MAX_LEAD_SECONDS = 1.5;
+
+/** Seconds of silence before the first word: a reel must open on speech, not on a breath. 0 when it already does. */
+export async function leadingSilence(inputPath: string, startSeconds: number): Promise<number> {
+  const { stderr } = await execFileAsync(
+    'ffmpeg',
+    ['-hide_banner', '-nostats', '-ss', startSeconds.toFixed(3), '-t', '3', ...safeInput(inputPath), '-vn', '-af', 'silencedetect=noise=-35dB:d=0.25', '-f', 'null', '-'],
+    { timeout: 60_000, maxBuffer: 2 * 1024 * 1024 }
+  );
+  return parseLeadingSilence(stderr);
+}
+
+/** Reads ffmpeg's silencedetect lines; keeps a short breath so the first letter is never clipped. */
+export function parseLeadingSilence(log: string): number {
+  const from = Number(/silence_start:\s*(-?[\d.]+)/.exec(log)?.[1] ?? NaN);
+  const to = Number(/silence_end:\s*([\d.]+)/.exec(log)?.[1] ?? NaN);
+  if (!(from <= 0.05) || !Number.isFinite(to)) return 0; // speech from the start, or no speech in the first seconds at all
+  return Math.min(MAX_LEAD_SECONDS, Math.max(0, to - 0.08));
 }
 
 /** Extracts mono 16 kHz low-bitrate MP3 audio, small enough for speech-to-text APIs. */
@@ -233,7 +269,7 @@ export async function detectCropTrack(inputPath: string, startSeconds: number, d
       '-f', 'rawvideo',
       'pipe:1',
     ],
-    { encoding: 'buffer', timeout: 180_000, maxBuffer: 96 * 1024 * 1024 }
+    { encoding: 'buffer', timeout: 10 * 60_000, maxBuffer: 96 * 1024 * 1024 }
   );
   const probe = await probeMediaFile(inputPath).catch(() => null);
   const srcAspect = probe && probe.width > 0 && probe.height > 0 ? probe.width / probe.height : 16 / 9;

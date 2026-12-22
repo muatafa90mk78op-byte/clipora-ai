@@ -9,6 +9,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
   (`select job_type,status from analysis_jobs where status in ('queued','running')`); after pushing, verify the deploy through the database.
 - Free first. Name paid options only with exact prices; never buy or upgrade anything.
 - Never ask for secrets in chat, never print or commit them. Keys go into Render / GitHub secret fields or the secure form.
+- **The hook comes first**: when a choice affects which moments become reels or how they open, favor the strongest first 3 seconds.
 - Never add a watermark. Never remove existing features. Keep the design and the six languages unless asked.
 - Footer credit stays: «تصميم وتطوير: مصطفى محمد فارس أبو معمر», with the Al-Alaq 14 verse and the reminder line.
 - Work step by step and test after each step (`npx tsc --noEmit -p .`, `npx vitest run` with TEST_DATABASE_URL, a browser check).
@@ -20,6 +21,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - **Playwright MCP**: browser checks. **Figma MCP**: build a frame exactly from its variables, fonts, colors and spacing.
 
 ## Design system (every page and change)
+- House style: the **glass-studio** skill (`.claude/skills/glass-studio`). The owner chose it for this site and for every site built from now on.
 - Arabic RTL first. Heavy Arabic display font for headings, calm font for body (self-hosted IBM Plex Sans Arabic / Noto Kufi here;
   Google Fonts only for standalone pages). A clear type scale: display, section title, body. No letter-spacing and no monospace on Arabic.
 - Spacing on an 8px grid; large, consistent gaps between sections; clear margins from the screen edges.

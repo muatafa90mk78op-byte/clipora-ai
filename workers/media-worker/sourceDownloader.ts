@@ -16,6 +16,9 @@ export async function downloadRemoteSource(params: {
   workDir: string;
   ytDlpPath: string;
   maxFilesizeMb: number;
+  /** Tallest picture to fetch, while the picture file stays under hdMaxMb. */
+  maxHeight?: number;
+  hdMaxMb?: number;
   /** Netscape cookies.txt contents for YouTube, if the owner configured them. */
   youtubeCookies?: string | null;
 }): Promise<DownloadedSource> {
@@ -38,8 +41,7 @@ export async function downloadRemoteSource(params: {
     // YouTube needs a JavaScript runtime for its player; Node is already in the image.
     '--js-runtimes', 'node',
     '--max-filesize', `${params.maxFilesizeMb}M`,
-    // 720p keeps long sources small enough for the free host's disk and memory; clips are rendered at 1080p.
-    '-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[height<=720]/b',
+    '-f', sourceFormat(params.maxHeight, params.hdMaxMb),
     '--merge-output-format', 'mp4',
     '-o', outTemplate,
     // Who published it, for Campaign Mode's allowed-channel check (one tab-separated line).
@@ -69,6 +71,17 @@ export async function downloadRemoteSource(params: {
   if (!produced) throw new Error('DOWNLOAD_PRODUCED_NO_FILE');
   const info = await fs.readFile(path.join(params.workDir, 'source-info.txt'), 'utf8').catch(() => '');
   return { filePath: path.join(params.workDir, produced), info: parseSourceInfo(info) };
+}
+
+/**
+ * A vertical reel is a narrow strip of a wide video, so every extra line of the source shows. Sharp copies are taken
+ * when they are small enough for the host's disk and storage; long videos fall back to 720p.
+ */
+export function sourceFormat(maxHeight = 1080, hdMaxMb = 300): string {
+  const sharp = maxHeight > 720 && hdMaxMb > 0
+    ? [2160, 1440, 1080].filter((h) => h <= maxHeight).map((h) => (h > 1080 ? `bv*[height=${h}][filesize<${hdMaxMb}M]+ba[ext=m4a]` : `bv*[height=${h}][ext=mp4][vcodec^=avc1][filesize<${hdMaxMb}M]+ba[ext=m4a]`))
+    : [];
+  return [...sharp, 'bv*[height<=720][ext=mp4]+ba[ext=m4a]', 'b[height<=720][ext=mp4]', 'b[height<=720]', 'b'].join('/');
 }
 
 export interface DownloadAttempt {

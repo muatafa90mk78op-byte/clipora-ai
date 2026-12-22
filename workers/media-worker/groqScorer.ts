@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { ClipScoringProvider, RankedClip } from './clipRanker';
-import { CLIP_EDITOR_SYSTEM_PROMPT } from './scorerPrompt';
+import type { ClipScoringProvider, HookVerdict, RankedClip } from './clipRanker';
+import { CLIP_EDITOR_SYSTEM_PROMPT, HOOK_JUDGE_PROMPT } from './scorerPrompt';
 import { groqJsonChat } from './groqChat';
 
 const ClipsSchema = z.object({
@@ -20,6 +20,10 @@ const ClipsSchema = z.object({
         .catch(undefined),
     })
   ),
+});
+
+const HooksSchema = z.object({
+  clips: z.array(z.object({ id: z.coerce.number().int(), start: z.coerce.number().int().catch(0), hook: z.coerce.number(), headline: z.string().optional().catch(undefined) })),
 });
 
 const JSON_SHAPE_HINT = `Reply with ONLY a JSON object of this exact shape, no prose:
@@ -48,6 +52,24 @@ export class GroqClipScorer implements ClipScoringProvider {
       retryDelayScale: this.opts.retryDelayScale,
     });
     const result = ClipsSchema.safeParse(parsed);
+    if (!result.success) throw new Error('LLM_INVALID_OUTPUT');
+    return result.data.clips;
+  }
+
+  async judgeHooks(prompt: string): Promise<HookVerdict[]> {
+    const parsed = await groqJsonChat({
+      apiKey: this.opts.apiKey,
+      baseUrl: this.opts.baseUrl,
+      model: this.opts.model ?? 'openai/gpt-oss-120b',
+      system: HOOK_JUDGE_PROMPT,
+      user: prompt,
+      temperature: 0.2,
+      reasoningEffort: this.opts.reasoningEffort,
+      timeoutMs: this.opts.timeoutMs ?? 120_000,
+      logTag: 'groq hooks',
+      retryDelayScale: this.opts.retryDelayScale,
+    });
+    const result = HooksSchema.safeParse(parsed);
     if (!result.success) throw new Error('LLM_INVALID_OUTPUT');
     return result.data.clips;
   }
