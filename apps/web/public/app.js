@@ -304,16 +304,18 @@ const REEL_SAMPLES = [
   ['ar', 'ruqaa', 'الفكرة بجملة وحدة', 2], ['fr', 'sans', 'Le moment clé', 2], ['tr', 'bold', 'İşte o an', 2],
   ['ar', 'amiri', 'اسمع هالجزء للآخر', 1], ['de', 'sans', 'Der entscheidende Moment', 2], ['ar', 'bold', 'من ساعة لدقيقة', 2],
 ];
+// Our own drawings (scripts/scenes/make.cjs), one per sample reel, in the same order.
+const SCENES = ['podcast', 'dunes', 'stadium', 'alley', 'coffee', 'kitchen', 'sea', 'city', 'peaks'];
+const scene = (name) => h('img', { class: 'scene', src: `/media/scenes/${name}.jpg${ASSET_V}`, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
 function reelWall() {
   const band = h('div', { class: 'reel-band', role: 'img', 'aria-label': t('reelWallTitle') });
   const cards = REEL_SAMPLES.map(([lang, font, text, mark], i) => {
     const words = text.split(' ');
     const inner = h('div', { class: 'reel-inner' },
-      h('span', { class: 'reel-tag ltr', text: '9:16' }),
+      h('span', { class: 'reel-play' }),
       h('p', { class: `reel-cap cap-font-${font}`, lang, dir: lang === 'ar' ? 'rtl' : 'ltr' },
-        ...words.flatMap((w, j) => [j ? ' ' : '', j === mark ? h('mark', { text: w }) : w])),
-      h('span', { class: 'reel-play' }));
-    const card = h('div', { class: 'reel-card', style: `--k:var(--${['accent-text', 'blue', 'pink', 'c3', 'c2', 'green'][i % 6]})` }, inner);
+        ...words.flatMap((w, j) => [j ? ' ' : '', j === mark ? h('mark', { text: w }) : w])));
+    const card = h('div', { class: 'reel-card', style: `--k:var(--${['accent-text', 'blue', 'pink', 'c3', 'c2', 'green'][i % 6]})` }, scene(SCENES[i]), inner);
     band.append(card);
     return { card, inner };
   });
@@ -513,16 +515,17 @@ function waveBars(n = 48, hot = [[14, 20], [31, 36]]) {
 function stepVisual(i) {
   if (i === 0) return h('div', { class: 'vis-link ltr' }, h('span', { class: 'vl-field' }, icon('link'), h('span', { text: 'youtube.com/watch?v=…' })), h('span', { class: 'vl-btn' }, icon('upload')));
   if (i === 1) return waveBars(32, [[8, 13], [21, 25]]);
-  return h('div', { class: 'vis-reels' }, [0, 1, 2].map((k) => h('span', { style: `--r:${(k - 1) * 9}deg;--x:${(k - 1) * 22}px` }, h('i'), h('b'))));
+  return h('div', { class: 'vis-reels' }, [0, 1, 2].map((k) => h('span', { style: `--r:${(k - 1) * 9}deg;--x:${(k - 1) * 30}px` }, scene(['alley', 'dunes', 'sea'][k]))));
 }
 
 function featureVisual(i) {
-  if (i === 0) return h('div', { class: 'f-vis', 'aria-hidden': 'true' }, waveBars(), h('div', { class: 'f-time ltr' }, h('span', { text: '00:00' }), h('span', { text: '…' }), h('span', { text: '05:00:00' })));
+  if (i === 0) return h('div', { class: 'f-vis', 'aria-hidden': 'true' },
+    h('div', { class: 'film' }, SCENES.map((n, k) => h('span', { class: k === 3 || k === 6 ? 'pick' : null }, scene(n)))), waveBars(), h('div', { class: 'f-time ltr' }, h('span', { text: '00:00' }), h('span', { text: '…' }), h('span', { text: '05:00:00' })));
   if (i === 1) return h('div', { class: 'f-vis bars', 'aria-hidden': 'true' }, [38, 56, 44, 92, 61, 50, 72].map((v, k) => h('i', { class: k === 3 ? 'top' : null, style: `--v:${v}%` })));
-  if (i === 2) return h('div', { class: 'f-vis capdemo', 'aria-hidden': 'true' }, h('div', { class: 'cap-frame' }, h('span', { text: t('captionSample') })));
+  if (i === 2) return h('div', { class: 'f-vis capdemo', 'aria-hidden': 'true' }, h('div', { class: 'cap-frame' }, scene('podcast'), h('span', { text: t('captionSample') })));
   if (i === 5) return h('div', { class: 'f-vis srcs', 'aria-hidden': 'true' }, ['play', 'instagram', 'facebook', 'upload'].map((n) => h('span', {}, icon(n))));
   if (i === 3) return h('div', { class: 'f-vis ratios ltr', 'aria-hidden': 'true' },
-    [['9:16', 9, 16], ['1:1', 1, 1], ['4:5', 4, 5], ['16:9', 16, 9]].map(([l, w, hh]) => h('span', { style: `aspect-ratio:${w}/${hh}` }, h('b', { text: l }))));
+    [['9:16', 9, 16], ['1:1', 1, 1], ['4:5', 4, 5], ['16:9', 16, 9]].map(([l, w, hh]) => h('span', { style: `aspect-ratio:${w}/${hh}` }, scene('sea'), h('b', { text: l }))));
   if (i === 4) return h('div', { class: 'f-vis langs', 'aria-hidden': 'true' },
     [['ar', 'العربية'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['tr', 'Türkçe']].map(([l, n]) => h('span', { lang: l, text: n })));
   return null;

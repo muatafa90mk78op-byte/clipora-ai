@@ -1503,3 +1503,41 @@ body::before { background:
   .lux .lfacts .fact:nth-child(n+3) { border-top: 1px solid var(--hair); }
   .lux .lfacts .fact:nth-child(n+2) dt { text-align: center; }
 }
+
+/* ==========================================================================
+   Pictures and ornament: drawn scenes inside the reels and features, and an
+   eight-point star lattice (Arabic geometric ornament) behind hero and closing.
+   ========================================================================== */
+.lux { --girih: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M60 20L100 60L60 100L20 60Z M31.7 31.7H88.3V88.3H31.7Z M60 0V20 M60 100V120 M0 60H20 M100 60H120 M31.7 31.7L14 14 M88.3 31.7L106 14 M31.7 88.3L14 106 M88.3 88.3L106 106 M0 28L14 14L28 0 M92 0L106 14L120 28 M0 92L14 106L28 120 M120 92L106 106L92 120' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E"); }
+.lux .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.lux .hero-aura::before, .lux .cta-band::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent-text); opacity: .2;
+  -webkit-mask: var(--girih) center / 104px, radial-gradient(60% 75% at 50% 30%, #000, transparent); -webkit-mask-composite: source-in;
+  mask: var(--girih) center / 104px, radial-gradient(60% 75% at 50% 30%, #000, transparent); mask-composite: intersect; }
+.lux .hero-aura { isolation: isolate; }
+.lux .cta-band::before { background: var(--gold); opacity: .3; -webkit-mask-image: var(--girih), radial-gradient(75% 110% at 50% 115%, #000, transparent); mask-image: var(--girih), radial-gradient(75% 110% at 50% 115%, #000, transparent); }
+
+.lux .reel-card { background: #071010; }
+.lux .reel-inner { justify-content: flex-end; padding: 1.2em .8em 2.6em; }
+.lux .reel-cap { font-size: 1.45em; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 4px 18px rgba(0,0,0,.6); }
+.lux .reel-cap mark { text-shadow: none; padding: .02em .28em; line-height: 1.2; }
+.lux .reel-cap.cap-font-sans { font-family: "Cap Sans", "Readex", sans-serif; font-weight: 600; }
+.lux .reel-play { top: 1.5em; bottom: auto; background: rgba(0,0,0,.34); }
+
+.lux .vis-reels span { overflow: hidden; border-color: rgba(255,255,255,.28); width: 64px; height: 110px; margin-left: -32px; }
+.lux .vis-reels span:nth-child(2) { z-index: 1; bottom: 6px; }
+.lux .film { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; width: 100%; }
+.lux .film span { position: relative; height: 74px; border-radius: 6px; overflow: hidden; opacity: .5; }
+.lux .film span.pick { opacity: 1; box-shadow: 0 0 0 2px var(--k); }
+.lux .f-vis .film + .wave { height: 44px; }
+.lux .f-vis.ratios span { position: relative; overflow: hidden; height: 128px; border-color: rgba(255,255,255,.22); }
+.lux .f-vis.ratios span:last-child { height: 76px; }
+.lux .f-vis.ratios b { position: relative; color: #fff; text-shadow: 0 1px 4px #000; }
+.lux .f-vis.capdemo .cap-frame { position: relative; overflow: hidden; width: 104px; height: 150px; }
+.lux .f-vis.capdemo span { position: relative; }
+@media (max-width: 640px) {
+  .lux .f-vis.ratios span { height: 92px; } .lux .f-vis.ratios span:last-child { height: 52px; }
+  .lux .film span { height: 52px; }
+}
+.lux .reel-cap mark { display: inline-block; line-height: 1.3; padding: 0 .28em; margin-top: .12em; }
+.lux .f-vis.ratios span:last-child .scene { object-position: 50% 26%; }
+.lux .f-time span:nth-child(2) { display: none; }
