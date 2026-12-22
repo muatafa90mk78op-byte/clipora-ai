@@ -216,6 +216,13 @@ function lightUp(canvas, opts) {
   import(`/silk.js${new URL(import.meta.url).search}`).then(({ silk }) => requestAnimationFrame(() => { if (canvas.isConnected) silk(canvas, opts); })).catch(() => {});
 }
 
+// Cards catch the light nearest the pointer: this only tells the hovered card where the pointer is, styles.css draws it.
+const LIT = '.card, .project-card, .lux .step, .lux .feature';
+if (matchMedia('(hover: hover)').matches) document.addEventListener('pointermove', (e) => {
+  const el = e.target.closest?.(LIT); if (!el) return;
+  const b = el.getBoundingClientRect(); el.style.setProperty('--mx', `${e.clientX - b.left}px`); el.style.setProperty('--my', `${e.clientY - b.top}px`);
+}, { passive: true });
+
 function renderNav() {
   const signedIn = !!state.user;
   const light = document.getElementById('app-silk');

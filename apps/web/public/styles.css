@@ -1668,10 +1668,13 @@ html:not([lang^=ar]) :is(.lux .section-head h2, .lux .cta-band h2, .page-head h1
 .silk { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 body::before { display: none; }
 
-/* hairline that catches light from above */
-.card, .clip, .project-card, .lux .step, .lux .feature { border: 1px solid transparent;
-  background: linear-gradient(var(--surface), var(--surface)) padding-box,
+/* hairline that catches light from above, and the light nearest the pointer (--mx, --my come from app.js) */
+.card, .clip, .project-card, .lux .step, .lux .feature { --mx: -999px; --my: -999px; border: 1px solid transparent;
+  background: radial-gradient(420px circle at var(--mx) var(--my), color-mix(in srgb, var(--j1, var(--silk-1)) 13%, transparent), transparent 70%) padding-box,
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    radial-gradient(320px circle at var(--mx) var(--my), color-mix(in srgb, var(--silk-2) 90%, transparent), transparent 72%) border-box,
     linear-gradient(165deg, color-mix(in srgb, var(--text) 26%, transparent), color-mix(in srgb, var(--text) 7%, transparent) 38%, color-mix(in srgb, var(--text) 5%, transparent) 70%, color-mix(in srgb, var(--silk-2) 24%, transparent)) border-box; }
+:is(.card, .project-card, .lux .step, .lux .feature):not(:hover) { --mx: -999px !important; --my: -999px !important; }
 
 /* ---- landing hero: the silk fills the screen, the words sit on its dark side ---- */
 .landing > .hero { min-height: min(960px, calc(100vh - 66px)); padding-block: 72px 120px; grid-template-columns: 1.25fr .75fr; }
@@ -1692,7 +1695,7 @@ body::before { display: none; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 20px 48px -20px color-mix(in srgb, var(--silk-2) 75%, transparent) !important; transition: transform .2s, filter .2s; }
 .landing .btn.glow:not(.secondary):not(.ghost):hover { background: linear-gradient(180deg, #fff, var(--silk-2)); transform: translateY(-2px); }
 .landing > .hero .btn.secondary.lg { background: color-mix(in srgb, var(--bg) 40%, transparent); border: 1px solid color-mix(in srgb, var(--text) 26%, transparent); backdrop-filter: blur(14px); }
-.landing > .hero .signin-card { background: color-mix(in srgb, var(--bg) 58%, transparent) !important; backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5);
+.landing > .hero .signin-card { background: color-mix(in srgb, var(--bg) 70%, transparent) !important; backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5);
   border: 1px solid color-mix(in srgb, #fff 24%, transparent); border-radius: 28px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 60px 120px -50px rgba(0, 0, 0, .9) !important; }
 :root[data-theme=light] .landing > .hero .signin-card { background: color-mix(in srgb, #fff 70%, transparent) !important; box-shadow: inset 0 1px 0 #fff, 0 50px 90px -50px rgba(8, 40, 36, .4) !important; }
@@ -1795,3 +1798,51 @@ body.app-mode :is(.page-head, .hero-banner) p { color: color-mix(in srgb, var(--
 
 /* deep third colors (crimson, mono, gold) are lifted where they color words */
 :root:not([data-theme=light]) :is(.landing > .hero h1 .hl-mark, .lux .lfacts .fact.lead:nth-child(n) dt, .kpis.four .kpi:first-child b, .plan.featured .price b) { background-image: linear-gradient(100deg, var(--silk-2), color-mix(in srgb, var(--silk-2) 50%, var(--silk-3)) 55%, color-mix(in srgb, var(--silk-3) 72%, var(--silk-2))); }
+
+/* ---- finish: the same light on the parts that were still plain ---- */
+/* logo and main app buttons: cut like a stone, lit from above */
+.logo, .btn:not(.secondary):not(.ghost):not(.danger):not(.success):not(.glow) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, #fff), var(--accent) 52%, color-mix(in srgb, var(--accent) 86%, #000)); }
+.logo { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 8px 24px -10px var(--accent); }
+.btn:not(.secondary):not(.ghost):not(.danger):not(.success):not(.glow) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 14px 30px -16px color-mix(in srgb, var(--accent) 80%, transparent); }
+.btn:not(.secondary):not(.ghost):not(.danger):not(.success):not(.glow):hover:not(:disabled) { filter: brightness(1.08); }
+
+/* a line of silk under the top bar and over the footer */
+.topbar, .footer { border-color: transparent; }
+.topbar { box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 9%, transparent); }
+body > footer { border-top: 1px solid transparent; border-image: linear-gradient(90deg, transparent, var(--silk-1) 20%, var(--silk-2) 50%, var(--silk-3) 80%, transparent) 1; }
+
+/* the reels stand on a lit stage */
+.reel-stage { position: relative; }
+.reel-stage::before { content: ""; position: absolute; z-index: -1; inset: 8% 0 -44%; pointer-events: none; opacity: .42;
+  background: radial-gradient(34% 44% at 22% 60%, var(--silk-1), transparent 70%), radial-gradient(32% 40% at 52% 68%, var(--silk-2), transparent 70%), radial-gradient(34% 44% at 80% 60%, var(--silk-3), transparent 70%); }
+:root[data-theme=light] .reel-stage::before { opacity: .38; }
+
+/* questions: the open one becomes a pane of glass */
+.lux .faq details { transition: background .3s, padding .3s, border-color .3s; }
+.lux .faq summary { transition: color .2s; }
+.lux .faq summary:hover { color: color-mix(in srgb, var(--accent-text) 75%, var(--text)); }
+.lux .faq summary::after { color: var(--accent-text); }
+.lux .faq details[open] { padding: 32px; margin-block: 16px; border: 1px solid transparent; border-radius: 24px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--silk-1) 20%, var(--surface)), var(--surface) 60%) padding-box, linear-gradient(160deg, var(--silk-2), color-mix(in srgb, var(--silk-1) 60%, transparent) 40%, color-mix(in srgb, var(--text) 8%, transparent)) border-box; }
+
+/* menu: the current page glows from its edge */
+@media (min-width: 961px) {
+  .side-link.active { background: linear-gradient(to left, color-mix(in srgb, var(--silk-1) 30%, transparent), color-mix(in srgb, var(--silk-1) 6%, transparent)); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent); }
+  [dir=ltr] .side-link.active { background: linear-gradient(to right, color-mix(in srgb, var(--silk-1) 30%, transparent), color-mix(in srgb, var(--silk-1) 6%, transparent)); }
+}
+
+/* projects without a cover: each takes its own color from the silk instead of all looking alike */
+.project-card { --p1: var(--silk-1); --p2: var(--silk-2); }
+.project-card:nth-child(3n+2) { --p1: var(--silk-2); --p2: var(--silk-3); }
+.project-card:nth-child(3n) { --p1: var(--silk-3); --p2: var(--silk-1); }
+.project-card:nth-child(6n+4) { --p1: var(--silk-3); --p2: var(--silk-2); }
+.project-card:nth-child(6n+5) { --p1: var(--silk-1); --p2: color-mix(in srgb, var(--silk-1) 40%, #fff); }
+.project-card:nth-child(6n) { --p1: var(--silk-2); --p2: var(--silk-1); }
+.project-thumb:not(.has-cover) { background: radial-gradient(90% 130% at 8% 0%, color-mix(in srgb, var(--p1) 62%, transparent), transparent 66%), radial-gradient(80% 120% at 100% 0%, color-mix(in srgb, var(--p2) 34%, transparent), transparent 60%), color-mix(in srgb, var(--p1) 12%, var(--surface-2)); }
+.project-thumb .badge { background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(8px); }
+.project-card { transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .project-card:hover, .lux .step:hover, .lux .feature:hover { transform: translateY(-4px); }
+}
+@media (max-width: 640px) { .lux .faq details[open] { padding: 24px; } }
