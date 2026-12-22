@@ -26,7 +26,7 @@ body{margin:0;width:1200px;height:630px;overflow:hidden;color:#fff;font:400 30px
 h1{max-width:${l === 'ar' ? 640 : 560}px;font-size:${l === 'ar' ? 62 : 54}px;line-height:1.45;margin:0;font-weight:700}mark{background:none;color:#ffd28a}p{margin:0;color:#d6ebe7}
 .r{position:absolute;width:250px;height:444px;border-radius:26px;object-fit:cover;box-shadow:0 0 0 2px #ffffff55,0 50px 70px -30px #000}</style>
 <img class=r src="${BASE}/media/scenes/city.jpg" style="inset-inline-end:230px;top:120px;transform:rotate(-7deg);opacity:.75"><img class=r src="${BASE}/media/scenes/podcast.jpg" style="inset-inline-end:78px;top:84px;transform:rotate(5deg)">
-<div class=c><div class=b><img src="${BASE}/favicon.svg" width=72 height=72>${l === 'ar' ? wordmark : '<span style="font-size:46px">Qasly</span>'}</div><h1>${a}<mark>${t.taglineMark}</mark>${z}</h1><p>${t.heroKicker}</p></div>`, { waitUntil: 'load' });
+<div class=c><div class=b><img src="${BASE}/favicon.svg" width=72 height=72>${l === 'ar' ? wordmark : '<span style="font-size:46px">Qasreel</span>'}</div><h1>${a}<mark>${t.taglineMark}</mark>${z}</h1><p>${t.heroKicker}</p></div>`, { waitUntil: 'load' });
     await p.evaluate(() => document.fonts.ready);
     await p.screenshot({ path: path.join(out, `share-${l}.jpg`), type: 'jpeg', quality: 86 });
   }

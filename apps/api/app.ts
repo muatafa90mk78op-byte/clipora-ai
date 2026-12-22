@@ -488,7 +488,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
        RETURNING id, (xmax = 0) AS created`,
       [user.id, body.message || null]
     );
-    if (res.rows[0].created) deps.notifyOwner?.('قصّلي: طلب تمديد جديد للفترة المجانية').catch(() => {});
+    if (res.rows[0].created) deps.notifyOwner?.('قصريل: طلب تمديد جديد للفترة المجانية').catch(() => {});
     return reply.code(201).send({ ok: true });
   });
 
@@ -509,7 +509,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post('/api/admin/notify-test', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
     requireOwner(req);
     if (!deps.notifyOwner) throw new HttpError(409, 'NOTIFY_NOT_SET');
-    try { await deps.notifyOwner('قصّلي: تجربة إشعار، كل إشي شغّال ✅'); }
+    try { await deps.notifyOwner('قصريل: تجربة إشعار، كل إشي شغّال ✅'); }
     catch (e) { req.log.warn({ err: e }, 'owner notification test failed'); throw new HttpError(502, 'NOTIFY_FAILED'); }
     return { ok: true };
   });
@@ -727,7 +727,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         WHERE NOT EXISTS (SELECT 1 FROM support_reports WHERE user_id = $1 AND message = $2 AND status = 'open') RETURNING id`,
       [user.id, message]
     );
-    if (res.rows[0]) deps.notifyOwner?.('قصّلي: طلب اشتراك جديد. افتح لوحة التحكم.').catch(() => {});
+    if (res.rows[0]) deps.notifyOwner?.('قصريل: طلب اشتراك جديد. افتح لوحة التحكم.').catch(() => {});
     return reply.code(201).send({ ok: true });
   });
 

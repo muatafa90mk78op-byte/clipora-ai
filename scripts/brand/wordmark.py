@@ -15,7 +15,7 @@ f = instantiateVariableFont(f, {a.axisTag: (700 if a.axisTag == 'wght' else a.de
 f.flavor = None
 b = io.BytesIO(); f.save(b)
 font = hb.Font(hb.Face(b.getvalue()))
-buf = hb.Buffer(); buf.add_str('قصّلي'); buf.guess_segment_properties(); hb.shape(font, buf)
+buf = hb.Buffer(); buf.add_str('قصريل'); buf.guess_segment_properties(); hb.shape(font, buf)
 gs, order = f.getGlyphSet(), f.getGlyphOrder()
 x, body, dots, box = 0, [], [], [1e9, 1e9, -1e9, -1e9]
 for i, p in zip(buf.glyph_infos, buf.glyph_positions):

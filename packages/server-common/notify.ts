@@ -5,7 +5,7 @@
 export function createOwnerNotifier(topic: string | undefined): ((text: string) => Promise<void>) | undefined {
   if (!topic) return undefined;
   return async (text: string) => {
-    const res = await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: text, headers: { Title: 'Qasly', Tags: 'bell' }, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: text, headers: { Title: 'Qasreel', Tags: 'bell' }, signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`ntfy answered ${res.status}`);
   };
 }

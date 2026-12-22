@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { validateAndResolveMediaUrl } from '../packages/shared-types/urlValidator';
 import { enqueueProjectJob } from '../apps/api/jobsService';
 
-describe('Qasly Security & Core Validation', () => {
+describe('Qasreel Security & Core Validation', () => {
   it('blocks internal IPs, non-HTTPS, and unsupported domains (SSRF)', async () => {
     await expect(validateAndResolveMediaUrl('http://youtube.com/watch?v=dQw4w9WgXcQ')).rejects.toThrow('HTTPS_REQUIRED');
     await expect(validateAndResolveMediaUrl('https://169.254.169.254/latest/meta-data/')).rejects.toThrow('UNSUPPORTED_PROVIDER');

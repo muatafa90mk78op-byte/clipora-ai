@@ -1,6 +1,6 @@
-# قصّلي / Qasly (formerly CLIPORA AI) — standing rules for every session
+# قصريل / Qasreel (formerly CLIPORA AI) — standing rules for every session
 
-Qasly turns long videos into ranked vertical reels with captions (6 languages: ar, en, es, fr, de, tr; Arabic RTL is the default).
+Qasreel turns long videos into ranked vertical reels with captions (6 languages: ar, en, es, fr, de, tr; Arabic RTL is the default).
 Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in one container) · Supabase (Postgres + storage) · Groq.
 
 ## Working with the owner
@@ -54,5 +54,5 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - The site is for people cutting clips for campaigns that pay per 1000 views. Public copy lives in `packages/i18n/launchLocales.ts` (all six languages); the product name in `packages/i18n/brand.ts`.
 - Plan limits live in `packages/server-common/plans.ts`. Never promise something on the plans page that is not enforced there.
 - What Google and AI assistants read is in `apps/api/publicPages.ts` (first page words, guides, robots.txt, sitemap.xml, llms.txt). Prices there and in `renderPlans` must match.
-- The owner let Claude choose the name: قصّلي in Arabic, Qasly elsewhere. Internal ids (`clipora_*` cookies, storage, database, repo, live URL) keep the old name on purpose.
+- The owner let Claude choose the name: قصريل in Arabic, Qasreel elsewhere. Internal ids (`clipora_*` cookies, storage, database, repo, live URL) keep the old name on purpose.
 - The mark is `apps/web/public/favicon.svg` (the letter qaf as a play button), the Arabic lettering `wordmark.svg`; after changing it or the name, run `node scripts/brand/make.cjs`.

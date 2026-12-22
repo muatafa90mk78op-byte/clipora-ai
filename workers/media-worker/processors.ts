@@ -184,8 +184,8 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
         if (/not a bot|sign in to confirm|login required|cookies|HTTP Error 403|HTTP Error 429|rate.?limit/i.test(msg)) {
           // Not final: the worker tries again in a few minutes (YouTube's refusals are often short), and the owner hears about it once.
           alertOwnerOnce(deps, cookiesExpired(msg)
-            ? 'قصّلي: كوكيز يوتيوب انتهت. حدّثها من الصفحة الرئيسية (إعداد روابط يوتيوب).'
-            : 'قصّلي: يوتيوب رفض التحميل من الخادم. الموقع رح يعيد المحاولة لحاله.');
+            ? 'قصريل: كوكيز يوتيوب انتهت. حدّثها من الصفحة الرئيسية (إعداد روابط يوتيوب).'
+            : 'قصريل: يوتيوب رفض التحميل من الخادم. الموقع رح يعيد المحاولة لحاله.');
           throw new Error('SOURCE_BLOCKED_BY_PLATFORM');
         }
         if (/unavailable|private video|does not exist|not found|HTTP Error 404/i.test(msg)) {

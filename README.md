@@ -1,4 +1,4 @@
-# قصّلي (Qasly)
+# قصريل (Qasreel)
 
 حوّل فيديوهاتك الطويلة (التي تملك حقوقها) إلى مقاطع قصيرة مرتّبة وجاهزة للنشر.
 Turn long videos you own into ranked, ready-to-post short clips.

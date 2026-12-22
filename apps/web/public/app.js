@@ -1,4 +1,4 @@
-// Qasly web client. Vanilla JS, no build step. All user/model text is rendered with textContent.
+// Qasreel web client. Vanilla JS, no build step. All user/model text is rendered with textContent.
 const state = { i18n: null, locale: localStorage.getItem('clipora.locale') || document.documentElement.lang || 'ar', user: null, pollTimer: null };
 const IN_FLIGHT = ['queued', 'validating', 'importing', 'transcribing', 'analyzing', 'rendering', 'quality_checking'];
 const ASPECTS = ['9:16', '16:9', '1:1', '4:5'];
@@ -291,7 +291,7 @@ function renderNav() {
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
   const limited = state.user.access?.limited && !state.user.access.ended;
   side.replaceChildren(
-    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'قصّلي Qasly' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
+    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'قصريل Qasreel' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
     h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navMain') }),
       NAV.map((n) => item(n))),
@@ -2157,12 +2157,38 @@ function renderSettings() {
 }
 
 // ---------------- plans ----------------
+/** Paying is done with the developer: what was picked, what happens next, and a message that is already written. */
+function openPayDialog(planTitle, price) {
+  const dlg = h('dialog', { class: 'dialog pay', 'aria-labelledby': 'pay-title' });
+  dlg.addEventListener('close', () => dlg.remove());
+  const fill = (text) => text.replace('{plan}', planTitle).replace('{price}', price).replace('{email}', state.user.email ?? state.user.displayName);
+  const subject = encodeURIComponent(`${t('appName')}: ${planTitle} ${price}`), body = encodeURIComponent(fill(t('payMail')));
+  // Phones open their mail app; computers often have none set up, so they open Gmail in a new tab.
+  const link = matchMedia('(pointer: coarse)').matches
+    ? { href: `mailto:${DEVELOPER.email}?subject=${subject}&body=${body}` }
+    : { href: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(DEVELOPER.email)}&su=${subject}&body=${body}`, target: '_blank', rel: 'noopener noreferrer' };
+  const copyBtn = h('button', { class: 'btn secondary', type: 'button', text: t('payCopy'), onclick: async () => { await copy(DEVELOPER.email); setText(copyBtn, `✓ ${t('copied')}`); } });
+  dlg.append(
+    h('div', { class: 'pay-head' }, h('h2', { id: 'pay-title', text: t('payTitle') }),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('close'), text: '✕', onclick: () => dlg.close() })),
+    h('div', { class: 'pay-plan' }, h('span', { text: planTitle }), h('b', { class: 'ltr', text: price }), h('small', { text: t('perMonth') })),
+    h('p', { text: t('payLead') }),
+    h('ol', { class: 'pay-steps' }, ['payStep1', 'payStep2', 'payStep3'].map((k) => h('li', { text: t(k) }))),
+    h('div', { class: 'pay-actions' }, h('a', { class: 'btn', ...link }, icon('send'), h('span', { text: t('payWrite') })), copyBtn),
+    h('p', { class: 'pay-to' }, h('span', { text: DEVELOPER.name }), h('span', { class: 'ltr', text: DEVELOPER.email })),
+    h('small', { class: 'faint', text: t('paySafe') }));
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 function renderPlans() {
   const mine = state.user.limits?.plan;
-  const ask = (tier, featured) => {
-    const b = h('button', { class: `btn${featured ? '' : ' secondary'}`, type: 'button', text: t('subAsk'), onclick: async () => {
-      b.disabled = true;
-      try { await api('/api/subscription-requests', { method: 'POST', body: { plan: tier } }); setText(b, t('subAsked')); toast(`✓ ${t('subAskedNote')}`); } catch (e) { fail(e); b.disabled = false; }
+  const ask = (tier, key, price, featured) => {
+    const b = h('button', { class: `btn${featured ? '' : ' secondary'}`, type: 'button', text: t('subAsk'), onclick: () => {
+      // The owner's list is a help, not a gate: the person can still write even if saving the request fails.
+      api('/api/subscription-requests', { method: 'POST', body: { plan: tier } }).catch(() => {});
+      openPayDialog(t(key), price);
+      setText(b, t('subAsked'));
     } });
     return b;
   };
@@ -2175,7 +2201,7 @@ function renderPlans() {
       h('div', { class: 'price' }, h('b', { class: 'ltr', text: price }), h('span', { text: t('perMonth') })),
       h('p', { class: 'muted', text: t(tier === 'free' ? 'planFreeSub' : `${key}Sub`) }),
       h('ul', { class: 'plan-list' }, features.map((f) => h('li', { text: t(f) }))),
-      tier === 'free' ? null : current ? h('button', { class: 'btn secondary', type: 'button', disabled: true, text: t('currentPlan') }) : state.user.isOwner ? null : ask(tier, featured));
+      tier === 'free' ? null : current ? h('button', { class: 'btn secondary', type: 'button', disabled: true, text: t('currentPlan') }) : state.user.isOwner ? null : ask(tier, key, price, featured));
   };
   const ended = state.user.access?.ended;
   show(

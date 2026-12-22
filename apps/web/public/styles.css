@@ -1,4 +1,4 @@
-/* قصّلي (Qasly) — design system. Self-hosted Readex Pro (SIL OFL, see fonts/LICENSE-Readex-Pro.txt). */
+/* قصريل (Qasreel) — design system. Self-hosted Readex Pro (SIL OFL, see fonts/LICENSE-Readex-Pro.txt). */
 
 /* Readex Pro (OFL): one variable family for Arabic and Latin, weights 160-700. */
 @font-face { font-family: "Readex"; font-weight: 160 700; font-display: swap; src: url(/fonts/readex-arabic.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
@@ -2119,3 +2119,13 @@ body.app-mode .best-hook:hover .card-open { background: #ffd28a; color: #2b1600;
 .wordmark { display: inline-flex; align-items: center; } .wm-ar { height: 27px; width: auto; display: block; } .wm-dots { fill: #ffc861; }
 html[data-theme="light"] .wm-dots, [data-theme="light"] .wm-dots { fill: #c97a00; } .wm-latin { display: none; font-size: 1.3rem; font-weight: 700; }
 html:not([lang^="ar"]) .wm-ar { display: none; } html:not([lang^="ar"]) .wm-latin { display: inline; }
+
+/* paying: the picked plan, three steps, and a ready message to the developer */
+.pay { width: min(560px, calc(100vw - 24px)); padding: 32px; } .pay h2 { font-size: 1.35rem; line-height: 1.6; } .pay p { line-height: 1.8; }
+.pay-plan { display: flex; align-items: baseline; gap: 10px; margin: 20px 0 16px; padding: 16px 20px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.pay-plan span { font-weight: 700; margin-inline-end: auto; } .pay-plan b { font-size: 1.6rem; }
+.pay-steps { list-style: none; counter-reset: s; margin: 20px 0 24px; padding: 0; display: grid; gap: 14px; }
+.pay-steps li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; line-height: 1.8; } .pay-steps li::before { content: counter(s); width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: #ffd28a; color: #2b1600; font-weight: 700; }
+.pay-actions { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px; } .pay-to { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 16px 0 8px; font-size: .92rem; } .pay small { display: block; line-height: 1.7; }
+@media (max-width: 520px) { .pay { padding: 24px 20px; } .pay-actions { grid-template-columns: minmax(0, 1fr); } }
+.pay-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; } .pay-head h2 { margin: 0; text-wrap: balance; }

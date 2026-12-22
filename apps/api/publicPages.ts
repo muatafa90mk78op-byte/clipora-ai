@@ -260,7 +260,7 @@ export function registerPublicPages(app: FastifyInstance, site: Site): void {
 
 > ${HOME.en.description}
 
-${BRAND_LATIN} (Arabic: ${BRAND_AR}, "cut it for me") is a web app for clippers: people who cut long videos into short reels for campaigns that pay per 1,000 views (often called clipping or Content Rewards campaigns). It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
+${BRAND_LATIN} (Arabic: ${BRAND_AR}, from qass "cut" + reel) is a web app for clippers: people who cut long videos into short reels for campaigns that pay per 1,000 views (often called clipping or Content Rewards campaigns). It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
 
 ## What it does
 - ${en('step1b')}
