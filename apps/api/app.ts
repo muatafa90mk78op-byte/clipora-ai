@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { Transform, type Readable } from 'node:stream';
 import { z } from 'zod';
 import { captureError, scrubText } from '../../packages/server-common/monitoring';
-import { checkJobAllowed, limitsFor, usageOf } from './usageLimits';
+import { checkJobAllowed, limitsFor, minutesUsed, usageOf } from './usageLimits';
+import { registerPublicPages, renderIndex } from './publicPages';
+import { planOf } from '../../packages/server-common/plans';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
 import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
@@ -44,7 +46,6 @@ import {
   NONCE_COOKIE,
   SESSION_COOKIE,
   createSession,
-  accessEnded,
   resolveSession,
   startTrialIfNew,
   revokeSession,
@@ -197,10 +198,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!req.user) throw new HttpError(401, 'UNAUTHENTICATED');
     return req.user;
   };
-  /** Signed in and still within the free trial (or any limit the owner set). */
+  /** Signed in and not stopped by the owner. After the free week people keep the daily free allowance. */
   const requireUser = (req: FastifyRequest): SessionUser => {
     const user = requireSignedIn(req);
-    if (accessEnded(user) && !isOwner(user)) throw new HttpError(402, 'TRIAL_ENDED');
+    if (user.accessStopped && !isOwner(user)) throw new HttpError(402, 'TRIAL_ENDED');
     return user;
   };
 
@@ -391,6 +392,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         access: {
           limited,
           ended: limited && msLeft! <= 0,
+          stopped: !owner && user.accessStopped,
           until: limited ? user.accessUntil : null,
           daysLeft: limited ? Math.max(0, Math.ceil(msLeft! / 86_400_000)) : null,
           feedbackGiven,
@@ -399,7 +401,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             ? (await db.query(`SELECT EXISTS (SELECT 1 FROM extension_requests WHERE user_id = $1 AND status = 'pending') AS r`, [user.id])).rows[0].r
             : false,
         },
-        limits: { ...limits, maxQuality: config.RENDER_MAX_SIDE >= 3840 ? 2160 : config.RENDER_MAX_SIDE >= 1920 ? 1080 : 720, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: limited ? config.RENDER_RETENTION_DAYS : config.PAID_RENDER_RETENTION_DAYS },
+        limits: { ...limits, maxQuality: config.RENDER_MAX_SIDE >= 3840 ? 2160 : config.RENDER_MAX_SIDE >= 1920 ? 1080 : 720, usedToday: usage?.today ?? 0, active: usage?.active ?? 0, nextAt: usage?.nextAt ?? null, minutesUsed: limits.monthlyMinutes == null ? null : await minutesUsed(db, user.id), keepVideoDays: config.SOURCE_RETENTION_DAYS, keepReelDays: limits.plan === 'trial' || limits.plan === 'free' ? config.RENDER_RETENTION_DAYS : config.PAID_RENDER_RETENTION_DAYS },
       },
     };
   });
@@ -409,7 +411,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     requireOwner(req);
     const page = pageOf(req);
     const res = await db.query(
-      `SELECT u.id, u.display_name, u.email, u.created_at, u.access_until, u.trial_started_at,
+      `SELECT u.id, u.display_name, u.email, u.created_at, u.access_until, u.plan_tier, u.access_stopped_at, u.trial_started_at,
               (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_login,
               (SELECT COUNT(*)::int FROM projects p WHERE p.owner_user_id = u.id AND p.deleted_at IS NULL) AS projects
          FROM users u
@@ -434,7 +436,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         lastLogin: r.last_login ? new Date(r.last_login).toISOString() : null,
         projects: r.projects,
         accessUntil: r.access_until ? new Date(r.access_until).toISOString() : null,
-        status: r.access_until == null ? 'unlimited' : new Date(r.access_until).getTime() > Date.now() ? 'trial' : 'ended',
+        status: r.access_stopped_at ? 'ended' : { full: 'unlimited' }[planOf({ accessUntil: r.access_until, planTier: r.plan_tier }) as string] ?? planOf({ accessUntil: r.access_until, planTier: r.plan_tier }),
       })),
     };
   });
@@ -446,20 +448,24 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const body = z
       .discriminatedUnion('action', [
         z.object({ action: z.literal('extend'), days: z.number().int().min(1).max(365) }),
+        z.object({ action: z.literal('subscribe'), tier: z.enum(['pro', 'business']), days: z.number().int().min(1).max(366) }),
         z.object({ action: z.literal('unlimited') }),
         z.object({ action: z.literal('stop') }),
       ])
       .parse(req.body);
     const sql =
       body.action === 'extend'
-        ? `access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3)`
-        : body.action === 'unlimited'
-          ? `access_until = NULL`
-          : `access_until = NOW()`;
+        ? `access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3), access_stopped_at = NULL, plan_tier = CASE WHEN access_until > NOW() THEN plan_tier END`
+        : body.action === 'subscribe'
+          ? // Renewing a running paid plan adds to it; starting one counts from today, not from the end of the free week.
+            `access_until = CASE WHEN plan_tier IS NOT NULL AND access_until > NOW() THEN access_until ELSE NOW() END + make_interval(days => $3), plan_tier = $4, access_stopped_at = NULL`
+          : body.action === 'unlimited'
+            ? `access_until = NULL, plan_tier = NULL, access_stopped_at = NULL`
+            : `access_until = NOW(), plan_tier = NULL, access_stopped_at = NOW()`;
     const res = await db.query(
       `UPDATE users SET ${sql}, trial_started_at = COALESCE(trial_started_at, NOW()), updated_at = NOW()
         WHERE id = $1 AND lower(email) <> lower($2) RETURNING access_until`,
-      body.action === 'extend' ? [req.params.userId, config.OWNER_EMAIL, body.days] : [req.params.userId, config.OWNER_EMAIL]
+      body.action === 'extend' ? [req.params.userId, config.OWNER_EMAIL, body.days] : body.action === 'subscribe' ? [req.params.userId, config.OWNER_EMAIL, body.days, body.tier] : [req.params.userId, config.OWNER_EMAIL]
     );
     if (!res.rows[0]) throw new HttpError(404, 'USER_NOT_FOUND');
     await db.query(
@@ -523,7 +529,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
          UPDATE extension_requests SET status = $2, days = $3, resolved_at = NOW()
           WHERE id = $1 AND status = 'pending' RETURNING user_id
        ), u AS (
-         UPDATE users SET access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3), updated_at = NOW()
+         UPDATE users SET access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3), access_stopped_at = NULL, plan_tier = CASE WHEN access_until > NOW() THEN plan_tier END, updated_at = NOW()
            FROM r WHERE users.id = r.user_id AND $2 = 'approved' AND lower(users.email) <> lower($4)
          RETURNING users.access_until
        )
@@ -709,6 +715,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       return reply.code(201).send({ id: res.rows[0].id });
     }
   );
+
+  // Someone wants a paid plan. Payment is arranged by the owner, who then switches the plan on in the control panel.
+  app.post('/api/subscription-requests', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const user = requireSignedIn(req);
+    if (isOwner(user)) throw new HttpError(409, 'NO_TRIAL');
+    const { plan } = z.object({ plan: z.enum(['pro', 'business']) }).parse(req.body);
+    const message = `طلب اشتراك: ${plan === 'pro' ? 'احترافي (Pro)' : 'أعمال (Business)'}`;
+    const res = await db.query(
+      `INSERT INTO support_reports (user_id, message, page) SELECT $1, $2, '#/plans'
+        WHERE NOT EXISTS (SELECT 1 FROM support_reports WHERE user_id = $1 AND message = $2 AND status = 'open') RETURNING id`,
+      [user.id, message]
+    );
+    if (res.rows[0]) deps.notifyOwner?.('CLIPORA AI: طلب اشتراك جديد. افتح لوحة التحكم.').catch(() => {});
+    return reply.code(201).send({ ok: true });
+  });
 
   // The short survey a free-trial user answers when their week ends (allowed after the trial ended).
   app.post('/api/feedback/trial', { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } }, async (req, reply) => {
@@ -1240,9 +1261,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const assetVersion = crypto.createHash('sha256');
   for (const f of ['app.js', 'silk.js', 'styles.css', 'theme.js', 'media/explainer.mp4', 'media/explainer.jpg']) assetVersion.update(await fs.readFile(path.join(webRoot, f)).catch(() => Buffer.alloc(0)));
   const version = assetVersion.digest('hex').slice(0, 12);
-  const indexHtml = (await fs.readFile(path.join(webRoot, 'index.html'), 'utf8'))
+  const indexSource = (await fs.readFile(path.join(webRoot, 'index.html'), 'utf8'))
     .replace(/(src|href)="\/(app\.js|styles\.css|theme\.js)"/g, `$1="/$2?v=${version}"`);
-  const sendIndex = (reply: FastifyReply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(indexHtml);
+  // The words of the first screen are in the page itself, so search engines and AI assistants can read it without running the app.
+  const site = { origin: config.APP_ORIGIN, google: config.GOOGLE_SITE_VERIFICATION, bing: config.BING_SITE_VERIFICATION };
+  const indexFor = { ar: renderIndex(indexSource, 'ar', site), en: renderIndex(indexSource, 'en', site) };
+  const sendIndex = (reply: FastifyReply, lang: 'ar' | 'en' = 'ar') => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(indexFor[lang]);
   await app.register(fastifyStatic, {
     root: webRoot,
     prefix: '/',
@@ -1255,10 +1279,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   app.get('/', (_req, reply) => sendIndex(reply));
   app.get('/index.html', (_req, reply) => sendIndex(reply));
+  app.get('/en', (_req, reply) => sendIndex(reply, 'en'));
+  registerPublicPages(app, site);
   // Privacy policy (Google sign-in requires a public link to it).
   app.get('/privacy', (_req, reply) => reply.header('Cache-Control', 'public, max-age=3600').sendFile('privacy.html'));
   app.setNotFoundHandler((req, reply) => {
-    if (req.method === 'GET' && !req.url.startsWith('/api/')) return sendIndex(reply);
+    if (req.method === 'GET' && !req.url.startsWith('/api/')) return sendIndex(reply.code(404));
     return reply.code(404).send({ error: 'NOT_FOUND' });
   });
 

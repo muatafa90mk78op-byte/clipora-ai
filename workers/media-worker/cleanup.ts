@@ -96,7 +96,7 @@ export async function runCleanup(deps: CleanupDeps): Promise<CleanupReport | nul
          LEFT JOIN projects p ON p.id = c.project_id
          LEFT JOIN users u ON u.id = p.owner_user_id
         WHERE a.created_at < NOW() - make_interval(days =>
-                CASE WHEN u.id IS NOT NULL AND (u.access_until IS NULL OR lower(u.email) = lower($3::text)) THEN $2::int ELSE $1::int END)
+                CASE WHEN u.id IS NOT NULL AND (u.access_until IS NULL OR (u.plan_tier IS NOT NULL AND u.access_until > NOW()) OR lower(u.email) = lower($3::text)) THEN $2::int ELSE $1::int END)
           AND NOT EXISTS (SELECT 1 FROM social_posts sp WHERE sp.storage_key = a.storage_key AND sp.status IN ('scheduled','publishing'))
         LIMIT ${BATCH}`,
       [deps.renderRetentionDays, deps.paidRenderRetentionDays ?? deps.renderRetentionDays, deps.ownerEmail ?? '']

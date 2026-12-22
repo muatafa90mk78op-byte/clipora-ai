@@ -15,6 +15,7 @@ import {
 import { checkSource, findForbiddenWords } from '../../packages/shared-types/campaignKit';
 import { loadCampaign, type CampaignRow } from '../../packages/server-common/campaignStore';
 import { cookiesExpired, isVideoGone, type DownloadedSource } from './sourceDownloader';
+import { PLAN_RULES, planOf } from '../../packages/server-common/plans';
 import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
 import { buildAssSubtitles, buildCaptionCues, CAPTION_FONTS } from './captions';
 import type { CaptionTranslator } from './captionTranslator';
@@ -129,7 +130,7 @@ async function withWorkDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 
 async function loadProject(db: Queryable, projectId: string) {
   const res = await db.query(
-    `SELECT p.id, p.owner_user_id, p.settings_json, u.preferred_locale,
+    `SELECT p.id, p.owner_user_id, p.settings_json, u.preferred_locale, u.access_until, u.plan_tier,
             s.provider, s.storage_key, s.source_url, s.rights_confirmed, s.duration_seconds
        FROM projects p
        JOIN users u ON u.id = p.owner_user_id
@@ -208,6 +209,24 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     }
     if (!probe.hasAudio) throw new PermanentJobError('NO_AUDIO_TRACK');
     if (probe.durationSeconds > deps.maxSourceMinutes * 60) throw new PermanentJobError('SOURCE_TOO_LONG');
+    const rules = PLAN_RULES[planOf({ accessUntil: project.access_until, planTier: project.plan_tier })];
+    const minutes = probe.durationSeconds / 60;
+    if (rules.maxSourceMinutes != null && minutes > rules.maxSourceMinutes) throw new PermanentJobError('SOURCE_TOO_LONG_FREE');
+    // The same video of the same project counts once, however many times it is processed.
+    const meterKey = `analysis:${data.projectId}:${storageKey}:${Math.round(probe.durationSeconds)}`;
+    if (rules.monthlyMinutes != null) {
+      const used = await db.query(
+        `SELECT COALESCE(SUM(quantity), 0)::float AS m FROM usage_ledger
+          WHERE user_id = $1 AND metric_type = 'analysis_minutes' AND created_at > NOW() - INTERVAL '30 days' AND idempotency_key <> $2`,
+        [project.owner_user_id, meterKey]
+      );
+      if (used.rows[0].m + minutes > rules.monthlyMinutes) throw new PermanentJobError('PLAN_MINUTES_REACHED');
+      await db.query(
+        `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)
+         VALUES ($1, $2, $3, 'analysis_minutes', $4) ON CONFLICT (idempotency_key) DO NOTHING`,
+        [project.owner_user_id, data.projectId, meterKey, minutes.toFixed(3)]
+      );
+    }
 
     await db.query(
       `UPDATE source_media SET storage_key = $2, duration_seconds = $3, width = $4, height = $5 WHERE project_id = $1`,
@@ -284,7 +303,7 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   const forbidden: string[] = campaign?.forbidden_words ?? [];
   let rejected = 0;
   const more = data.mode === 'more';
-  const targetCount = clamp(Number((more ? data.count : undefined) ?? settings.targetCount ?? 5), 1, 20);
+  const targetCount = clamp(Number((more ? data.count : undefined) ?? settings.targetCount ?? 5), 1, PLAN_RULES[planOf({ accessUntil: project.access_until, planTier: project.plan_tier })].maxReels ?? 20);
   // "More reels": every moment already made into a reel is off-limits, so each request brings new ones.
   const existing = more
     ? (await db.query(`SELECT start_time, end_time, rank FROM clip_candidates WHERE project_id = $1`, [data.projectId])).rows

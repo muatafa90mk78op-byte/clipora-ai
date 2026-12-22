@@ -27,8 +27,7 @@ p.lead { font-size: 22px; line-height: 1.8; color: #9fbab5; max-width: 30ch; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .center { text-align: center; justify-items: center; align-content: center; gap: 22px; }
 .logo { display: flex; gap: 14px; align-items: center; direction: ltr; font: 700 30px Plex; letter-spacing: .04em; }
-.logo b { width: 52px; height: 52px; border-radius: 14px; background: #14b8a6; display: grid; place-items: center; }
-.logo b::after { content: ""; border-left: 16px solid #022c27; border-top: 10px solid transparent; border-bottom: 10px solid transparent; margin-left: 4px; }
+.logo img { width: 56px; height: 56px; }
 .steps { position: absolute; bottom: 40px; inset-inline: 0; display: flex; justify-content: center; gap: 10px; transition: opacity .4s; }
 .steps i { width: 36px; height: 4px; border-radius: 4px; background: #1a3835; transition: background .4s; }
 .steps i.on { background: #14b8a6; }
@@ -41,7 +40,7 @@ p.lead { font-size: 22px; line-height: 1.8; color: #9fbab5; max-width: 30ch; }
 .scene[data-step="3"] .num { background: #ff7a59; color: #0b0d0c; }
 </style></head><body>
 <div class="scene center" data-d="4500">
-  <div class="logo"><b></b>CLIPORA AI</div>
+  <div class="logo"><img src="../../apps/web/public/favicon.svg" alt="" />CLIPORA AI</div>
   <h1>كيف بيشتغل الموقع؟</h1>
   <p class="lead" style="max-width:none">من فيديو طويل إلى مقاطع قصيرة جاهزة للنشر، بخمس خطوات</p>
 </div>
@@ -69,7 +68,7 @@ p.lead { font-size: 22px; line-height: 1.8; color: #9fbab5; max-width: 30ch; }
   <div class="verse">﴿ أَلَمْ يَعْلَم بِأَنَّ اللَّهَ يَرَىٰ ﴾</div>
   <div class="ref">[العلق: ١٤]</div>
   <div class="remind">نرجو استعمال الموقع فيما يرضي الله</div>
-  <div class="logo" style="margin-top:18px"><b></b>CLIPORA AI</div>
+  <div class="logo" style="margin-top:18px"><img src="../../apps/web/public/favicon.svg" alt="" />CLIPORA AI</div>
 </div>
 <div class="steps"><i></i><i></i><i></i><i></i><i></i></div>
 <script>

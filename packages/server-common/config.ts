@@ -44,6 +44,9 @@ const EnvSchema = z.object({
    * Only a short note is sent ("new extension request"), never names or emails. Leave unset to switch it off.
    */
   NTFY_TOPIC: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
+  /** Codes that prove the site is yours to Google Search Console and Bing Webmaster Tools (public by nature). */
+  GOOGLE_SITE_VERIFICATION: z.string().regex(/^[\w-]{10,100}$/).optional(),
+  BING_SITE_VERIFICATION: z.string().regex(/^[\w-]{10,100}$/).optional(),
   /** Error alerts (sentry.io, free plan). Leave unset to switch monitoring off. */
   SENTRY_DSN: z.string().url().optional(),
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(2048),

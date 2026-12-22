@@ -4,6 +4,7 @@ import { createSessionToken } from './authGoogle';
 
 export const SESSION_COOKIE = 'clipora_session';
 export const NONCE_COOKIE = 'clipora_g_nonce';
+import type { PaidTier } from '../../packages/server-common/plans';
 
 export interface SessionUser {
   id: string;
@@ -13,6 +14,10 @@ export interface SessionUser {
   preferredLocale: string;
   /** End of the user's access (free trial or a limit the owner set); null = no limit. */
   accessUntil: string | null;
+  /** The paid plan running until accessUntil, if any. */
+  planTier: PaidTier | null;
+  /** The owner closed this account. */
+  accessStopped: boolean;
 }
 
 export const TRIAL_DAYS = 7;
@@ -47,7 +52,7 @@ export async function resolveSession(db: Queryable, rawToken: string | undefined
   if (!rawToken || !/^[a-f0-9]{64}$/.test(rawToken)) return null;
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   const res = await db.query(
-    `SELECT u.id, u.email, u.display_name, u.role, u.preferred_locale, u.access_until
+    `SELECT u.id, u.email, u.display_name, u.role, u.preferred_locale, u.access_until, u.plan_tier, u.access_stopped_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.status = 'active'
         AND NOT EXISTS (
@@ -61,6 +66,7 @@ export async function resolveSession(db: Queryable, rawToken: string | undefined
   return {
     id: row.id, email: row.email, displayName: row.display_name, role: row.role, preferredLocale: row.preferred_locale,
     accessUntil: row.access_until ? new Date(row.access_until).toISOString() : null,
+    planTier: row.plan_tier ?? null, accessStopped: row.access_stopped_at != null,
   };
 }
 

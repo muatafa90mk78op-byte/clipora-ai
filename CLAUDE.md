@@ -49,3 +49,9 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - Read the frame's variables and named styles; do not eyeball values.
 - Reuse the project's existing components before making new ones; download images and icons from the design.
 - Responsive: same order in one column on phones, nothing cut off. Report any difference from the design.
+
+## Launch pages and plans
+- The site is for people cutting clips for campaigns that pay per 1000 views. Public copy lives in `packages/i18n/launchLocales.ts` (all six languages); the product name in `packages/i18n/brand.ts`.
+- Plan limits live in `packages/server-common/plans.ts`. Never promise something on the plans page that is not enforced there.
+- What Google and AI assistants read is in `apps/api/publicPages.ts` (first page words, guides, robots.txt, sitemap.xml, llms.txt). Prices there and in `renderPlans` must match.
+- The mark is `apps/web/public/favicon.svg`; after changing it or the name, run `node scripts/brand/make.cjs`.

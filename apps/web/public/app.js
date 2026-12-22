@@ -1,12 +1,17 @@
 // CLIPORA AI web client. Vanilla JS, no build step. All user/model text is rendered with textContent.
-const state = { i18n: null, locale: localStorage.getItem('clipora.locale') || 'ar', user: null, pollTimer: null };
+const state = { i18n: null, locale: localStorage.getItem('clipora.locale') || document.documentElement.lang || 'ar', user: null, pollTimer: null };
 const IN_FLIGHT = ['queued', 'validating', 'importing', 'transcribing', 'analyzing', 'rendering', 'quality_checking'];
 const ASPECTS = ['9:16', '16:9', '1:1', '4:5'];
 
 const $app = document.getElementById('app');
 const t = (key) => state.i18n?.dictionary[state.locale]?.[key] ?? state.i18n?.dictionary.en?.[key] ?? key;
 /** Fills {n} / {mb} in limit messages with the user's own plan numbers. */
-const withLimits = (text) => text.replace('{n}', state.user?.limits?.dailyProcessing ?? '').replace('{mb}', state.user?.limits?.maxUploadMb ?? '');
+const untilNext = () => {
+  const min = Math.max(1, Math.ceil((new Date(state.user?.limits?.nextAt ?? Date.now() + 86_400_000) - Date.now()) / 60_000));
+  const [n, unit] = min >= 60 ? [Math.round(min / 60), 'hour'] : [min, 'minute'];
+  return new Intl.NumberFormat(state.locale === 'ar' ? 'ar-u-nu-latn' : state.locale, { style: 'unit', unit, unitDisplay: 'long' }).format(n);
+};
+const withLimits = (text) => text.replace('{h}', untilNext).replace('{n}', state.user?.limits?.dailyProcessing ?? '').replace('{mb}', state.user?.limits?.maxUploadMb ?? '');
 const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? code : withLimits(v); };
 
 // Line icons (24px grid, one stroke weight) used in place of emoji. Built with createElementNS: no innerHTML.
@@ -107,6 +112,9 @@ function flagEmpty(input) {
   input.addEventListener('input', () => input.removeAttribute('aria-invalid'), { once: true });
   input.focus();
 }
+
+/** Puts a page on the screen. Parts that do not apply are null, and the browser would print them as the word "null". */
+const show = (...parts) => $app.replaceChildren(...parts.filter(Boolean));
 
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -248,17 +256,19 @@ function keepCloth(canvas) {
 
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 
+const planName = (plan = state.user?.limits?.plan) => t({ owner: 'planOwner', trial: 'planTrialNow', free: 'planFreeName', pro: 'planPro', business: 'planBusiness' }[plan] ?? 'trialUnlimited');
+
 function renderNav() {
   const signedIn = !!state.user;
   const light = document.getElementById('app-silk');
   if (signedIn && light.hidden) { light.hidden = false; if (!light.dataset.on) { light.dataset.on = '1'; lightUp(light, { still: true, onframe: keepCloth }); } } else if (!signedIn) light.hidden = true;
   document.body.classList.toggle('app-mode', signedIn);
   themeSwitch();
-  document.getElementById('nav').replaceChildren();
+  document.getElementById('nav').replaceChildren(...(signedIn || location.hash === '#/login' ? [] : [h('a', { class: 'btn secondary sm nav-login', href: '#/login', text: t('loginNav') })]));
   const chip = document.getElementById('user-chip');
   chip.hidden = !signedIn;
   document.getElementById('user-name').textContent = state.user?.displayName ?? '';
-  document.getElementById('user-role').textContent = !signedIn ? '' : state.user.isOwner ? t('planOwner') : state.user.access?.limited ? t('trialName') : t('planFree');
+  document.getElementById('user-role').textContent = !signedIn ? '' : planName();
   const find = document.getElementById('top-search');
   find.hidden = !signedIn;
   const q = document.getElementById('top-q');
@@ -289,12 +299,12 @@ function renderNav() {
       h('div', { class: 'side-label', text: t('navOwner') }),
       OWNER_NAV.map((n) => item(n, n[0] === '#/admin' && ((state.openReports || 0) + (state.pendingExt || 0)) ? String((state.openReports || 0) + (state.pendingExt || 0)) : null)))] : []),
     h('div', { class: 'side-plan' },
-      h('div', { class: 'side-plan-head' }, h('b', { text: state.user.isOwner ? t('planOwner') : state.user.access?.limited ? t('trialName') : t('planFree') }),
-        h('span', { class: `badge ${state.user.access?.ended ? 'failed' : 'completed'}`, text: state.user.access?.ended ? t('trialEnded') : t('codeActive') })),
+      h('div', { class: 'side-plan-head' }, h('b', { text: planName() }),
+        h('span', { class: 'badge completed', text: t('codeActive') })),
       h('p', { text: state.user.isOwner ? t('planOwnerSub')
         : state.user.access?.limited ? (state.user.access.ended ? t('trialEndedShort') : t('trialDaysLeft').replace('{n}', String(state.user.access.daysLeft)))
-        : t('planFreeSub') }),
-      limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / 7 * 100))}%` })) : null,
+        : t('retentionNote').replace('{v}', state.user.limits?.keepVideoDays).replace('{r}', state.user.limits?.keepReelDays) }),
+      limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / (state.user.limits?.monthlyMinutes == null ? 7 : 30) * 100))}%` })) : null,
       h('a', { class: 'btn secondary sm', href: '#/plans', text: t('viewPlans') })));
   // The lit pill slides from the page you left to the one you opened.
   const pill = side.querySelector('.side-pill');
@@ -449,7 +459,8 @@ function explainerVideo() {
   return v;
 }
 
-async function renderLanding() {
+/** The sign-in card: Google first, the access code folded under it. Used in the first screen and on its own page. */
+async function signinCard() {
   const cfg = await api('/api/auth/config');
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
   signin.append(h('div', { class: 'signin-head' },
@@ -505,11 +516,27 @@ async function renderLanding() {
       } })));
   }
 
+  return signin;
+}
+
+/** The sign-in page: the lit cloth with one reel on it, and the card beside it. */
+async function renderLogin() {
+  const card = await signinCard();
+  show(h('div', { class: 'login' },
+    h('div', { class: 'login-art' }, silkCanvas(),
+      h('a', { class: 'login-back', href: '#/', text: t('loginBack') }),
+      h('div', { class: 'login-reel', 'aria-hidden': 'true' }, scene('podcast'), h('span', { class: 'login-cap', text: t('captionSample') }), h('span', { class: 'login-score ltr' }, h('b', { text: '9:16' }))),
+      h('div', { class: 'login-copy' }, h('h1', { text: t('tagline') }), h('p', { text: t('loginLead') }))),
+    h('div', { class: 'login-side' }, card)));
+}
+
+async function renderLanding() {
+  const signin = await signinCard();
   const features = ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'landingF5', 'landingF6'];
   const steps = [['1', 'step1'], ['2', 'step2'], ['3', 'step3']];
-  const faqs = ['faq1', 'faq2', 'faq3', 'faq4'];
+  const faqs = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4'];
 
-  $app.replaceChildren(h('div', { class: 'landing lux' },
+  show(h('div', { class: 'landing lux' },
     h('section', { class: 'hero' },
       h('div', { class: 'hero-silk', 'aria-hidden': 'true' }, silkCanvas()),
       h('div', { class: 'hero-copy' },
@@ -524,6 +551,7 @@ async function renderLanding() {
       signin),
     reelWall(),
     platformRow(),
+    clippersSection(),
     h('dl', { class: 'lfacts' },
       [['100%', 'statWhole'], ['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats']].map(([n, k], i) => h('div', { class: i ? 'fact' : 'fact lead' }, h('dt', { class: 'ltr', 'data-count': n, text: n }), h('dd', { text: t(k) })))),
     h('section', { id: 'watch', class: 'watch' },
@@ -543,10 +571,25 @@ async function renderLanding() {
       h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
     h('section', { class: 'cta-band' }, silkCanvas(),
       h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
-      h('button', { class: 'btn lg glow', onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })))
+      h('a', { class: 'btn lg glow', href: '#/login' }, icon('send'), h('span', { text: t('getStarted') })))
   ));
   landingDetails($app.querySelector('.landing'));
   revealOnScroll($app.querySelector('.landing'));
+}
+
+/** Who the site is for: people clipping for campaigns that pay per view. Beside it, what a clip check looks like. */
+function clippersSection() {
+  const guide = `/${state.locale === 'ar' ? 'ar' : 'en'}/clipping-campaigns`;
+  return h('section', { id: 'clippers', class: 'clippers' },
+    h('div', { class: 'clip-copy' },
+      h('h2', { text: t('clipTitle') }), h('p', { class: 'lead', text: t('clipLead') }),
+      h('ul', { class: 'clip-points' }, ['clipA', 'clipB', 'clipC'].map((k) => h('li', {}, h('h3', { text: t(k) }), h('p', { text: t(`${k}b`) })))),
+      h('a', { class: 'clip-guide', href: guide, text: t('clipGuide') })),
+    h('figure', { class: 'clip-check' },
+      h('figcaption', { text: t('clipSample') }),
+      h('div', { class: 'clip-check-body' },
+        h('div', { class: 'clip-frame' }, scene('stadium'), h('span', { text: t('captionSample') })),
+        h('ul', {}, ['clipOkSource', 'clipOkLength', 'clipOkWords', 'clipOkTags'].map((k) => h('li', {}, icon('check'), h('span', { text: t(k) })))))));
 }
 
 // ---- Landing details: small, quiet touches that make the page feel made by hand ----
@@ -730,11 +773,12 @@ async function renderHome() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('goodMorning') : hour < 18 ? t('goodAfternoon') : t('goodEvening');
 
-  $app.replaceChildren(
+  show(
     h('div', { class: 'hero-banner' },
       h('div', {},
         h('h1', {}, `${greet}${/^ar/.test(state.locale) ? '،' : ','} `, h('span', { text: state.user.displayName })),
         h('p', { text: t('homeSub') }))),
+    allowance(),
     h('div', { id: 'quick-create' }, newProjectCard()),
     best ? h('div', { class: 'today' }, bestHookCard(best), weekCard(recent)) : null,
     // The clips are what people come for, so they lead; the other three stand beside them.
@@ -796,7 +840,7 @@ async function renderAllClips() {
     list.append(...next.clips.map(clipCard));
     return next.hasMore;
   }, first.hasMore);
-  $app.replaceChildren(
+  show(
     h('div', { class: 'page-head slim' },
       h('h1', { text: t('allClipsTitle') }),
       h('a', { href: '#/', class: 'btn ghost sm', text: `→ ${t('back')}` })),
@@ -849,7 +893,7 @@ async function renderProjectList({ f: initialFilter = 'all', q: words = '' } = {
   let timer;
   search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => draw().catch(fail), 300); });
   await draw();
-  $app.replaceChildren(
+  show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('navProjects') }), h('p', { text: t('projectsSub') }))),
     newProjectCard(),
     h('div', { class: 'card' }, h('div', { class: 'toolbar' }, chips, h('div', { class: 'grow-search' }, search)), grid));
@@ -948,7 +992,7 @@ async function renderCampaigns() {
     if (!confirm(t('campConfirmDelete'))) return;
     try { await api(`/api/campaigns/${c.id}`, { method: 'DELETE' }); toast(`✓ ${t('campDeleted')}`); route(); } catch (e) { fail(e); }
   };
-  $app.replaceChildren(
+  show(
     h('div', { class: 'page-head' },
       h('div', {}, h('h1', { text: t('campaignsTitle') }), h('p', { text: t('campaignsSub') })),
       h('a', { class: 'btn', href: '#/campaigns/new', text: `＋ ${t('campNew')}` })),
@@ -1036,7 +1080,7 @@ async function renderCampaignEditor(id) {
     h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon step-num', text: String(n) }),
       h('div', {}, h('h2', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null))),
     ...body);
-  $app.replaceChildren(h('div', { class: 'narrow-page' },
+  show(h('div', { class: 'narrow-page' },
     h('div', { class: 'page-head' },
       h('div', {}, h('a', { href: id ? `#/campaigns/${id}` : '#/campaigns', class: 'btn ghost sm', text: `→ ${t('back')}` }),
         h('h1', { style: 'margin-top:8px', text: id ? t('campEditTitle') : t('campNew') }), h('p', { text: t('campSimpleSub') }))),
@@ -1116,7 +1160,7 @@ async function renderCampaignDetail(id) {
     h('div', { class: 'row' }, analyze, h('a', { class: 'btn secondary', href: `#/campaigns/${campaign.id}/edit`, text: `⚙ ${t('campEdit')}` })));
 
   if (status === 'running') {
-    $app.replaceChildren(h('div', { class: 'narrow-page' }, head,
+    show(h('div', { class: 'narrow-page' }, head,
       h('div', { class: 'card analyzing' }, h('div', { class: 'spinner big-spin' }), h('h2', { text: t('campAnalyzing') }), h('p', { class: 'muted', text: t('campAnalyzingSub') }))));
     state.pollTimer = setTimeout(() => location.hash === `#/campaigns/${id}` && renderCampaignDetail(id).catch(fail), 3000);
     return;
@@ -1192,7 +1236,7 @@ async function renderCampaignDetail(id) {
       start, note) : null);
 
   const others = projects.filter((p) => !videos.some((v) => v.id === p.video_id));
-  $app.replaceChildren(h('div', { class: 'narrow-page' }, head, understood, videosCard,
+  show(h('div', { class: 'narrow-page' }, head, understood, videosCard,
     ...(others.length ? [h('div', { class: 'card' },
       h('h3', { text: t('campProjectsTitle') }),
       h('div', { class: 'stack', style: 'margin-top:10px' }, others.map((p) => h('div', { class: 'vid-row done' }, h('b', { text: p.title }),
@@ -1303,7 +1347,7 @@ async function renderAccounts(query = '') {
   const past = posts.filter((p) => !['scheduled', 'publishing'].includes(p.status)).slice(0, 30);
   const postGroup = (list) => h('div', { class: 'stack' }, list.map((p) => h('div', { class: 'post-item' },
     h('a', { class: 'post-clip', href: p.project_id ? `#/p/${p.project_id}` : null, text: p.clip_title || '—' }), postRow(p, reload))));
-  $app.replaceChildren(
+  show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('accTitle') }), h('p', { text: t('accSub') }))),
     h('div', { class: 'acc-grid' }, cards),
     h('div', { class: 'card' },
@@ -1492,7 +1536,7 @@ async function renderProject(id) {
       h('label', { class: 'check', for: 'rights' }, rights, h('span', { text: t('rightsConfirm') }))),
     // The caption font and color sit right above Start, so they are chosen before processing begins.
     capBox,
-    h('div', { class: 'stack' }, saveAndStart, retry, uploadNote, h('div', { class: 'row center' }, saveOnly),
+    h('div', { class: 'stack' }, allowance(), saveAndStart, retry, uploadNote, h('div', { class: 'row center' }, saveOnly),
       state.user?.limits?.keepVideoDays ? h('small', { class: 'faint center', text: t('retentionNote').replace('{v}', state.user.limits.keepVideoDays).replace('{r}', state.user.limits.keepReelDays) }) : null),
   ];
   const setupTitle = h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎥' }), h('h2', { text: t('videoAndSettings') }));
@@ -1654,7 +1698,7 @@ async function renderProject(id) {
   const watching = [...$app.querySelectorAll('video')].some((v) => !v.paused);
   if (!((typing || watching) && state.pollTimer)) {
     const first = source && project.status !== 'draft' ? [clipsSection, setupCard] : [setupCard, clipsSection];
-    $app.replaceChildren(h('div', { class: 'project-center' }, header, ...first));
+    show(h('div', { class: 'project-center' }, header, ...first));
   }
 
   clearTimeout(state.pollTimer);
@@ -1731,7 +1775,9 @@ async function renderAdmin() {
   const userAct = async (u, body) => {
     try { await api(`/api/admin/users/${u.id}`, { method: 'PATCH', body }); toast(`✓ ${t('saved')}`); renderAdmin(); } catch (e) { fail(e); }
   };
-  const userStatus = (u) => u.status === 'unlimited' ? h('span', { class: 'badge completed', text: t('trialUnlimited') })
+  const userStatus = (u) => ['pro', 'business'].includes(u.status) ? h('span', { class: 'badge completed', text: `${planName(u.status)} · ${fmtDate(u.accessUntil)}` })
+    : u.status === 'free' ? h('span', { class: 'badge', text: t('planFreeName') })
+    : u.status === 'unlimited' ? h('span', { class: 'badge completed', text: t('trialUnlimited') })
     : u.status === 'trial' ? h('span', { class: 'badge running', text: `${t('trialUntil')} ${fmtDate(u.accessUntil)}` })
     : h('span', { class: 'badge failed', text: t('trialEnded') });
   let userBody;
@@ -1748,7 +1794,9 @@ async function renderAdmin() {
             h('td', {}, userStatus(u)),
             h('td', { text: u.projects }),
             h('td', {}, h('div', { class: 'row' },
-              h('button', { class: 'btn secondary sm', type: 'button', text: t('trialAdd7'), onclick: () => userAct(u, { action: 'extend', days: 7 }) }),
+              h('button', { class: 'btn sm', type: 'button', text: t('subPro30'), onclick: () => userAct(u, { action: 'subscribe', tier: 'pro', days: 30 }) }),
+              h('button', { class: 'btn secondary sm', type: 'button', text: t('subBiz30'), onclick: () => userAct(u, { action: 'subscribe', tier: 'business', days: 30 }) }),
+              h('button', { class: 'btn ghost sm', type: 'button', text: t('trialAdd7'), onclick: () => userAct(u, { action: 'extend', days: 7 }) }),
               h('button', { class: 'btn ghost sm', type: 'button', text: t('trialAdd30'), onclick: () => userAct(u, { action: 'extend', days: 30 }) }),
               u.status !== 'unlimited' ? h('button', { class: 'btn ghost sm', type: 'button', text: t('makeLifetime'), onclick: () => userAct(u, { action: 'unlimited' }) }) : null,
               u.status !== 'ended' ? h('button', { class: 'btn danger sm', type: 'button', text: t('disable'), onclick: () => confirm(t('confirmDisable')) && userAct(u, { action: 'stop' }) }) : null)))))),
@@ -1833,7 +1881,7 @@ async function renderAdmin() {
     catch (e) { fail(e); saveCookies.disabled = false; }
   } });
 
-  $app.replaceChildren(
+  show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('adminPanel') }), h('p', { text: t('adminSub') }))),
     extCard,
     ov ? h('div', { class: 'kpis four' },
@@ -2037,7 +2085,7 @@ function closeAssistant() {
 
 function renderAssistantPage() {
   closeAssistant();
-  $app.replaceChildren(
+  show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: `✨ ${t('assistantName')}` }), h('p', { text: t('assistantPageSub') }))),
     h('div', { class: 'card chat-card' }, chatView({ compact: false })));
 }
@@ -2063,7 +2111,7 @@ function renderSettings() {
   lang.addEventListener('change', () => { const sel = document.getElementById('locale-select'); sel.value = lang.value; sel.dispatchEvent(new Event('change')); });
 
   const account = isCodeAccount(state.user) ? t('signedInWithCode') : state.user.email;
-  $app.replaceChildren(
+  show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('navSettings') }), h('p', { text: t('settingsSub') }))),
     h('div', { class: 'settings-grid' },
       h('div', { class: 'card' },
@@ -2110,20 +2158,35 @@ function renderSettings() {
 
 // ---------------- plans ----------------
 function renderPlans() {
-  const plan = (key, price, features, opts = {}) => h('div', { class: `card plan${opts.featured ? ' featured' : ''}` },
-    opts.tag ? h('span', { class: 'plan-tag', text: opts.tag }) : null,
-    h('h3', { text: t(key) }),
-    h('div', { class: 'price' }, h('b', { text: price }), opts.per ? h('span', { text: opts.per }) : null),
-    h('p', { class: 'muted', text: t(key + 'Sub') }),
-    h('ul', { class: 'plan-list' }, features.map((f) => h('li', { text: t(f) }))),
-    h('button', { class: `btn${opts.featured ? '' : ' secondary'}`, type: 'button', disabled: !opts.current, text: opts.current ? t('currentPlan') : t('comingSoon') }));
-  $app.replaceChildren(
-    h('div', { class: 'page-head center' }, h('div', {}, h('h1', { text: t('plansTitle') }), h('p', { text: t('plansSub') }))),
+  const mine = state.user.limits?.plan;
+  const ask = (tier, featured) => {
+    const b = h('button', { class: `btn${featured ? '' : ' secondary'}`, type: 'button', text: t('subAsk'), onclick: async () => {
+      b.disabled = true;
+      try { await api('/api/subscription-requests', { method: 'POST', body: { plan: tier } }); setText(b, t('subAsked')); toast(`✓ ${t('subAskedNote')}`); } catch (e) { fail(e); b.disabled = false; }
+    } });
+    return b;
+  };
+  const plan = (tier, key, price, features) => {
+    const featured = tier === 'pro';
+    const current = mine === tier || (tier === 'free' && mine === 'trial');
+    return h('div', { class: `card plan${featured ? ' featured' : ''}` },
+      mine === tier ? h('span', { class: 'plan-tag', text: t('currentPlan') }) : null,
+      h('h3', { text: t(key) }),
+      h('div', { class: 'price' }, h('b', { class: 'ltr', text: price }), h('span', { text: t('perMonth') })),
+      h('p', { class: 'muted', text: t(tier === 'free' ? 'planFreeSub' : `${key}Sub`) }),
+      h('ul', { class: 'plan-list' }, features.map((f) => h('li', { text: t(f) }))),
+      tier === 'free' ? null : current ? h('button', { class: 'btn secondary', type: 'button', disabled: true, text: t('currentPlan') }) : state.user.isOwner ? null : ask(tier, featured));
+  };
+  const ended = state.user.access?.ended;
+  show(
+    h('div', { class: 'page-head center' }, h('div', {}, h('h1', { text: ended ? t('freeNowTitle') : t('plansTitle') }), h('p', { text: ended ? t('freeNowBody') : t('plansSub') }))),
+    allowance() ? h('div', { class: 'row center' }, allowance()) : null,
     h('div', { class: 'plans' },
-      plan('planFree', '$0', ['pf1', 'pf2', 'pf3', 'pf4'], { current: true, per: t('perMonth') }),
-      plan('planPro', '$9', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5'], { featured: true, tag: t('comingSoon'), per: t('perMonth') }),
-      plan('planBusiness', '$29', ['pb1', 'pb2', 'pb3', 'pb4'], { tag: t('comingSoon'), per: t('perMonth') })),
-    h('p', { class: 'muted center small', style: 'margin-top:18px', text: t('plansNote') }));
+      plan('free', 'planFreeName', '$0', ['pf1', 'pf2', 'pf3', 'pf4']),
+      plan('pro', 'planPro', '$15', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5']),
+      plan('business', 'planBusiness', '$39', ['pb1', 'pb2', 'pb3'])),
+    h('p', { class: 'muted center small', style: 'margin-top:18px', text: t('plansNote') }),
+    ended ? h('div', { class: 'card ext-card' }, h('h2', { text: t('extAsk') }), ...extensionForm()) : null);
 }
 
 // ---------------- owner: reports ----------------
@@ -2134,7 +2197,7 @@ async function renderReports() {
   if (ov) { state.openReports = ov.open_reports; state.pendingExt = ov.pending_extensions; }
   renderNav();
   const who = (r) => r.code_label || (r.email && !/@codes\.clipora\.local$/i.test(r.email) ? r.email : r.display_name) || '—';
-  $app.replaceChildren(
+  show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: `📨 ${t('navReports')}` }), h('p', { text: t('reportsSub') }))),
     reports.length ? reportList(reports, first.hasMore, who)
       : h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎉' }), h('p', { text: t('noReports') }))));
@@ -2190,8 +2253,10 @@ async function showRoute() {
   renderNav();
   window.scrollTo(0, 0);
   try {
-    if (!state.user) return await renderLanding();
-    if (state.user.access?.ended) return renderTrialEnded();
+    if (!state.user) return await (location.hash === '#/login' ? renderLogin() : renderLanding());
+    if (location.hash === '#/login') { location.hash = '#/'; return; }
+    if (state.user.access?.stopped) return renderTrialEnded();
+    if (state.user.access?.ended && state.user.access.feedbackDue) return renderTrialSurvey();
     // Until they've answered, check again on each page: the survey becomes due after a few finished videos.
     if (!state.user.isOwner && state.user.access && !state.user.access.feedbackGiven) {
       state.user = (await api('/api/me')).user;
@@ -2253,15 +2318,21 @@ function renderTrialSurvey() {
       state.user.access.feedbackGiven = true;
       state.user.access.feedbackDue = false;
       toast(`✓ ${t('trialSurveyThanks')}`);
-      if (state.user.access.ended) renderTrialEnded(); else route();
+      route();
     } catch (e) { fail(e); send.disabled = false; }
   });
-  $app.replaceChildren(form);
+  show(form);
 }
 
 /** The free week is over: say so kindly, and let them ask the owner to renew it. */
 function renderTrialEnded() {
   if (state.user?.access?.feedbackDue) return renderTrialSurvey();
+  show(h('div', { class: 'card trial-ended' },
+    h('div', { class: 'big', text: '⏳' }), h('h1', { text: t('stoppedTitle') }), h('p', { class: 'muted', text: t('stoppedBody') }), ...extensionForm()));
+}
+
+/** Asking the owner for more days: on the plans page once the free week is over, and on a paused account. */
+function extensionForm() {
   const msg = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('trialAskPh'), maxlength: '1000' });
   const asked = h('div', { class: 'alert ok ext-asked', hidden: !state.user?.access?.extensionRequested },
     h('b', { text: `✓ ${t('extAskedTitle')}` }), h('span', { text: t('extAskedBody') }));
@@ -2275,11 +2346,18 @@ function renderTrialEnded() {
   } });
   const label = () => setText(send, `📨 ${state.user?.access?.extensionRequested ? t('extAskUpdate') : t('extAsk')}`);
   label();
-  $app.replaceChildren(h('div', { class: 'card trial-ended' },
-    h('div', { class: 'big', text: '⏳' }),
-    h('h1', { text: t('trialEndedTitle') }),
-    h('p', { class: 'muted', text: t('trialEndedBody') }),
-    asked, msg, send));
+  return [asked, msg, send];
+}
+
+/** How much is left: videos today, or minutes this month on a paid plan. Nothing for accounts without a limit. */
+function allowance() {
+  const l = state.user?.limits;
+  if (!l || state.user.isOwner || l.plan === 'full' || l.dailyProcessing == null) return null;
+  const left = Math.max(0, l.dailyProcessing - l.usedToday);
+  const paid = l.monthlyMinutes != null;
+  return h('div', { class: `allowance${left ? '' : ' used'}` }, icon(left ? 'film' : 'clock'),
+    h('span', { text: !left ? withLimits(t('dayNone')) : paid ? t('monthLeft').replace('{m}', String(Math.max(0, l.monthlyMinutes - l.minutesUsed))) : withLimits(t('dayLeft').replace('{left}', String(left))) }),
+    paid || location.hash === '#/plans' ? null : h('a', { href: '#/plans', text: t('dayUpgrade') }));
 }
 
 async function refreshOwnerBadges() {

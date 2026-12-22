@@ -400,7 +400,7 @@ suite('integration: API + media pipeline', () => {
     expect(overview.open_reports).toBe(0);
   });
 
-  it('gives Google sign-ins one free week, then blocks them until the owner renews', async () => {
+  it('gives Google sign-ins one free week, then one video a day until they subscribe', async () => {
     const g = await googleLogin('trialuser');
     const me = (await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user;
     expect(me.access.limited).toBe(true);
@@ -411,10 +411,10 @@ suite('integration: API + media pipeline', () => {
     // Signing in again does not restart the week.
     await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 minute' WHERE email LIKE 'trialuser%'`);
     const again = await googleLogin('trialuser');
-    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: again })).statusCode).toBe(402);
-    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).json().error).toBe('TRIAL_ENDED');
+    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: again })).statusCode).toBe(200);
     const ended = (await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user;
     expect(ended.access.ended).toBe(true);
+    expect(ended.limits).toMatchObject({ plan: 'free', dailyProcessing: 1, maxReels: 3, maxSourceMinutes: 60 });
     // They can still ask the owner to renew.
     const ask = await app.inject({ method: 'POST', url: '/api/support/reports', headers: { ...g, origin: ORIGIN }, payload: { message: 'please renew' } });
     expect(ask.statusCode).toBe(201);
@@ -445,7 +445,7 @@ suite('integration: API + media pipeline', () => {
     expect((await app.inject({ method: 'GET', url: '/api/admin/users', headers: g })).statusCode).not.toBe(200);
     const list = (await app.inject({ method: 'GET', url: '/api/admin/users', headers: owner })).json().users;
     const row = list.find((u: any) => u.email.startsWith('trialuser'));
-    expect(row.status).toBe('ended');
+    expect(row.status).toBe('free');
     expect((await app.inject({ method: 'GET', url: '/api/admin/feedback', headers: g })).statusCode).not.toBe(200);
     const fbList = (await app.inject({ method: 'GET', url: '/api/admin/feedback', headers: owner })).json();
     expect(fbList.feedback.filter((f: any) => f.email.startsWith('trialuser'))).toHaveLength(1);
@@ -460,7 +460,18 @@ suite('integration: API + media pipeline', () => {
     await googleLogin('trialuser');
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.limited).toBe(false);
     await app.inject({ method: 'PATCH', url: `/api/admin/users/${row.id}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'stop' } });
-    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(402);
+    const stopped = await app.inject({ method: 'GET', url: '/api/projects', headers: g });
+    expect([stopped.statusCode, stopped.json().error]).toEqual([402, 'TRIAL_ENDED']);
+    // Asking for a plan reaches the owner once; the owner switches it on for 30 days from today.
+    const pings = ownerPings.length;
+    for (let i = 0; i < 2; i++) expect((await app.inject({ method: 'POST', url: '/api/subscription-requests', headers: { ...g, origin: ORIGIN }, payload: { plan: 'pro' } })).statusCode).toBe(201);
+    expect(ownerPings.length - pings).toBe(1);
+    const sub = (body: object, h = owner) => app.inject({ method: 'PATCH', url: `/api/admin/users/${row.id}`, headers: { ...h, origin: ORIGIN }, payload: body });
+    expect((await sub({ action: 'subscribe', tier: 'pro', days: 30 }, g)).statusCode).not.toBe(200);
+    expect((await sub({ action: 'subscribe', tier: 'pro', days: 30 })).statusCode).toBe(200);
+    const pro = (await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user;
+    expect(pro.access).toMatchObject({ ended: false, stopped: false, daysLeft: 30 });
+    expect(pro.limits).toMatchObject({ plan: 'pro', dailyProcessing: 10, monthlyMinutes: 600, minutesUsed: 0, keepReelDays: 30 });
     // The owner is never limited, and the owner account is not in the list.
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: owner })).json().user.access.limited).toBe(false);
   });
@@ -531,6 +542,26 @@ suite('integration: API + media pipeline', () => {
     expect(fakePdf.statusCode).toBe(400);
   });
 
+  it('lets search engines and AI assistants read the public pages without running the app', async () => {
+    const get = (url: string) => app.inject({ method: 'GET', url });
+    const [ar, en] = [await get('/'), await get('/en')];
+    expect(ar.body).toContain('<html lang="ar" dir="rtl">');
+    expect(en.body).toContain('<html lang="en" dir="ltr">');
+    expect(en.body).toMatch(/<h1>Paste the video link/);
+    const paths = [...(await get('/sitemap.xml')).body.matchAll(/<loc>[^<]*?:\/\/[^/<]+(\/[^<]*)<\/loc>/g)].map((m) => m[1]);
+    expect(paths.length).toBeGreaterThanOrEqual(9);
+    for (const p of paths) {
+      const res = await get(p);
+      expect(res.statusCode, p).toBe(200);
+      for (const [, json] of res.body.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) expect(() => JSON.parse(json), p).not.toThrow();
+      if (p !== '/privacy') expect(res.body, p).toContain(`rel="canonical" href="${ORIGIN}${p}"`);
+    }
+    const robots = (await get('/robots.txt')).body;
+    expect(robots).toContain('Disallow: /api/');
+    expect(robots).toContain('/sitemap.xml');
+    expect((await get('/llms.txt')).body).toContain('$15 a month');
+  });
+
   it('caches site files by version and lets browsers reuse the translations', async () => {
     const page = await app.inject({ method: 'GET', url: '/' });
     expect(page.statusCode).toBe(200);
@@ -540,7 +571,8 @@ suite('integration: API + media pipeline', () => {
     const js = await app.inject({ method: 'GET', url: script!, headers: { 'accept-encoding': 'identity' } });
     expect(js.statusCode).toBe(200);
     expect(js.headers['cache-control']).toContain('immutable');
-    expect((await app.inject({ method: 'GET', url: '/projects/anything' })).body).toBe(page.body);
+    const unknown = await app.inject({ method: 'GET', url: '/projects/anything' });
+    expect([unknown.statusCode, unknown.body === page.body]).toEqual([404, true]);
 
     const i18n = await app.inject({ method: 'GET', url: '/api/i18n' });
     expect(i18n.json().dictionary.ar.loadMore).toBe('عرض المزيد');
@@ -578,7 +610,7 @@ suite('integration: API + media pipeline', () => {
     const g = await googleLogin('extuser');
     const post = (headers: any, payload: any = {}) => app.inject({ method: 'POST', url: '/api/extension-requests', headers: { ...headers, origin: ORIGIN }, payload });
     await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 minute' WHERE email LIKE 'extuser%'`);
-    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(402);
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.ended).toBe(true);
 
     // Asking twice keeps one open request (the note is updated), and the owner's phone is pinged once.
     const pingsBefore = ownerPings.length;
@@ -611,13 +643,13 @@ suite('integration: API + media pipeline', () => {
     expect((await app.inject({ method: 'PATCH', url: `/api/admin/extension-requests/${reqId}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'approve', days: 10 } })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.access.extensionRequested).toBe(false);
 
-    // A later request can be declined: access stays closed.
+    // A later request can be declined: the account keeps only the free daily allowance.
     await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 minute' WHERE email LIKE 'extuser%'`);
     expect((await post(g)).statusCode).toBe(201);
     const again = (await app.inject({ method: 'GET', url: '/api/admin/extension-requests', headers: owner })).json().requests.find((r: any) => r.email.startsWith('extuser'));
     const no = await app.inject({ method: 'PATCH', url: `/api/admin/extension-requests/${again.id}`, headers: { ...owner, origin: ORIGIN }, payload: { action: 'decline' } });
     expect(no.statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(402);
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user.limits.plan).toBe('free');
 
     // The owner and unlimited accounts have nothing to ask for.
     expect((await post(owner)).statusCode).toBe(409);
@@ -712,6 +744,23 @@ suite('integration: API + media pipeline', () => {
     expect(daily.statusCode).toBe(429);
     expect(daily.json().error).toBe('DAILY_LIMIT_REACHED');
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: trial })).json().user.limits.usedToday).toBe(3);
+
+    // After the free week: one video every 24 hours, and a run that failed is given back.
+    await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 minute' WHERE email LIKE 'limits%'`);
+    const over = await start(await newProject());
+    expect([over.statusCode, over.json().error]).toEqual([429, 'DAILY_LIMIT_REACHED']);
+    await pool.query(`UPDATE analysis_jobs SET status = 'failed' WHERE project_id IN (SELECT id FROM projects WHERE title = 'limit')`);
+    expect((await start(await newProject())).statusCode).toBe(202);
+    const free = (await app.inject({ method: 'GET', url: '/api/me', headers: trial })).json().user.limits;
+    expect(free).toMatchObject({ plan: 'free', usedToday: 1 });
+    expect((new Date(free.nextAt).getTime() - Date.now()) / 3_600_000).toBeCloseTo(24, 0);
+
+    // A paid plan has a monthly amount of video.
+    await pool.query(`UPDATE users SET access_until = NOW() + INTERVAL '30 days', plan_tier = 'pro' WHERE email LIKE 'limits%'`);
+    await pool.query(`UPDATE analysis_jobs SET status = 'completed' WHERE project_id IN (SELECT id FROM projects WHERE title = 'limit')`);
+    await pool.query(`INSERT INTO usage_ledger (user_id, idempotency_key, metric_type, quantity) SELECT id, 'test-minutes-' || id, 'analysis_minutes', 600 FROM users WHERE email LIKE 'limits%'`);
+    expect((await start(await newProject())).json().error).toBe('PLAN_MINUTES_REACHED');
+    await pool.query(`UPDATE users SET plan_tier = NULL WHERE email LIKE 'limits%'`);
 
     // A file bigger than the plan allows is refused before it is stored.
     const big = await app.inject({
