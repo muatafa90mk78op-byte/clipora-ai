@@ -41,7 +41,7 @@ void main(){
   gl_FragColor = vec4(o, 1.);
 }`;
 
-export function silk(canvas, { still = false } = {}) {
+export function silk(canvas, { still = false, onframe = null } = {}) {
   const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: still });
   if (!gl) return () => {};
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -86,11 +86,12 @@ export function silk(canvas, { still = false } = {}) {
   if (!hold && matchMedia('(hover: hover)').matches) document.addEventListener('pointermove', track, { passive: true });
   const draw = (ms) => { for (const k in at) at[k] += (go[k] - at[k]) * .07; gl.uniform2f(U.ptr, at.x, at.y); gl.uniform1f(U.near, at.n); gl.uniform1f(U.t, 14 + (hold ? 0 : ms / 1000)); gl.drawArrays(gl.TRIANGLES, 0, 3); };
   // 30 frames a second is enough for cloth this slow, and half the work.
+  const still1 = () => { draw(hold ? 0 : last); onframe?.(canvas); };
   const loop = (ms) => { if (!canvas.isConnected) return stop(); if (ms - last > 31) { last = ms; draw(ms); } raf = requestAnimationFrame(loop); };
-  const run = () => { cancelAnimationFrame(raf); if (dead) return; if (hold) draw(0); else if (seen && !document.hidden) raf = requestAnimationFrame(loop); };
-  const ro = new ResizeObserver(() => { size(); draw(last); }); ro.observe(canvas);
+  const run = () => { cancelAnimationFrame(raf); if (dead) return; if (hold) still1(); else if (seen && !document.hidden) raf = requestAnimationFrame(loop); };
+  const ro = new ResizeObserver(() => { size(); still1(); }); ro.observe(canvas);
   const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; run(); }); io.observe(canvas);
-  const mo = new MutationObserver(() => { paint(); draw(last); }); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'dir'] });
+  const mo = new MutationObserver(() => { paint(); still1(); }); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'dir'] });
   document.addEventListener('visibilitychange', run);
   function stop() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); mo.disconnect(); document.removeEventListener('pointermove', track); document.removeEventListener('visibilitychange', run); gl.getExtension('WEBGL_lose_context')?.loseContext(); }
   paint(); size(); run();

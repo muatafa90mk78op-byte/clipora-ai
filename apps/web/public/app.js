@@ -223,15 +223,30 @@ if (matchMedia('(hover: hover)').matches) document.addEventListener('pointermove
   const b = el.getBoundingClientRect(); el.style.setProperty('--mx', `${e.clientX - b.left}px`); el.style.setProperty('--my', `${e.clientY - b.top}px`);
 }, { passive: true });
 
+// The same frame of cloth, kept as a picture, covers projects that have no cover yet (styles.css tints it per card).
+let clothTimer;
+function keepCloth(canvas) {
+  clearTimeout(clothTimer);
+  clothTimer = setTimeout(() => { try { document.documentElement.style.setProperty('--cloth', `url(${canvas.toDataURL('image/jpeg', .82)})`); } catch { /* the plain gradient stays */ } }, 60);
+}
+
 function renderNav() {
   const signedIn = !!state.user;
   const light = document.getElementById('app-silk');
-  if (signedIn && light.hidden) { light.hidden = false; if (!light.dataset.on) { light.dataset.on = '1'; lightUp(light, { still: true }); } } else if (!signedIn) light.hidden = true;
+  if (signedIn && light.hidden) { light.hidden = false; if (!light.dataset.on) { light.dataset.on = '1'; lightUp(light, { still: true, onframe: keepCloth }); } } else if (!signedIn) light.hidden = true;
   document.body.classList.toggle('app-mode', signedIn);
   document.getElementById('nav').replaceChildren();
   const chip = document.getElementById('user-chip');
   chip.hidden = !signedIn;
   document.getElementById('user-name').textContent = state.user?.displayName ?? '';
+  document.getElementById('user-role').textContent = !signedIn ? '' : state.user.isOwner ? t('planOwner') : state.user.access?.limited ? t('trialName') : t('planFree');
+  const find = document.getElementById('top-search');
+  find.hidden = !signedIn;
+  const q = document.getElementById('top-q');
+  q.placeholder = t('searchProjects'); q.setAttribute('aria-label', t('searchProjects'));
+  if (document.activeElement !== q) q.value = projectQuery().q;
+  const ask = document.getElementById('assistant-top');
+  ask.hidden = !signedIn; ask.title = t('assistantName'); ask.setAttribute('aria-label', t('assistantName'));
   document.getElementById('user-avatar').textContent = (state.user?.displayName || '?').trim().charAt(0).toUpperCase();
   document.getElementById('logout-btn').hidden = !signedIn;
 
@@ -243,7 +258,9 @@ function renderNav() {
   const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}` },
     h('span', { class: 'side-icon', text: icon }), h('span', { class: 'side-text', text: t(key) }),
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
+  const limited = state.user.access?.limited && !state.user.access.ended;
   side.replaceChildren(
+    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'CLIPORA AI' }, document.querySelector('.brand .logo').cloneNode(true), h('span', { text: 'CLIPORA AI' })),
     h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navMain') }),
       NAV.map((n) => item(n))),
@@ -256,6 +273,7 @@ function renderNav() {
       h('p', { text: state.user.isOwner ? t('planOwnerSub')
         : state.user.access?.limited ? (state.user.access.ended ? t('trialEndedShort') : t('trialDaysLeft').replace('{n}', String(state.user.access.daysLeft)))
         : t('planFreeSub') }),
+      limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / 7 * 100))}%` })) : null,
       h('a', { class: 'btn secondary sm', href: '#/plans', text: t('viewPlans') })));
 }
 
@@ -612,7 +630,8 @@ function projectCard(p) {
       statusBadge(p.status), h('span', { text: p.status === 'completed' ? '🎬' : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
     h('div', { class: 'project-body' },
       h('h3', { text: p.title }),
-      h('div', { class: 'meta' }, h('span', { text: `${p.clip_count} ${t('clips')}` }), h('span', { text: fmtDate(p.updated_at || p.created_at) }))));
+      h('div', { class: 'meta' }, h('span', { text: `${p.clip_count} ${t('clips')}` }), h('span', { text: fmtDate(p.updated_at || p.created_at) })),
+      h('span', { class: 'card-open', text: t('openProject') })));
 }
 
 function newProjectCard() {
@@ -724,10 +743,17 @@ async function renderAllClips() {
             h('a', { class: 'btn', href: '#/projects', text: t('navProjects') }))));
 }
 
-async function renderProjectList(initialFilter = 'all') {
+/** Filter and search words carried by the projects address, e.g. #/projects?f=busy or #/projects?q=podcast */
+function projectQuery() {
+  const m = (location.hash || '').match(/^#\/projects\?(.*)$/);
+  const p = new URLSearchParams(m ? m[1] : '');
+  return { f: p.get('f') || 'all', q: (p.get('q') || '').slice(0, 200) };
+}
+
+async function renderProjectList({ f: initialFilter = 'all', q: words = '' } = {}) {
   const groups = ['all', 'busy', 'completed', 'failed', 'draft'];
   let filter = groups.includes(initialFilter) ? initialFilter : 'all';
-  const search = h('input', { type: 'search', placeholder: t('searchProjects') });
+  const search = h('input', { type: 'search', placeholder: t('searchProjects'), value: words });
   const grid = h('div');
   const chips = h('div', { class: 'chips' });
   let counts = null;
@@ -2086,8 +2112,7 @@ async function route() {
     const camp = hash.match(/^#\/campaigns\/([0-9a-f-]{36})(\/edit)?$/i);
     if (camp) return await (camp[2] ? renderCampaignEditor(camp[1]) : renderCampaignDetail(camp[1]));
     if (hash === '#/projects') return await renderProjectList();
-    const listFilter = hash.match(/^#\/projects\?f=([a-z]+)$/);
-    if (listFilter) return await renderProjectList(listFilter[1]);
+    if (hash.startsWith('#/projects?')) return await renderProjectList(projectQuery());
     if (hash === '#/clips') return await renderAllClips();
     if (hash === '#/assistant') return renderAssistantPage();
     if (hash === '#/settings') return renderSettings();
@@ -2215,6 +2240,15 @@ async function init() {
   });
   window.addEventListener('hashchange', route);
   document.getElementById('assistant-fab').addEventListener('click', () => openAssistant());
+  document.getElementById('assistant-top').addEventListener('click', () => (document.getElementById('assistant-drawer').hidden ? openAssistant() : closeAssistant()));
+  const topQ = document.getElementById('top-q');
+  document.getElementById('top-search').addEventListener('submit', (e) => {
+    e.preventDefault(); const v = topQ.value.trim(); topQ.blur();
+    location.hash = v ? `#/projects?q=${encodeURIComponent(v)}` : '#/projects';
+  });
+  // On the projects page the top bar filters as you type, through that page's own search field.
+  topQ.addEventListener('input', () => { const own = document.querySelector('.grow-search input'); if (own) { own.value = topQ.value; own.dispatchEvent(new Event('input')); } });
+  document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && state.user && topQ.offsetParent) { e.preventDefault(); topQ.focus(); topQ.select(); } });
   await boot();
   startDhikr();
 }

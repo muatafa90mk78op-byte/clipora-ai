@@ -1751,9 +1751,6 @@ body::before { display: none; }
 .lux .section-head h2 { font-size: clamp(2.25rem, 4.6vw, 3.9rem); }
 
 /* ---- signed-in pages: the same light at the top of the room ---- */
-.app-silk { position: fixed; z-index: -1; inset: 0 0 auto; width: 100%; height: 460px; opacity: .5; pointer-events: none;
-  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
-:root[data-theme=light] .app-silk { opacity: .75; }
 body.app-mode .topbar { background: color-mix(in srgb, var(--bg) 62%, transparent); }
 body.app-mode .page-head h1, .hero-banner h1 { font-size: clamp(2.25rem, 4vw, 3.4rem); }
 body.app-mode :is(.page-head, .hero-banner) p { color: color-mix(in srgb, var(--text) 82%, transparent); }
@@ -1787,12 +1784,6 @@ body.app-mode :is(.page-head, .hero-banner) p { color: color-mix(in srgb, var(--
 :root[data-theme=light] .lux .f-time, :root[data-theme=light] .lux .f-vis.langs span:nth-child(n), :root[data-theme=light] .lux .f-vis.srcs :is(span, .i):nth-child(n) { color: var(--text); text-shadow: none; }
 :root[data-theme=light] .lux :is(.wave i, .f-vis.bars i) { background: color-mix(in srgb, var(--text) 24%, transparent); }
 :root[data-theme=light] .lux :is(.wave i.hot, .f-vis.bars i.top) { background: var(--text); box-shadow: none; }
-/* the app's light keeps to the main color and coral, dimmer behind the menu */
-.app-silk { --silk-2: color-mix(in srgb, var(--silk-1) 60%, #d9fff4); }
-@media (min-width: 961px) {
-  .app-silk { -webkit-mask-image: linear-gradient(#000, transparent), linear-gradient(to left, rgba(0, 0, 0, .35) 240px, #000 460px); mask-image: linear-gradient(#000, transparent), linear-gradient(to left, rgba(0, 0, 0, .35) 240px, #000 460px); -webkit-mask-composite: source-in; mask-composite: intersect; }
-  [dir=ltr] .app-silk { -webkit-mask-image: linear-gradient(#000, transparent), linear-gradient(to right, rgba(0, 0, 0, .35) 240px, #000 460px); mask-image: linear-gradient(#000, transparent), linear-gradient(to right, rgba(0, 0, 0, .35) 240px, #000 460px); }
-}
 .reel-top > .ring > div { display: grid; justify-items: center; gap: 3px; line-height: 1; margin: 0; }
 .reel-top > .ring small { margin: 0; line-height: 1; }
 
@@ -1846,3 +1837,143 @@ body > footer { border-top: 1px solid transparent; border-image: linear-gradient
   .project-card:hover, .lux .step:hover, .lux .feature:hover { transform: translateY(-4px); }
 }
 @media (max-width: 640px) { .lux .faq details[open] { padding: 24px; } }
+
+/* ==========================================================================
+   The studio: every signed-in page is a room full of colored light, with
+   panes of glass floating in it (menu, search bar, work area, cards).
+   The room is one fixed, blurred frame of the silk, so the panes need no
+   blur of their own; only the search bar blurs, because work scrolls under it.
+   ========================================================================== */
+:root { --room: #2a62b8; --pane: color-mix(in srgb, var(--bg) 50%, transparent); --tile: color-mix(in srgb, #fff 7%, transparent); --edge: rgba(255, 255, 255, .16); --shine: inset 0 1px 0 rgba(255, 255, 255, .16); --ink: #06100f; --ink-text: #fff; }
+:root[data-palette=blue] { --room: #0e8fb5; } :root[data-palette=gold] { --room: #8f3d1d; } :root[data-palette=white] { --room: #2b9ccc; } :root[data-palette=mono] { --room: #3d3d3d; }
+:root[data-palette=crimson] { --room: #8a3518; } :root[data-palette=cyan] { --room: #2c5cd0; } :root[data-palette=emerald] { --room: #0d6c8c; }
+:root[data-theme=light] { --pane: rgba(255, 255, 255, .56); --tile: rgba(255, 255, 255, .66); --edge: rgba(255, 255, 255, .9); --shine: inset 0 1px 0 #fff, 0 24px 48px -36px rgba(8, 40, 60, .45); --ink: #0c1f1d; }
+
+.app-silk { position: fixed; z-index: -1; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); pointer-events: none; opacity: .6; mix-blend-mode: screen; filter: blur(64px) saturate(1.3);
+  --silk-2: color-mix(in srgb, var(--silk-1) 45%, #e4fff8); --silk-3: var(--room); }
+:root[data-theme=light] .app-silk { opacity: .55; mix-blend-mode: normal; }
+body.app-mode { background: var(--bg); }
+/* a fixed layer, not a fixed background: phones handle the first smoothly and ignore the second */
+body.app-mode::before { content: ""; display: block; position: fixed; inset: 0; z-index: -2; pointer-events: none; opacity: 1; filter: none; animation: none; mask: none; -webkit-mask: none; background: linear-gradient(150deg, color-mix(in srgb, var(--silk-1) 58%, var(--bg)), color-mix(in srgb, var(--room) 62%, var(--bg)) 58%, color-mix(in srgb, var(--silk-1) 40%, var(--bg))); }
+
+.top-search, .assistant-top, .side-brand { display: none; }
+.who { display: grid; line-height: 1.35; } .who b { font-weight: 600; } .who small { font-size: .72rem; color: var(--muted); }
+
+/* panes and tiles */
+body.app-mode :is(.card, .clip, .project-card, .create-card, .plan):not(.featured) { backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shine);
+  background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), color-mix(in srgb, #fff 9%, transparent), transparent 70%), var(--tile); border: 1px solid var(--edge); border-radius: 22px; }
+body.app-mode .card :is(.card, .project-card, .reel, .clip) { border-radius: 18px; }
+body.app-mode :is(input:not([type=radio]):not([type=checkbox]):not([type=range]), select, textarea) { background-color: color-mix(in srgb, var(--bg) 46%, transparent); border-color: color-mix(in srgb, var(--text) 16%, transparent); }
+:root[data-theme=light] body.app-mode :is(input:not([type=radio]):not([type=checkbox]):not([type=range]), select, textarea) { background-color: rgba(255, 255, 255, .72); }
+body.app-mode :is(.muted, .faint, .sub, .meta, .card-title .sub, .kpi span, .side-label, .activity-row, .tips li, .plan p) { color: color-mix(in srgb, var(--text) 76%, transparent); }
+body.app-mode .btn:is(.secondary, .ghost):not(.danger) { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 16%, transparent); backdrop-filter: none; }
+body.app-mode .btn:is(.secondary, .ghost):not(.danger):hover { background: color-mix(in srgb, var(--text) 16%, transparent); }
+body.app-mode .btn { border-radius: 999px; }
+
+/* filters: one glass track, the chosen one is ink */
+body.app-mode :is(.toolbar .chips, .segmented, .tabs) { display: inline-flex; flex-wrap: nowrap; gap: 4px; padding: 5px; margin-top: 0; border-radius: 999px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  background: color-mix(in srgb, var(--text) 8%, transparent); border: 1px solid var(--edge); }
+body.app-mode :is(.toolbar .chip, .segmented button, .tabs button) { flex: none; border: 0; border-radius: 999px; padding: 9px 18px; background: transparent; color: color-mix(in srgb, var(--text) 80%, transparent); }
+body.app-mode :is(.toolbar .chip.on, .segmented button.on, .tabs button.on) { background: var(--ink); color: var(--ink-text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 8px 20px -10px rgba(0, 0, 0, .7); }
+body.app-mode .toolbar { margin-bottom: 24px; gap: 16px; }
+body.app-mode .toolbar input { border-radius: 999px; padding-inline: 20px; }
+
+/* project cards: a framed picture, the name, and one clear action */
+.card-open { display: none; }
+body.app-mode .projects { grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr)); gap: 20px; }
+body.app-mode .project-card { padding: 8px; overflow: visible; }
+body.app-mode .project-thumb { height: auto; min-height: 0; aspect-ratio: 16 / 11; border: 0; border-radius: 16px; overflow: hidden; }
+body.app-mode .project-thumb:not(.has-cover) { background: linear-gradient(color-mix(in srgb, var(--p1) 88%, transparent), color-mix(in srgb, var(--p2) 80%, transparent)), var(--cloth, none) var(--cx, 20%) var(--cy, 30%) / 260% auto, color-mix(in srgb, var(--p1) 40%, var(--bg)); background-blend-mode: color, normal, normal; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.project-card:nth-child(4n+2) { --cx: 78%; --cy: 12%; } .project-card:nth-child(4n+3) { --cx: 48%; --cy: 82%; } .project-card:nth-child(4n) { --cx: 94%; --cy: 58%; }
+body.app-mode .project-thumb > span:not(.badge) { width: 56px; height: 56px; border-radius: 50%; background: rgba(4, 12, 12, .42); border: 1px solid rgba(255, 255, 255, .28); backdrop-filter: blur(10px); }
+body.app-mode .project-thumb > span:not(.badge) .i, body.app-mode .project-card.st-failed .project-thumb > span .i { color: #fff; width: 24px; height: 24px; }
+body.app-mode .project-thumb .badge { background: rgba(4, 12, 12, .66); color: #fff; border-color: rgba(255, 255, 255, .22); }
+body.app-mode .project-thumb .badge::before { background: var(--st); }
+body.app-mode .project-card.st-failed .project-thumb .badge { color: #ffb4bd; }
+body.app-mode .project-body { padding: 16px 10px 8px; display: flex; flex-direction: column; flex: 1; gap: 8px; }
+body.app-mode .project-body h3 { font-size: 1.08rem; }
+body.app-mode .card-open { display: block; text-align: center; margin-top: auto; padding: 11px 16px; border-radius: 999px; font-size: .9rem; font-weight: 600; color: var(--ink-text); background: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); transition: background .2s, color .2s; }
+body.app-mode .project-card:hover .card-open { background: linear-gradient(180deg, color-mix(in srgb, var(--silk-2) 72%, #fff), var(--silk-2)); color: var(--silk-ink); }
+body.app-mode .meta { margin-bottom: 10px; }
+
+.assistant-drawer { background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(30px) saturate(1.4); border-color: var(--edge); border-radius: 26px; }
+body.app-mode .site-footer { border-image: none; margin-top: 0; }
+body.app-mode :is(.site-footer-inner, .footer-faith, .footer-link) { color: color-mix(in srgb, var(--text) 82%, transparent) !important; }
+body.app-mode .footer-verse { color: var(--silk-2); }
+:root[data-theme=light] body.app-mode .footer-verse { color: #6b4600; }
+
+@media (min-width: 761px) {
+  body.app-mode { --side: 260px; --gap: 16px; }
+  body.app-mode .sidebar { position: fixed; z-index: 25; inset-block: var(--gap); inset-inline-start: var(--gap); width: var(--side); height: auto; align-self: stretch; padding: 24px 14px 18px; gap: 26px; scrollbar-width: none;
+    background: var(--pane); border: 1px solid var(--edge); border-radius: 26px; box-shadow: var(--shine); }
+  body.app-mode .side-brand { display: flex; align-items: center; gap: 12px; padding: 0 10px; font-weight: 700; font-size: 1.05rem; }
+  body.app-mode .topbar .brand { display: none; }
+  body.app-mode .side-group { gap: 4px; }
+  body.app-mode .side-link { padding: 11px 14px; border-radius: 14px; color: color-mix(in srgb, var(--text) 82%, transparent); }
+  body.app-mode .side-icon { color: inherit; }
+  body.app-mode .side-link.active, [dir=ltr] body.app-mode .side-link.active { color: var(--text); background: linear-gradient(180deg, color-mix(in srgb, #fff 24%, transparent), color-mix(in srgb, #fff 12%, transparent)); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 rgba(255, 255, 255, .3); }
+  :root[data-theme=light] body.app-mode .side-link.active { background: #fff; }
+  body.app-mode .side-plan { background: color-mix(in srgb, #fff 8%, transparent); border: 1px solid var(--edge); border-radius: 18px; padding: 16px; }
+  .side-meter { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; }
+  .side-meter i { display: block; height: 100%; width: var(--v); border-radius: 3px; background: linear-gradient(90deg, var(--silk-2), var(--silk-3)); }
+
+  body.app-mode .topbar { position: sticky; top: var(--gap); margin: var(--gap); margin-inline-start: calc(var(--side) + var(--gap) * 2); background: var(--pane); border: 1px solid var(--edge); border-radius: 22px; box-shadow: var(--shine); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); }
+  body.app-mode .topbar-inner { max-width: none; padding: 10px 12px; gap: 16px; }
+  body.app-mode .top-search { display: flex; align-items: center; gap: 12px; flex: 0 1 460px; min-width: 0; padding: 0 16px; height: 44px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 42%, transparent); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); transition: border-color .2s; }
+  :root[data-theme=light] body.app-mode .top-search { background: rgba(255, 255, 255, .7); }
+  .top-search[hidden], .assistant-top[hidden] { display: none !important; }
+  .top-search:focus-within { border-color: color-mix(in srgb, var(--text) 45%, transparent) !important; }
+  .top-search .i { width: 18px; height: 18px; flex: none; opacity: .75; }
+  body.app-mode .top-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none !important; box-shadow: none; outline: none; font-size: .95rem; }
+  .top-search kbd { font: 600 .7rem/1 inherit; font-family: inherit; padding: 6px 9px; border-radius: 8px; background: color-mix(in srgb, var(--text) 10%, transparent); color: color-mix(in srgb, var(--text) 78%, transparent); white-space: nowrap; }
+  body.app-mode .assistant-top { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; cursor: pointer; color: #fff; transition: transform .2s;
+    background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, .75), transparent 34%), conic-gradient(from 210deg, var(--silk-1), var(--silk-2), var(--silk-3), var(--room), var(--silk-1)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
+  .assistant-top:hover { transform: scale(1.06); } .assistant-top .i { width: 20px; height: 20px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55)); }
+  body.app-mode .assistant-fab { display: none; }
+  body.app-mode .icon-btn#theme-btn { width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--text) 10%, transparent); }
+  body.app-mode #locale-select { height: 44px; border-radius: 999px; }
+  body.app-mode .user-chip { border: 0; background: none; gap: 12px; padding: 0 4px; }
+  body.app-mode .avatar { width: 44px; height: 44px; background: linear-gradient(160deg, color-mix(in srgb, var(--silk-1) 60%, #fff), var(--silk-1)); color: #04211d; font-weight: 700; }
+
+  body.app-mode .shell { display: block; max-width: none; margin: 0; padding-inline-start: calc(var(--side) + var(--gap) * 2); padding-inline-end: var(--gap); min-height: calc(100vh - 210px); }
+  body.app-mode .shell > .container { max-width: none; min-height: calc(100vh - 210px); padding: 44px clamp(24px, 3.4vw, 56px) 56px; background: var(--pane); border: 1px solid var(--edge); border-radius: 30px; box-shadow: var(--shine); }
+  body.app-mode .site-footer { padding: 0; margin-inline-start: calc(var(--side) + var(--gap)); }
+  body.app-mode .site-footer-inner { max-width: none; padding: 24px 32px 12px; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  body.app-mode { --side: 96px; }
+  body.app-mode .sidebar { padding: 18px 8px; } body.app-mode .side-brand { justify-content: center; padding: 0; } .side-brand > span:last-child { display: none; }
+  body.app-mode .side-link { padding: 10px 4px; } .who, .top-search kbd { display: none !important; }
+}
+@media (max-width: 760px) {
+  body.app-mode .topbar { background: color-mix(in srgb, var(--bg) 50%, transparent); }
+  body.app-mode .sidebar { inset-inline: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 8px 6px; border: 1px solid var(--edge); border-radius: 24px; background: color-mix(in srgb, var(--bg) 74%, transparent); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); box-shadow: var(--shine), 0 20px 40px -16px rgba(0, 0, 0, .6); }
+  body.app-mode .side-link { color: color-mix(in srgb, var(--text) 82%, transparent); } body.app-mode .side-link.active { color: var(--text); background: color-mix(in srgb, #fff 14%, transparent); } body.app-mode .side-icon { color: inherit; }
+  body.app-mode .assistant-fab { bottom: calc(108px + env(safe-area-inset-bottom)); }
+  body.app-mode .footer-faith { padding-bottom: 128px; }
+}
+
+/* small surfaces inside the panes are lighter glass, not dark boxes */
+body.app-mode { --surface-2: color-mix(in srgb, #fff 9%, transparent); --surface-3: color-mix(in srgb, #fff 16%, transparent); --bg-2: color-mix(in srgb, var(--bg) 40%, transparent); }
+:root[data-theme=light] body.app-mode { --surface-2: rgba(255, 255, 255, .6); --surface-3: rgba(12, 31, 29, .12); --bg-2: rgba(255, 255, 255, .5); }
+body.app-mode option { background: var(--surface); color: var(--text); }
+body.app-mode .ring::before { background: color-mix(in srgb, var(--bg) 82%, var(--silk-1)); }
+body.app-mode .plan.featured { border-radius: 22px; }
+@media (min-width: 761px) { body.app-mode .toolbar .grow-search { display: none; } }
+@media (min-width: 1101px) {
+  body.app-mode .create-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; gap: 32px; padding: 24px 28px; }
+  body.app-mode .create-card :is(.card-title, .new-project) { margin: 0; }
+}
+/* status colors read on colored glass */
+:root:not([data-theme=light]) body.app-mode { --red: #ff97a3; --green: #7df0ae; --amber: #ffcf70; --accent-text: color-mix(in srgb, var(--accent) 52%, #fff); }
+body.app-mode .side-badge { background: #d92f4c; color: #fff; }
+body.app-mode :is(.why, .reel-why, details.why) { background: var(--surface-2); }
+body.app-mode .plan.featured { background: linear-gradient(180deg, color-mix(in srgb, var(--silk-1) 46%, var(--bg)), color-mix(in srgb, var(--room) 44%, var(--bg))) padding-box, linear-gradient(160deg, var(--silk-2), var(--silk-1) 45%, var(--silk-3)) border-box; }
+:root[data-theme=light] body.app-mode .plan.featured { background: linear-gradient(180deg, color-mix(in srgb, var(--silk-1) 26%, #fff), #fff 70%) padding-box, linear-gradient(160deg, var(--silk-2), var(--silk-1) 45%, var(--silk-3)) border-box; }
+@media (min-width: 1101px) { body.app-mode .create-card { grid-template-columns: fit-content(46%) minmax(300px, 1fr); } }
+@media (max-width: 760px) {
+  /* no work pane on phones: the room itself is dimmed so text keeps its contrast */
+  body.app-mode::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in srgb, var(--bg) 46%, transparent); }
+}
+body.app-mode .project-thumb .badge::before { background: currentColor; }
+:root[data-theme=light] body.app-mode .project-card.st-busy .project-thumb .badge { color: #ffd98a; }

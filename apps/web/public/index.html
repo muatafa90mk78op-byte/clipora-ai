@@ -22,10 +22,16 @@
     <div class="topbar-inner">
       <a href="#/" class="brand"><span class="logo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5l10 5.5-10 5.5z"/></svg></span><span>CLIPORA AI</span></a>
       <nav class="nav" id="nav"></nav>
+      <form id="top-search" class="top-search" role="search" hidden>
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="top-q" type="search" maxlength="200" autocomplete="off" />
+        <kbd dir="ltr">Ctrl K</kbd>
+      </form>
       <div class="topbar-actions">
+        <button id="assistant-top" class="assistant-top" type="button" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg></button>
         <button id="theme-btn" class="icon-btn" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path class="fill" d="M12 3a9 9 0 0 1 0 18z"/></svg></button>
         <select id="locale-select" class="compact" aria-label="Language"></select>
-        <span id="user-chip" class="user-chip" hidden><span class="avatar" id="user-avatar"></span><span id="user-name"></span></span>
+        <span id="user-chip" class="user-chip" hidden><span class="avatar" id="user-avatar"></span><span class="who"><b id="user-name"></b><small id="user-role"></small></span></span>
         <button id="logout-btn" class="btn ghost sm" hidden data-i18n="signOut"></button>
       </div>
     </div>
