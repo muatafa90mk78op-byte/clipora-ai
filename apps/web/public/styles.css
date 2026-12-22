@@ -1621,7 +1621,7 @@ body.app-mode .container { padding: 48px 48px 120px; max-width: 1240px; }
 .camp-grid > .card > * { margin: 0; }
 .kpis.four:has(.kpi:nth-child(5)) { grid-template-columns: 1.4fr repeat(4, 1fr); }
 .kpis.four .section-icon { display: none; }
-.reel-top > div:not(.rank) { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.reel-top > div:not(.rank, .ring) { display: grid; gap: 10px; align-content: start; min-width: 0; }
 .reel-top h3 { margin: 0; }
 .signin-card { box-shadow: 0 24px 64px -48px rgba(0, 0, 0, .5) !important; }
 .table-wrap td .btn { margin-inline-start: 8px; }
@@ -1648,3 +1648,150 @@ html:not([lang^=ar]) :is(.lux .section-head h2, .lux .cta-band h2, .page-head h1
 .setup-body { gap: 24px; }
 .setup-body .fields { gap: 24px 16px; }
 .reel-top > .rank { place-content: center; }
+
+/* ==========================================================================
+   Lit silk: emerald, gold and coral light on near-black. The light comes from
+   one source (silk.js) and shows through glass; type stays plain and readable.
+   --silk-1..3 follow the visitor's palette; --silk-2 is always a light tone,
+   because it also colors the main landing button and the large figures.
+   ========================================================================== */
+:root { --silk-1: #0fb8a2; --silk-2: #ffc857; --silk-3: #ff5a45; --silk-ink: #1c1203; }
+:root:not([data-palette])[data-theme=dark] { --bg: #040b0a; --bg-2: #071110; --surface: #0b1917; --surface-2: #112321; --surface-3: #19302d; }
+:root[data-palette=blue] { --silk-1: #2f6bff; --silk-2: #9fe3ff; --silk-3: #f472b6; }
+:root[data-palette=gold] { --silk-1: #c98a12; --silk-2: #ffe3a1; --silk-3: #b8402a; }
+:root[data-palette=white] { --silk-1: #3b6ef5; --silk-2: #d6e4ff; --silk-3: #ff9d8a; }
+:root[data-palette=mono] { --silk-1: #8c8c8c; --silk-2: #ffffff; --silk-3: #5c5c5c; }
+:root[data-palette=crimson] { --silk-1: #d3143f; --silk-2: #ffc27a; --silk-3: #6d1a5a; }
+:root[data-palette=cyan] { --silk-1: #14b9d6; --silk-2: #c9f7d0; --silk-3: #fb7185; }
+:root[data-palette=emerald] { --silk-1: #0fa874; --silk-2: #f3e2a0; --silk-3: #d9683c; }
+
+.silk { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+body::before { display: none; }
+
+/* hairline that catches light from above */
+.card, .clip, .project-card, .lux .step, .lux .feature { border: 1px solid transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(165deg, color-mix(in srgb, var(--text) 26%, transparent), color-mix(in srgb, var(--text) 7%, transparent) 38%, color-mix(in srgb, var(--text) 5%, transparent) 70%, color-mix(in srgb, var(--silk-2) 24%, transparent)) border-box; }
+
+/* ---- landing hero: the silk fills the screen, the words sit on its dark side ---- */
+.landing > .hero { min-height: min(960px, calc(100vh - 66px)); padding-block: 72px 120px; grid-template-columns: 1.25fr .75fr; }
+.hero-silk { position: absolute; z-index: -1; inset-block: -30px 0; inset-inline: calc(50% - 50vw); overflow: hidden; pointer-events: none;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--silk-1) 40%, var(--bg)), var(--bg) 60%, color-mix(in srgb, var(--silk-3) 30%, var(--bg)));
+  -webkit-mask-image: linear-gradient(#000 68%, transparent); mask-image: linear-gradient(#000 68%, transparent); }
+.hero-silk::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to left, color-mix(in srgb, var(--bg) 88%, transparent) 12%, color-mix(in srgb, var(--bg) 62%, transparent) 42%, transparent 66%); }
+[dir=ltr] .hero-silk::after { background: linear-gradient(to right, color-mix(in srgb, var(--bg) 88%, transparent) 12%, color-mix(in srgb, var(--bg) 62%, transparent) 42%, transparent 66%); }
+.landing > .hero h1 { font-size: clamp(3rem, 6.2vw, 6.25rem); line-height: 1.42; }
+.landing > .hero h1 .hl-mark, .lux .lfacts .fact.lead:nth-child(n) dt { color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(100deg, var(--silk-2), color-mix(in srgb, var(--silk-2) 45%, var(--silk-3)) 55%, var(--silk-3)); padding-block: .12em; margin-block: -.12em; }
+:root[data-theme=light] :is(.landing > .hero h1 .hl-mark, .lux .lfacts .fact.lead:nth-child(n) dt) { background-image: linear-gradient(100deg, var(--c2), var(--c3)); }
+.landing > .hero .lead { color: color-mix(in srgb, var(--text) 84%, transparent); font-size: clamp(1.1rem, 1.35vw, 1.3rem); }
+.landing > .hero .kicker-pill { color: var(--text); }
+.hero-points li { color: color-mix(in srgb, var(--text) 80%, transparent); }
+.landing .btn.glow:not(.secondary):not(.ghost) { color: var(--silk-ink); background: linear-gradient(180deg, color-mix(in srgb, var(--silk-2) 72%, #fff), var(--silk-2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 20px 48px -20px color-mix(in srgb, var(--silk-2) 75%, transparent) !important; transition: transform .2s, filter .2s; }
+.landing .btn.glow:not(.secondary):not(.ghost):hover { background: linear-gradient(180deg, #fff, var(--silk-2)); transform: translateY(-2px); }
+.landing > .hero .btn.secondary.lg { background: color-mix(in srgb, var(--bg) 40%, transparent); border: 1px solid color-mix(in srgb, var(--text) 26%, transparent); backdrop-filter: blur(14px); }
+.landing > .hero .signin-card { background: color-mix(in srgb, var(--bg) 58%, transparent) !important; backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  border: 1px solid color-mix(in srgb, #fff 24%, transparent); border-radius: 28px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 60px 120px -50px rgba(0, 0, 0, .9) !important; }
+:root[data-theme=light] .landing > .hero .signin-card { background: color-mix(in srgb, #fff 70%, transparent) !important; box-shadow: inset 0 1px 0 #fff, 0 50px 90px -50px rgba(8, 40, 36, .4) !important; }
+.dev-contact, .code-fold, .landing > .hero .hero-points { border-color: color-mix(in srgb, var(--text) 16%, transparent); }
+.signin-card .muted, .signin-card .faint, .code-fold > summary { color: color-mix(in srgb, var(--text) 78%, transparent); }
+
+/* ---- figures: the big one is lit, the others stay quiet ---- */
+.lux .lfacts .fact.lead:nth-child(n) dt { font-size: clamp(5.5rem, 10.5vw, 9.5rem); line-height: 1.05; white-space: nowrap; padding-inline-end: .06em; }
+.lux .lfacts .fact:nth-child(n+2) dt { font-size: clamp(2.8rem, 4.6vw, 4.25rem); }
+.lux .lfacts { border-bottom: 0; }
+
+/* ---- the film sits in its own light ---- */
+.lux .watch { position: relative; }
+.lux .vf { overflow: visible; border: 1px solid color-mix(in srgb, #fff 18%, transparent); }
+.lux .vf video.explainer { border-radius: 23px; position: relative; }
+.lux .vf::before { content: ""; position: absolute; inset: 6% -12% -14%; z-index: -1; filter: blur(48px); opacity: .7;
+  background: radial-gradient(38% 60% at 14% 62%, var(--silk-1), transparent 70%), radial-gradient(38% 60% at 88% 58%, var(--silk-3), transparent 70%), radial-gradient(36% 44% at 52% 96%, var(--silk-2), transparent 70%); }
+:root[data-theme=light] .lux .vf::before { opacity: .35; }
+
+/* ---- steps and features: each picture area is a pool of colored light ---- */
+.lux :is(.step, .feature) { --j1: var(--silk-1); --j2: color-mix(in srgb, var(--silk-1) 55%, #e8fff6); border-radius: 28px; }
+.lux .step:nth-child(2), .lux .feature:nth-child(2) { --j1: var(--silk-3); --j2: var(--silk-2); }
+.lux .step:nth-child(3), .lux .feature:nth-child(4) { --j1: var(--silk-2); --j2: var(--silk-3); }
+.lux .feature:nth-child(3) { --j1: var(--silk-3); --j2: color-mix(in srgb, var(--silk-3) 50%, var(--silk-2)); }
+
+.lux .feature:nth-child(6) { --j1: var(--silk-2); --j2: var(--silk-3); }
+.lux .step-vis, .lux .f-vis { border-bottom: 0;
+  background: radial-gradient(90% 120% at 12% 0%, color-mix(in srgb, var(--j1) 78%, transparent), transparent 62%),
+    radial-gradient(80% 110% at 96% 12%, color-mix(in srgb, var(--j2) 62%, transparent), transparent 58%),
+    radial-gradient(120% 90% at 55% -30%, color-mix(in srgb, var(--j1) 60%, #fff 12%), transparent 60%), color-mix(in srgb, var(--j1) 16%, var(--bg));
+  -webkit-mask-image: linear-gradient(#000 74%, transparent); mask-image: linear-gradient(#000 74%, transparent); }
+.lux .step-vis { height: 232px; padding-bottom: 28px; margin-bottom: 20px; }
+.lux .f-vis, .lux .f-vis.bars { min-height: 264px; height: 264px; padding-bottom: 60px; }
+.lux .feature { gap: 16px; }
+.lux .wave i { background: color-mix(in srgb, #fff 42%, transparent); }
+.lux .wave i.hot, .lux .f-vis.bars i.top { background: #fff; box-shadow: 0 0 22px color-mix(in srgb, #fff 55%, transparent); }
+.lux .f-vis.bars i { background: color-mix(in srgb, #fff 34%, transparent); width: 18px; border-radius: 6px; }
+.lux .f-vis.srcs .i, .lux .f-vis.srcs span, .lux .f-vis.srcs span:first-child { color: #fff; }
+.lux .f-vis.srcs .i { width: 32px; height: 32px; }
+.lux .f-vis.langs span, .lux .f-vis.langs span:first-child { color: #fff; font-size: 1.35rem; text-shadow: 0 1px 14px rgba(0, 0, 0, .35); }
+.lux .f-time { color: #fff; }
+.lux .vl-field { background: rgba(0, 0, 0, .42); color: #fff; border-color: rgba(255, 255, 255, .28); backdrop-filter: blur(10px); }
+.lux .vl-btn { background: #fff; color: #0b1412; }
+.lux .step .num, .lux .step:nth-child(n) .num { color: var(--j1); }
+:root[data-theme=light] .lux .step:nth-child(n) .num { color: var(--accent-text); }
+
+/* ---- closing panel: the silk again, up close ---- */
+.lux .cta-band { padding: 160px 32px; border: 0; border-radius: 36px; background: linear-gradient(120deg, color-mix(in srgb, var(--silk-1) 40%, var(--bg)), color-mix(in srgb, var(--silk-3) 35%, var(--bg))); box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 16%, transparent); }
+.lux .cta-band .silk { z-index: -2; }
+.lux .cta-band::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(62% 78% at 50% 50%, color-mix(in srgb, var(--bg) 82%, transparent), color-mix(in srgb, var(--bg) 20%, transparent)); }
+.lux .cta-band h2 { font-size: clamp(2.4rem, 5.4vw, 4.75rem); line-height: 1.5; }
+.lux .cta-band p { color: color-mix(in srgb, var(--text) 84%, transparent); }
+.lux .section-head h2 { font-size: clamp(2.25rem, 4.6vw, 3.9rem); }
+
+/* ---- signed-in pages: the same light at the top of the room ---- */
+.app-silk { position: fixed; z-index: -1; inset: 0 0 auto; width: 100%; height: 460px; opacity: .5; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+:root[data-theme=light] .app-silk { opacity: .75; }
+body.app-mode .topbar { background: color-mix(in srgb, var(--bg) 62%, transparent); }
+body.app-mode .page-head h1, .hero-banner h1 { font-size: clamp(2.25rem, 4vw, 3.4rem); }
+body.app-mode :is(.page-head, .hero-banner) p { color: color-mix(in srgb, var(--text) 82%, transparent); }
+.create-card { background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid color-mix(in srgb, #fff 18%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 40px 80px -50px rgba(0, 0, 0, .8); border-radius: 24px; }
+:root[data-theme=light] .create-card { background: color-mix(in srgb, #fff 74%, transparent); border-color: #fff; box-shadow: 0 30px 60px -40px rgba(8, 40, 36, .3); }
+.kpis.four .kpi:first-child b, .plan.featured .price b { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(100deg, var(--silk-2), color-mix(in srgb, var(--silk-2) 45%, var(--silk-3))); }
+:root[data-theme=light] :is(.kpis.four .kpi:first-child b, .plan.featured .price b) { background-image: linear-gradient(100deg, var(--c2), var(--c3)); }
+.kpis.four .kpi:first-child b { font-size: 5rem; line-height: 1.1; }
+.plan.featured { overflow: hidden; border: 1px solid transparent;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--silk-1) 26%, var(--surface)), var(--surface) 46%) padding-box, linear-gradient(160deg, var(--silk-2), var(--silk-1) 45%, var(--silk-3)) border-box; }
+.project-thumb:not(.has-cover) { background: radial-gradient(90% 130% at 10% 0%, color-mix(in srgb, var(--silk-1) 34%, transparent), transparent 65%), radial-gradient(80% 120% at 100% 0%, color-mix(in srgb, var(--silk-2) 20%, transparent), transparent 60%), var(--surface-2); }
+
+@media (max-width: 960px) {
+  .landing > .hero { grid-template-columns: 1fr; padding-block: 40px 72px; }
+  .hero-silk::after, [dir=ltr] .hero-silk::after { background: linear-gradient(color-mix(in srgb, var(--bg) 46%, transparent), color-mix(in srgb, var(--bg) 78%, transparent) 30%, color-mix(in srgb, var(--bg) 60%, transparent) 60%, transparent 80%); }
+  .lux .lfacts .fact.lead dt { justify-self: center; }
+}
+@media (max-width: 640px) {
+  .landing > .hero h1 { font-size: 3rem; line-height: 1.5; }
+  .lux .cta-band { padding: 112px 24px; border-radius: 28px; }
+  .app-silk { height: 340px; }
+  .kpis.four .kpi:first-child b { font-size: 4rem; }
+}
+
+@media (max-width: 1240px) { .lux .vf::before { inset-inline: 0; } }
+.lux .lfacts { grid-template-columns: 1.9fr 1fr 1fr 1fr; }
+@media (max-width: 960px) { .lux .lfacts { grid-template-columns: repeat(3, 1fr); } }
+
+/* light theme: marks over the pale color pools need ink, not white */
+:root[data-theme=light] .lux .f-time, :root[data-theme=light] .lux .f-vis.langs span:nth-child(n), :root[data-theme=light] .lux .f-vis.srcs :is(span, .i):nth-child(n) { color: var(--text); text-shadow: none; }
+:root[data-theme=light] .lux :is(.wave i, .f-vis.bars i) { background: color-mix(in srgb, var(--text) 24%, transparent); }
+:root[data-theme=light] .lux :is(.wave i.hot, .f-vis.bars i.top) { background: var(--text); box-shadow: none; }
+/* the app's light keeps to the main color and coral, dimmer behind the menu */
+.app-silk { --silk-2: color-mix(in srgb, var(--silk-1) 60%, #d9fff4); }
+@media (min-width: 961px) {
+  .app-silk { -webkit-mask-image: linear-gradient(#000, transparent), linear-gradient(to left, rgba(0, 0, 0, .35) 240px, #000 460px); mask-image: linear-gradient(#000, transparent), linear-gradient(to left, rgba(0, 0, 0, .35) 240px, #000 460px); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  [dir=ltr] .app-silk { -webkit-mask-image: linear-gradient(#000, transparent), linear-gradient(to right, rgba(0, 0, 0, .35) 240px, #000 460px); mask-image: linear-gradient(#000, transparent), linear-gradient(to right, rgba(0, 0, 0, .35) 240px, #000 460px); }
+}
+.reel-top > .ring > div { display: grid; justify-items: center; gap: 3px; line-height: 1; margin: 0; }
+.reel-top > .ring small { margin: 0; line-height: 1; }
+
+/* deep third colors (crimson, mono, gold) are lifted where they color words */
+:root:not([data-theme=light]) :is(.landing > .hero h1 .hl-mark, .lux .lfacts .fact.lead:nth-child(n) dt, .kpis.four .kpi:first-child b, .plan.featured .price b) { background-image: linear-gradient(100deg, var(--silk-2), color-mix(in srgb, var(--silk-2) 50%, var(--silk-3)) 55%, color-mix(in srgb, var(--silk-3) 72%, var(--silk-2))); }

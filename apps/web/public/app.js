@@ -205,8 +205,21 @@ function navActive(href) {
   return here.startsWith(href);
 }
 
+// The lit silk behind the hero, the closing panel and the top of every signed-in page (silk.js).
+// It carries this file's ?v= so a deploy never pairs a new page with an old copy.
+function silkCanvas(opts) {
+  const c = h('canvas', { class: 'silk', 'aria-hidden': 'true' });
+  lightUp(c, opts);
+  return c;
+}
+function lightUp(canvas, opts) {
+  import(`/silk.js${new URL(import.meta.url).search}`).then(({ silk }) => requestAnimationFrame(() => { if (canvas.isConnected) silk(canvas, opts); })).catch(() => {});
+}
+
 function renderNav() {
   const signedIn = !!state.user;
+  const light = document.getElementById('app-silk');
+  if (signedIn && light.hidden) { light.hidden = false; if (!light.dataset.on) { light.dataset.on = '1'; lightUp(light, { still: true }); } } else if (!signedIn) light.hidden = true;
   document.body.classList.toggle('app-mode', signedIn);
   document.getElementById('nav').replaceChildren();
   const chip = document.getElementById('user-chip');
@@ -446,7 +459,7 @@ async function renderLanding() {
 
   $app.replaceChildren(h('div', { class: 'landing lux' },
     h('section', { class: 'hero' },
-      h('div', { class: 'hero-aura', 'aria-hidden': 'true' }, h('i')),
+      h('div', { class: 'hero-silk', 'aria-hidden': 'true' }, silkCanvas()),
       h('div', { class: 'hero-copy' },
         h('span', { class: 'kicker-pill' }, h('span', { text: t('heroKicker') })),
         markedHeading(t('tagline'), t('taglineMark')),
@@ -476,7 +489,7 @@ async function renderLanding() {
     h('section', { class: 'faq-wrap' },
       sectionHead(t('faqTitle')),
       h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
-    h('section', { class: 'cta-band' },
+    h('section', { class: 'cta-band' }, silkCanvas(),
       h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
       h('button', { class: 'btn lg glow', onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })))
   ));
