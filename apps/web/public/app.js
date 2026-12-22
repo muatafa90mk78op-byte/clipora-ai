@@ -25,7 +25,8 @@ const ICONS = {
   globe: ['c:12,12,9', 'p:M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'],
   link: ['p:M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'p:M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
   play: ['f:M8 5v14l11-7z'],
-  upload: ['p:M12 16V4M6 10l6-6 6 6M4 20h16'],
+  upload: ['p:M12 16V4M6 10l6-6 6 6M4 20h16'], download: ['p:M12 4v12M6 10l6 6 6-6M4 20h16'],
+  pencil: ['p:M4 20l1-4L16 5l3 3L8 19z'], info: ['c:12,12,9', 'p:M12 11v5M12 8v.01'],
   clock: ['c:12,12,9', 'p:M12 7v5l3 2'],
   alert: ['p:M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', 'p:M12 9v4M12 17h.01'],
   folder: ['p:M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
@@ -65,7 +66,7 @@ const EMOJI_ICON = {
   '⏳': 'clock', '⏱': 'clock', '⚠': 'alert', '📁': 'folder', '＋': 'plus', '✂': 'scissors', '✅': 'checkCircle', '✓': 'check',
   '💡': 'bulb', '↻': 'refresh', '🎣': 'zap', '🎟': 'ticket', '👥': 'users', '➤': 'send', '✕': 'x', '📸': 'camera',
   '📎': 'paperclip', '🚩': 'flag', '🧹': 'messagePlus', '⤢': 'expand', '👤': 'user', '🎨': 'palette', '🌙': 'moon',
-  '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📋': 'copy', '📅': 'calendar', '🖼': 'image', '🔔': 'bell',
+  '⬇': 'download', '✏': 'pencil', 'ℹ': 'info', '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📋': 'copy', '📅': 'calendar', '🖼': 'image', '🔔': 'bell',
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function icon(name) {
@@ -84,7 +85,7 @@ function icon(name) {
   return svg;
 }
 // Renders text, turning a leading (or trailing) emoji into a line icon. Words are left untouched.
-const EMOJI_RE = /^([\u{1F300}-\u{1FAFF}\u2600-\u27BF\u25B6\u2B06\u23F3\u23F1\u2934\u21BB\u2922\uFF0B])\uFE0F?\s*/u;
+const EMOJI_RE = /^([\u{1F300}-\u{1FAFF}\u2600-\u27BF\u25B6\u2B06\u2B07\u2139\u23F3\u23F1\u2934\u21BB\u2922\uFF0B])\uFE0F?\s*/u;
 const EMOJI_END_RE = /\s*([\u2713\u2705])\uFE0F?$/u;
 function setText(el, v) {
   const str = String(v);
@@ -191,9 +192,6 @@ const NAV = [
   ['#/plans', '💎', 'navPlans'],
 ];
 // User reports open from the control panel (its "reports" card); their count shows on this item.
-// Each section keeps its own color in the sidebar, so people find their way by color as well as by name.
-const NAV_COLORS = { '#/': 'var(--accent)', '#/projects': 'var(--blue)', '#/campaigns': 'var(--c3)', '#/clips': 'var(--c3)', '#/assistant': 'var(--accent)',
-  '#/settings': 'var(--muted)', '#/plans': 'var(--c2)', '#/accounts': 'var(--blue)', '#/admin': 'var(--red)' };
 const OWNER_NAV = [
   ['#/admin', '🛡️', 'adminPanel'],
 ];
@@ -222,7 +220,7 @@ function renderNav() {
   const fab = document.getElementById('assistant-fab');
   fab.hidden = !signedIn || (location.hash || '').startsWith('#/assistant');
   if (!signedIn) { closeAssistant(); return side.replaceChildren(); }
-  const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}`, style: `--nav-c:${NAV_COLORS[href] || 'var(--accent)'}` },
+  const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}` },
     h('span', { class: 'side-icon', text: icon }), h('span', { class: 'side-text', text: t(key) }),
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
   side.replaceChildren(
@@ -371,9 +369,7 @@ function reelWall() {
   return h('section', { class: 'reel-wall' },
     h('div', { class: 'section-head' }, h('h2', { text: t('reelWallTitle') }), h('p', { text: t('reelWallSub') })),
     h('div', { class: 'reel-stage' },
-      h('span', { class: 'reel-note n1', 'aria-hidden': 'true', text: t('reelNoteLangs') }),
-      band,
-      h('span', { class: 'reel-note n2', 'aria-hidden': 'true', text: t('reelNoteDrag') })));
+      band));
 }
 
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
@@ -391,7 +387,7 @@ function explainerVideo() {
 async function renderLanding() {
   const cfg = await api('/api/auth/config');
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
-  signin.append(h('div', { class: 'signin-head' }, h('span', { class: 'signin-ico' }, icon('ticket')),
+  signin.append(h('div', { class: 'signin-head' },
     h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') })));
   const googleSlot = h('div', { class: 'google-slot' });
   signin.append(googleSlot);
@@ -402,8 +398,7 @@ async function renderLanding() {
 
   if (cfg.googleClientId) {
     const host = h('div', { class: 'google-host' });
-    googleSlot.append(h('div', { class: 'google-box' },
-      h('div', { class: 'trial-note' }, h('b', { text: t('googleTrialBadge') }), h('span', { text: t('googleTrialNote') })), host));
+    googleSlot.append(h('div', { class: 'google-box' }, host));
     loadScript('https://accounts.google.com/gsi/client').then(() => {
       window.google.accounts.id.initialize({
         client_id: cfg.googleClientId, nonce: cfg.nonce,
@@ -445,16 +440,13 @@ async function renderLanding() {
       } })));
   }
 
-  const features = [
-    ['🔎', 'landingF1'], ['📊', 'landingF2'], ['💬', 'landingF3'],
-    ['🎬', 'landingF4'], ['🌍', 'landingF5'], ['🔗', 'landingF6'],
-  ];
+  const features = ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'landingF5', 'landingF6'];
   const steps = [['1', 'step1'], ['2', 'step2'], ['3', 'step3']];
   const faqs = ['faq1', 'faq2', 'faq3', 'faq4'];
 
   $app.replaceChildren(h('div', { class: 'landing lux' },
     h('section', { class: 'hero' },
-      h('div', { class: 'hero-aura', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+      h('div', { class: 'hero-aura', 'aria-hidden': 'true' }, h('i')),
       h('div', { class: 'hero-copy' },
         h('span', { class: 'kicker-pill' }, h('span', { text: t('heroKicker') })),
         markedHeading(t('tagline'), t('taglineMark')),
@@ -466,25 +458,24 @@ async function renderLanding() {
           .map(([i, k, c]) => h('li', { style: `--k:var(--${c})` }, h('span', { class: 'pt-ico' }, icon(i)), h('span', { text: t(k) }))))),
       signin),
     reelWall(),
-    platformRail(),
+    platformRow(),
     h('dl', { class: 'lfacts' },
       [['100%', 'statWhole'], ['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats']].map(([n, k], i) => h('div', { class: i ? 'fact' : 'fact lead' }, h('dt', { class: 'ltr', 'data-count': n, text: n }), h('dd', { text: t(k) })))),
     h('section', { id: 'watch', class: 'watch' },
-      sectionHead('01', t('watchTitle'), t('watchSub')),
+      sectionHead(t('watchTitle'), t('watchSub')),
       h('div', { class: 'vf' }, explainerVideo())),
     h('section', { id: 'how' },
-      sectionHead('02', t('howItWorks'), t('howSub')),
+      sectionHead(t('howItWorks'), t('howSub')),
       h('div', { class: 'steps' }, steps.map(([n, k], i) => h('div', { class: 'step' },
         h('div', { class: 'step-vis', 'aria-hidden': 'true' }, stepVisual(i)),
         h('div', { class: 'num', text: n }), h('h3', { text: t(k) }), h('p', { text: t(k + 'b') }))))),
     h('section', {},
-      sectionHead('03', t('featuresTitle'), t('featuresSub')),
-      h('div', { class: 'features bento' }, features.map(([ico, key], i) =>
-        h('div', { class: `feature f${i + 1}` }, featureVisual(i),
-          h('div', { class: 'ico', text: ico }), h('div', {}, h('h3', { text: t(key) }), h('p', { text: t(key + 'b') })))))),
+      sectionHead(t('featuresTitle'), t('featuresSub')),
+      h('div', { class: 'features bento' }, features.map((key, i) =>
+        h('div', { class: `feature f${i + 1}` }, featureVisual(i), h('div', {}, h('h3', { text: t(key) }), h('p', { text: t(key + 'b') })))))),
     h('section', { class: 'faq-wrap' },
-      sectionHead('04', t('faqTitle')),
-      h('div', { class: 'faq' }, faqs.map((k, i) => h('details', {}, h('summary', {}, h('span', { class: 'faq-n ltr', text: String(i + 1).padStart(2, '0') }), h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
+      sectionHead(t('faqTitle')),
+      h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
     h('section', { class: 'cta-band' },
       h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
       h('button', { class: 'btn lg glow', onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })))
@@ -494,15 +485,13 @@ async function renderLanding() {
 }
 
 // ---- Landing details: small, quiet touches that make the page feel made by hand ----
-function sectionHead(n, title, sub) {
+function sectionHead(title, sub) {
   return h('div', { class: 'section-head' }, h('h2', { text: title }), sub ? h('p', { text: sub }) : null);
 }
 
-function platformRail() {
-  const items = [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]];
-  const row = (hidden) => h('div', { class: 'rail-row', 'aria-hidden': hidden ? 'true' : null },
-    [...items, ...items].map(([i, s]) => h('span', { class: 'has-i' }, icon(i), s)));
-  return h('div', { class: 'strip rail' }, h('div', { class: 'rail-track' }, row(false), row(true)));
+function platformRow() {
+  return h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]]
+    .map(([i, label]) => h('span', { class: 'has-i' }, icon(i), label)));
 }
 
 // A pseudo-random but fixed waveform, so it looks the same on every visit.
@@ -640,37 +629,27 @@ async function renderHome() {
   $app.replaceChildren(
     h('div', { class: 'hero-banner' },
       h('div', {},
-        h('h1', {}, `${greet}، `, h('span', { text: state.user.displayName })),
-        h('p', { text: t('homeSub') })),
-      h('div', { class: 'hero-actions' },
-        h('a', { class: 'btn lg', href: '#/projects', text: `＋ ${t('createProject')}`, onclick: (ev) => { ev.preventDefault(); scrollToId('quick-create'); document.querySelector('#quick-create input')?.focus(); } }),
-        h('button', { class: 'btn secondary lg', type: 'button', text: `✨ ${t('askAssistant')}`, onclick: () => openAssistant() }))),
+        h('h1', {}, `${greet}${/^ar/.test(state.locale) ? '،' : ','} `, h('span', { text: state.user.displayName })),
+        h('p', { text: t('homeSub') }))),
+    h('div', { id: 'quick-create' }, newProjectCard()),
+    // The clips are what people come for, so they lead; the other three stand beside them.
     h('div', { class: 'kpis four' },
-      [['📁', counts.all, 'kpiProjects', '#/projects'], ['✂️', totalClips, 'kpiClips', '#/clips'], ['⏳', counts.busy, 'kpiBusy', '#/projects?f=busy'], ['✅', done, 'kpiDone', '#/projects?f=completed']].map(([i, n, k, href]) =>
-        h('a', { class: 'kpi', href }, h('div', { class: 'section-icon', text: i }), h('div', {}, h('b', { text: n }), h('span', { text: t(k) }))))),
-    h('div', { class: 'home-grid' },
-      h('div', { class: 'home-main' },
-        h('div', { id: 'quick-create' }, newProjectCard()),
-        busy.length ? h('div', { class: 'card' },
-          h('div', { class: 'card-title' }, h('h2', { text: `⏳ ${t('nowProcessing')}` })),
-          h('div', { class: 'activity' }, busy.map((p) => h('a', { class: 'activity-row', href: `#/p/${p.id}` },
-            h('span', { class: 'dot pulse' }), h('b', { text: p.title }), h('span', { class: 'grow' }), statusBadge(p.status))))) : null,
-        failed.length ? h('div', { class: 'alert', style: 'margin-bottom:16px' },
-          h('span', { text: `⚠️ ${t('someFailed')} ` }),
-          h('button', { class: 'btn ghost sm', type: 'button', text: `✨ ${t('askWhy')}`, onclick: () => openAssistant(t('whyFailedPrompt').replace('{title}', failed[0].title)) })) : null,
-        h('div', { class: 'card' },
-          h('div', { class: 'card-title' }, h('h2', { text: t('recentProjects') }), h('a', { class: 'btn ghost sm', href: '#/projects', text: `${t('viewAll')} ←` })),
-          projects.length ? h('div', { class: 'projects' }, projects.slice(0, 6).map(projectCard))
-            : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎞️' }), h('p', { text: t('noProjects') })))),
-      h('aside', { class: 'home-side' },
-        h('div', { class: 'card assistant-teaser' },
-          h('div', { class: 'teaser-icon', text: '✨' }),
-          h('h3', { text: t('assistantName') }),
-          h('p', { text: t('assistantTeaser') }),
-          h('button', { class: 'btn', type: 'button', text: t('askAssistant'), onclick: () => openAssistant() })),
-        h('div', { class: 'card' },
-          h('h3', { class: 'small-title', text: `💡 ${t('tipsTitle')}` }),
-          h('ul', { class: 'tips' }, ['tip1', 'tip2', 'tip3', 'tip4'].map((k) => h('li', { text: t(k) })))))));
+      [[totalClips, 'kpiClips', '#/clips'], [counts.all, 'kpiProjects', '#/projects'], [counts.busy, 'kpiBusy', '#/projects?f=busy'], [done, 'kpiDone', '#/projects?f=completed']].map(([n, k, href]) =>
+        h('a', { class: 'kpi', href }, h('b', { text: n }), h('span', { text: t(k) })))),
+    busy.length ? h('div', { class: 'card' },
+      h('div', { class: 'card-title' }, h('h2', { text: `⏳ ${t('nowProcessing')}` })),
+      h('div', { class: 'activity' }, busy.map((p) => h('a', { class: 'activity-row', href: `#/p/${p.id}` },
+        h('span', { class: 'dot pulse' }), h('b', { text: p.title }), h('span', { class: 'grow' }), statusBadge(p.status))))) : null,
+    failed.length ? h('div', { class: 'alert', style: 'margin-bottom:16px' },
+      h('span', { text: `⚠️ ${t('someFailed')} ` }),
+      h('button', { class: 'btn ghost sm', type: 'button', text: `✨ ${t('askWhy')}`, onclick: () => openAssistant(t('whyFailedPrompt').replace('{title}', failed[0].title)) })) : null,
+    h('section', { class: 'home-block' },
+      h('div', { class: 'card-title' }, h('h2', { text: t('recentProjects') }), h('a', { class: 'btn ghost sm', href: '#/projects', text: t('viewAll') })),
+      projects.length ? h('div', { class: 'projects' }, projects.slice(0, 6).map(projectCard))
+        : h('div', { class: 'empty' }, h('p', { text: t('noProjects') }))),
+    h('section', { class: 'home-block' },
+      h('div', { class: 'card-title' }, h('h2', { text: t('tipsTitle') })),
+      h('ul', { class: 'tips' }, ['tip1', 'tip2', 'tip3', 'tip4'].map((k) => h('li', { text: t(k) })))));
 }
 
 /** Every reel from every project in one place (opened from the dashboard's "clips found" card). */
@@ -713,9 +692,9 @@ async function renderAllClips() {
     return next.hasMore;
   }, first.hasMore);
   $app.replaceChildren(
-    h('div', { class: 'row', style: 'margin-bottom:16px' },
-      h('a', { href: '#/', class: 'btn ghost sm', text: `→ ${t('back')}` }),
-      h('h1', { style: 'font-size:1.4rem', text: t('allClipsTitle') })),
+    h('div', { class: 'page-head slim' },
+      h('h1', { text: t('allClipsTitle') }),
+      h('a', { href: '#/', class: 'btn ghost sm', text: `→ ${t('back')}` })),
     h('div', { class: 'card' },
       h('div', { class: 'card-title' },
         h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }),
@@ -1905,7 +1884,7 @@ function chatView({ compact }) {
       h('div', { class: 'row' }, h('div', { class: 'teaser-icon sm', text: '✨' }),
         h('div', {}, h('b', { text: t('assistantName') }), h('div', { class: 'muted small' }, h('span', { class: 'dot online' }), ` ${t('assistantOnline')}`))),
       h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'btn ghost sm', text: `🧹 ${t('newChat')}`, onclick: () => { chat.messages = []; saveChat(); draw(); } }),
+        h('button', { type: 'button', class: 'btn ghost sm', title: t('newChat'), text: `🧹 ${t('newChat')}`, onclick: () => { chat.messages = []; saveChat(); draw(); } }),
         compact ? h('a', { class: 'icon-btn', href: '#/assistant', title: t('expand'), text: '⤢', onclick: () => closeAssistant() }) : null,
         compact ? h('button', { type: 'button', class: 'icon-btn', title: t('close'), text: '✕', onclick: () => closeAssistant() }) : null)),
     list,
