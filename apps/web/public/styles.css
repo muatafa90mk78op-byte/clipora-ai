@@ -1,4 +1,4 @@
-/* CLIPORA AI — design system. Self-hosted Readex Pro (SIL OFL, see fonts/LICENSE-Readex-Pro.txt). */
+/* قصّلي (Qasly) — design system. Self-hosted Readex Pro (SIL OFL, see fonts/LICENSE-Readex-Pro.txt). */
 
 /* Readex Pro (OFL): one variable family for Arabic and Latin, weights 160-700. */
 @font-face { font-family: "Readex"; font-weight: 160 700; font-display: swap; src: url(/fonts/readex-arabic.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
@@ -2069,8 +2069,8 @@ body.app-mode .best-hook:hover .card-open { background: #ffd28a; color: #2b1600;
 /* ==========================================================================
    Launch: the mark, who the site is for, the sign-in page, the daily allowance
    ========================================================================== */
-/* the mark: a play button with the golden moment cut out of it */
-.logo svg { width: 30px; height: 30px; fill: none; } .logo .body { fill: var(--accent-ink); } .logo .cut { fill: #fff1cf; }
+/* the mark: the letter qaf; its head is a play button and its two dots are the pieces cut out of the video */
+.logo svg { width: 34px; height: 34px; }
 /* first words in the page for readers without the app; the app replaces them, so they only show if it is slow to start */
 .prerender { max-width: 760px; margin: 0 auto; padding: 72px 0; animation: words-in .4s 1.6s backwards; } .prerender ul { padding-inline-start: 20px; } .prerender h2 { margin-top: 40px; }
 @keyframes words-in { from { opacity: 0; } }
@@ -2114,3 +2114,8 @@ body.app-mode .best-hook:hover .card-open { background: #ffd28a; color: #2b1600;
 @media (prefers-reduced-motion: reduce) { .prerender { animation: none; } }
 
 .page-head.center + .row.center { margin-bottom: 24px; }
+
+/* the name: drawn letters in Arabic, plain letters everywhere else */
+.wordmark { display: inline-flex; align-items: center; } .wm-ar { height: 27px; width: auto; display: block; } .wm-dots { fill: #ffc861; }
+html[data-theme="light"] .wm-dots, [data-theme="light"] .wm-dots { fill: #c97a00; } .wm-latin { display: none; font-size: 1.3rem; font-weight: 700; }
+html:not([lang^="ar"]) .wm-ar { display: none; } html:not([lang^="ar"]) .wm-latin { display: inline; }

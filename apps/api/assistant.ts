@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** In-app AI helper: answers questions about CLIPORA AI, reads screenshots, and decides when to escalate to the owner. */
+/** In-app AI helper: answers questions about Qasly, reads screenshots, and decides when to escalate to the owner. */
 
 export interface AssistantContext {
   userName: string;
@@ -37,7 +37,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
 function systemPrompt(ctx: AssistantContext): string {
   const language = LANGUAGE_NAMES[ctx.locale] ?? 'Arabic';
   return [
-    `You are the friendly support assistant inside CLIPORA AI, a web studio that turns long videos the user owns into ranked short clips.`,
+    `You are the friendly support assistant inside Qasly, a web studio that turns long videos the user owns into ranked short clips.`,
     `Always answer in ${language}, short and simple (the users are often non-technical), with clear numbered steps when giving instructions.`,
     ``,
     `How the product works:`,

@@ -1,4 +1,4 @@
-// CLIPORA AI web client. Vanilla JS, no build step. All user/model text is rendered with textContent.
+// Qasly web client. Vanilla JS, no build step. All user/model text is rendered with textContent.
 const state = { i18n: null, locale: localStorage.getItem('clipora.locale') || document.documentElement.lang || 'ar', user: null, pollTimer: null };
 const IN_FLIGHT = ['queued', 'validating', 'importing', 'transcribing', 'analyzing', 'rendering', 'quality_checking'];
 const ASPECTS = ['9:16', '16:9', '1:1', '4:5'];
@@ -291,7 +291,7 @@ function renderNav() {
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
   const limited = state.user.access?.limited && !state.user.access.ended;
   side.replaceChildren(
-    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'CLIPORA AI' }, document.querySelector('.brand .logo').cloneNode(true), h('span', { text: 'CLIPORA AI' })),
+    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'قصّلي Qasly' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
     h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navMain') }),
       NAV.map((n) => item(n))),

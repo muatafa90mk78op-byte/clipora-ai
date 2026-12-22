@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { UI_DICTIONARY as DICTIONARY } from '../../packages/i18n/locales';
-import { BRAND } from '../../packages/i18n/brand';
+import { BRAND_AR, BRAND_FULL, BRAND_LATIN } from '../../packages/i18n/brand';
 import { PLAN_RULES } from '../../packages/server-common/plans';
 
 /**
@@ -18,11 +18,11 @@ const homePath: Record<Lang, string> = { ar: '/', en: '/en' };
 
 const HOME: Record<Lang, { title: string; description: string }> = {
   ar: {
-    title: `${BRAND} — قص الفيديوهات الطويلة لريلز جاهزة بالذكاء الاصطناعي`,
+    title: `${BRAND_FULL} — قص الفيديوهات الطويلة لريلز جاهزة بالذكاء الاصطناعي`,
     description: 'موقع يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى هوك، مع الكلام مكتوب على الفيديو وبدون علامة مائية. مناسب لحملات الدفع على كل 1000 مشاهدة. أسبوع مجاني.',
   },
   en: {
-    title: `${BRAND} — AI clip maker: long videos into short reels with a strong hook`,
+    title: `${BRAND_LATIN} — AI clip maker: long videos into short reels with a strong hook`,
     description: 'Turn a long video or a YouTube link into short vertical clips that open on the strongest hook, with captions and no watermark. Built for clippers on pay-per-view campaigns. One week free.',
   },
 };
@@ -35,7 +35,7 @@ function head(l: Lang, p: { title: string; description: string; path: string; al
     `<link rel="canonical" href="${esc(url)}" />`,
     ...(['ar', 'en'] as Lang[]).map((x) => `<link rel="alternate" hreflang="${x}" href="${esc(site.origin + p.alt[x])}" />`),
     `<link rel="alternate" hreflang="x-default" href="${esc(site.origin + p.alt.ar)}" />`,
-    `<meta property="og:site_name" content="${esc(BRAND)}" />`,
+    `<meta property="og:site_name" content="${esc(BRAND_FULL)}" />`,
     `<meta property="og:type" content="${p.type ?? 'website'}" />`,
     `<meta property="og:title" content="${esc(p.title)}" />`,
     `<meta property="og:description" content="${esc(p.description)}" />`,
@@ -57,9 +57,9 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
   const graph = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebSite', name: BRAND, url: site.origin + '/', inLanguage: ['ar', 'en', 'es', 'fr', 'de', 'tr'] },
+      { '@type': 'WebSite', name: BRAND_FULL, alternateName: [BRAND_AR, BRAND_LATIN], url: site.origin + '/', inLanguage: ['ar', 'en', 'es', 'fr', 'de', 'tr'] },
       {
-        '@type': 'SoftwareApplication', name: BRAND, url: site.origin + homePath[l], applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
+        '@type': 'SoftwareApplication', name: BRAND_FULL, url: site.origin + homePath[l], applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
         description: HOME[l].description, image: `${site.origin}/media/brand/icon-512.png`,
         featureList: ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'clipA', 'clipC'].map(t),
         offers: [
@@ -107,7 +107,7 @@ export const GUIDES: Guide[] = [
         ['h', 'ليش بينرفض المقطع؟'],
         ['ul', ['المصدر مش من القائمة المسموحة.', 'الطول برا الشروط.', 'ناقص هاشتاغ أو إشارة مطلوبة.', 'علامة مائية من برنامج مونتاج.', 'مشاهدات غير حقيقية. هاي بتوقف حسابك.']],
         ['h', 'وين بيضيع الوقت؟'],
-        ['p', `أطول جزء هو مشاهدة فيديو طويل عشان تلاقي لحظة بتستاهل. ${BRAND} بياخد عنك هالجزء: بتحط مصادر الحملة وشروطها، وبتلصق رابط الفيديو أو بترفعه، وبيطلّع لك مقاطع عمودية بتبدأ من أقوى جملة، ومعها فحص للمصدر والطول والكلمات الممنوعة. قبول المقطع والدفع بيضلّوا بإيد صاحب الحملة.`],
+        ['p', `أطول جزء هو مشاهدة فيديو طويل عشان تلاقي لحظة بتستاهل. ${BRAND_AR} بياخد عنك هالجزء: بتحط مصادر الحملة وشروطها، وبتلصق رابط الفيديو أو بترفعه، وبيطلّع لك مقاطع عمودية بتبدأ من أقوى جملة، ومعها فحص للمصدر والطول والكلمات الممنوعة. قبول المقطع والدفع بيضلّوا بإيد صاحب الحملة.`],
       ],
     },
     en: {
@@ -122,7 +122,7 @@ export const GUIDES: Guide[] = [
         ['h', 'Why do clips get rejected?'],
         ['ul', ['The source is not on the allowed list.', 'The length is outside the rules.', 'A required hashtag or mention is missing.', 'A watermark from an editing app.', 'Fake views. These get your account banned.']],
         ['h', 'Where does the time go?'],
-        ['p', `The longest part is watching a long video to find one moment worth posting. ${BRAND} does that part: add the campaign's sources and rules, paste the video link or upload the file, and get vertical clips that open on the strongest line, with the source, length and banned words checked. Accepting the clip and paying for it stay with the campaign owner.`],
+        ['p', `The longest part is watching a long video to find one moment worth posting. ${BRAND_LATIN} does that part: add the campaign's sources and rules, paste the video link or upload the file, and get vertical clips that open on the strongest line, with the source, length and banned words checked. Accepting the clip and paying for it stay with the campaign owner.`],
       ],
     },
   },
@@ -139,7 +139,7 @@ export const GUIDES: Guide[] = [
         ['ul', ['سلام ومقدمة وتعريف بالضيف.', 'كلام حشو: «طيب، يعني، زي ما حكينا».', 'صمت أو نفس قبل أول كلمة.', 'جملة ما بتنفهم إلا إذا شفت اللي قبلها.']],
         ['h', 'فحص سريع قبل النشر'],
         ['ul', ['اقرأ أول جملة لحالها: هل بتخليك تسأل «وبعدين؟»', 'شيل الصوت: هل الكلام المكتوب على الفيديو بيكفي؟', 'ابدأ من نص الجملة القوية، مش من اللي قبلها.']],
-        ['p', `${BRAND} بيعمل هالفحص على كل مقطع: بيقارن البدايات ببعض، بينقص الصمت وكلام الحشو من أول المقطع، وبيعطي كل بداية درجة من 100 مع السبب.`],
+        ['p', `${BRAND_AR} بيعمل هالفحص على كل مقطع: بيقارن البدايات ببعض، بينقص الصمت وكلام الحشو من أول المقطع، وبيعطي كل بداية درجة من 100 مع السبب.`],
       ],
     },
     en: {
@@ -153,7 +153,7 @@ export const GUIDES: Guide[] = [
         ['ul', ['Greetings, intros and presenting the guest.', 'Filler: “so, yeah, like we said”.', 'Silence or a breath before the first word.', 'A line that only makes sense after what came before it.']],
         ['h', 'A quick check before posting'],
         ['ul', ['Read the first line on its own: does it make you ask “and then?”', 'Mute it: are the captions enough?', 'Start on the strong sentence, not on the one before it.']],
-        ['p', `${BRAND} runs this check on every clip: it compares the openings with each other, trims silence and filler from the start, and gives each opening a score out of 100 with the reason.`],
+        ['p', `${BRAND_LATIN} runs this check on every clip: it compares the openings with each other, trims silence and filler from the start, and gives each opening a score out of 100 with the reason.`],
       ],
     },
   },
@@ -166,7 +166,7 @@ export const GUIDES: Guide[] = [
         ['h', 'الطريقة اليدوية'],
         ['ul', ['شوف الفيديو كامل واكتب وقت كل لحظة قوية.', 'قص كل لحظة لحالها، بين 20 و60 ثانية بالعادة.', 'حوّلها لمقاس 9:16 وخلي وجه المتكلم بالنص.', 'اكتب الكلام على الفيديو وراجعه.', 'صدّر بدون علامة مائية واكتب وصف وهاشتاغات.']],
         ['p', 'الطريقة هاي بتزبط، بس فيديو من ساعتين بياخد منك ساعات.'],
-        ['h', `مع ${BRAND}`],
+        ['h', `مع ${BRAND_AR}`],
         ['ul', ['الصق رابط يوتيوب أو إنستغرام أو فيسبوك، أو ارفع الملف.', 'اختار الطول وعدد الريلز ولغة الكلام المكتوب وخطه.', 'الموقع بيحلل الفيديو كامل وبيرتب المقاطع حسب قوة البداية.', 'عدّل الوصف إذا بدك، ونزّل MP4 بمقاس 9:16 أو 1:1 أو 4:5 أو 16:9.']],
         ['h', 'أسئلة بتتكرر'],
         ['p', 'لازم يكون الفيديو إلك أو عندك إذن تستخدمه. يوتيوب أحياناً بيرفض التحميل من المواقع؛ وقتها نزّل الفيديو عندك وارفعه كملف.'],
@@ -180,7 +180,7 @@ export const GUIDES: Guide[] = [
         ['h', 'By hand'],
         ['ul', ['Watch the whole video and note the time of every strong moment.', 'Cut each one on its own, usually 20 to 60 seconds.', 'Reframe to 9:16 and keep the speaker in the middle.', 'Write the captions on the video and check them.', 'Export without a watermark, then write the caption and hashtags.']],
         ['p', 'This works, but a two-hour video costs you hours.'],
-        ['h', `With ${BRAND}`],
+        ['h', `With ${BRAND_LATIN}`],
         ['ul', ['Paste a YouTube, Instagram or Facebook link, or upload the file.', 'Pick the length, how many reels, and the caption language and font.', 'The site analyses the whole video and ranks the clips by how strongly they open.', 'Edit the caption if you like, and download MP4 in 9:16, 1:1, 4:5 or 16:9.']],
         ['h', 'Common questions'],
         ['p', 'The video must be yours, or you must have permission to use it. YouTube sometimes refuses downloads from websites; when it does, save the video on your device and upload the file.'],
@@ -216,21 +216,21 @@ function guidePage(g: Guide, l: Lang, site: Site): string {
   const data = {
     '@context': 'https://schema.org', '@type': 'Article', headline: page.title, description: page.description, inLanguage: l,
     mainEntityOfPage: site.origin + alt[l], image: `${site.origin}/media/brand/share-${l}.jpg`,
-    publisher: { '@type': 'Organization', name: BRAND, url: site.origin + '/', logo: `${site.origin}/media/brand/icon-512.png` },
+    publisher: { '@type': 'Organization', name: BRAND_FULL, url: site.origin + '/', logo: `${site.origin}/media/brand/icon-512.png` },
   };
   return `<!doctype html>
 <html lang="${l}" dir="${dir(l)}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  ${head(l, { title: `${page.title} | ${BRAND}`, description: page.description, path: alt[l], alt, type: 'article' }, site)}
+  ${head(l, { title: `${page.title} | ${l === 'ar' ? BRAND_AR : BRAND_LATIN}`, description: page.description, path: alt[l], alt, type: 'article' }, site)}
   <meta name="theme-color" content="#04110f" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   ${jsonLd(data)}
   <style>${CSS}</style>
 </head>
 <body>
-<header class="bar"><a class="brand" href="${homePath[l]}"><img src="/favicon.svg" alt="" width="36" height="36" />${esc(BRAND)}</a><a href="${alt[other]}" lang="${other}" hreflang="${other}">${other === 'ar' ? 'العربية' : 'English'}</a></header>
+<header class="bar"><a class="brand" href="${homePath[l]}"><img src="/favicon.svg" alt="" width="36" height="36" />${esc(l === 'ar' ? BRAND_AR : BRAND_LATIN)}</a><a href="${alt[other]}" lang="${other}" hreflang="${other}">${other === 'ar' ? 'العربية' : 'English'}</a></header>
 <main>
 <article><h1>${esc(page.title)}</h1>
 ${body}
@@ -256,11 +256,11 @@ export function registerPublicPages(app: FastifyInstance, site: Site): void {
   app.get('/robots.txt', (_req, reply) => reply.header('Cache-Control', cache).type('text/plain; charset=utf-8').send(robots));
 
   const en = (k: string) => DICTIONARY.en[k] ?? k;
-  const llms = `# ${BRAND}
+  const llms = `# ${BRAND_FULL}
 
 > ${HOME.en.description}
 
-${BRAND} is a web app for clippers: people who cut long videos into short reels for campaigns that pay per 1,000 views (often called clipping or Content Rewards campaigns). It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
+${BRAND_LATIN} (Arabic: ${BRAND_AR}, "cut it for me") is a web app for clippers: people who cut long videos into short reels for campaigns that pay per 1,000 views (often called clipping or Content Rewards campaigns). It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
 
 ## What it does
 - ${en('step1b')}
@@ -278,7 +278,7 @@ ${BRAND} is a web app for clippers: people who cut long videos into short reels 
 ## Limits to know
 - The video must be yours or used with permission.
 - YouTube sometimes refuses downloads from websites; uploading the file always works.
-- Accepting a clip and paying for it are up to the campaign, not ${BRAND}.
+- Accepting a clip and paying for it are up to the campaign, not ${BRAND_LATIN}.
 
 ## Pages
 - [Home (English)](${site.origin}/en)
