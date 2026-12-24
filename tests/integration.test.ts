@@ -560,6 +560,8 @@ suite('integration: API + media pipeline', () => {
     expect(robots).toContain('Disallow: /api/');
     expect(robots).toContain('/sitemap.xml');
     expect((await get('/llms.txt')).body).toContain('$15 a month');
+    // Google Search Console checks this file again from time to time; removing it loses the ownership.
+    expect((await get('/google54ab0db733d5cbcd.html')).body).toBe('google-site-verification: google54ab0db733d5cbcd.html');
   });
 
   it('caches site files by version and lets browsers reuse the translations', async () => {
