@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { Transform, type Readable } from 'node:stream';
 import { z } from 'zod';
 import { captureError, scrubText } from '../../packages/server-common/monitoring';
-import { checkJobAllowed, limitsFor, minutesUsed, usageOf } from './usageLimits';
+import { checkJobAllowed, dailyCounter, limitsFor, minutesUsed, usageOf } from './usageLimits';
 import { registerPublicPages, renderIndex } from './publicPages';
 import { planOf } from '../../packages/server-common/plans';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
@@ -133,7 +133,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       redact: ['req.headers.cookie', 'req.headers.authorization'],
       // Request lines are logged without secrets: OAuth codes, signed-link signatures and e-mails are masked.
       serializers: {
-        req: (req: { method: string; url: string; id?: string }) => ({ method: req.method, url: scrubText(req.url), id: req.id }),
+        req: (req: { method: string; url: string; id?: string }) => ({ method: req.method, url: scrubText(req.url.slice(0, 500)), id: req.id }),
       },
     },
     bodyLimit: 64 * 1024,
@@ -172,8 +172,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         return reply.code(403).send({ error: 'CROSS_ORIGIN_REQUEST_BLOCKED' });
       }
     }
-
-    req.user = await resolveSession(db, req.cookies[SESSION_COOKIE]);
+  });
+  // After the rate limit, and only for the API: a flood of page requests or refused calls never reaches the database.
+  app.addHook('preParsing', async (req) => {
+    if (req.url.startsWith('/api/')) req.user = await resolveSession(db, req.cookies[SESSION_COOKIE]);
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number; code?: string }, req, reply) => {
@@ -364,6 +366,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const why = await checkJobAllowed(db, user, limitsFor(user, isOwner(user), config), { projectId, idempotencyKey, countsAsProcessing });
     if (why) throw new HttpError(429, why);
   };
+
+  /**
+   * One request at a time per person for starting work: without it, many requests sent at the same instant
+   * would all be checked before any of them is counted, and pass the plan's limit together.
+   */
+  const lines = new Map<string, Promise<unknown>>();
+  const inTurn = <T>(userId: string, work: () => Promise<T>): Promise<T> => {
+    const mine = (lines.get(userId) ?? Promise.resolve()).then(work, work);
+    const done = mine.catch(() => {}).finally(() => { if (lines.get(userId) === done) lines.delete(userId); });
+    lines.set(userId, done);
+    return mine;
+  };
+  const aiAllowed = dailyCounter();
 
   const FEEDBACK_AFTER_VIDEOS = 3;
   app.get('/api/me', async (req) => {
@@ -655,6 +670,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         })
         .parse(req.body);
       if (body.messages[body.messages.length - 1].role !== 'user') throw new HttpError(400, 'VALIDATION_FAILED');
+      if (!isOwner(user) && !aiAllowed('assistant', user.id, 80)) throw new HttpError(429, 'ASSISTANT_RATE_LIMITED');
       const locale = body.locale ?? (user.preferredLocale as SupportedLocale) ?? 'ar';
       const dict = (UI_DICTIONARY as Record<string, Record<string, string>>)[locale] ?? UI_DICTIONARY.en;
       const projects = await db.query(
@@ -706,6 +722,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           page: PageField,
         })
         .parse(req.body);
+      // Pictures are kept in the database, so one account can't be used to fill it.
+      const sent = (await db.query(`SELECT COUNT(*)::int AS n FROM support_reports WHERE user_id = $1 AND created_at > NOW() - INTERVAL '24 hours'`, [user.id])).rows[0].n;
+      if (sent >= 10) throw new HttpError(429, 'REPORTS_LIMIT');
       const image = body.image ? decodeImageDataUrl(body.image) : null;
       const res = await db.query(
         `INSERT INTO support_reports (user_id, message, ai_summary, page, screenshot, screenshot_type)
@@ -1065,7 +1084,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
       // Per-plan size: refused before any bytes are stored when the browser announces the size,
       // and cut off mid-stream otherwise.
-      const maxBytes = limitsFor(user, isOwner(user), config).maxUploadMb * 1024 * 1024;
+      const limits = limitsFor(user, isOwner(user), config);
+      const maxBytes = limits.maxUploadMb * 1024 * 1024;
+      // Uploads cost storage even when nothing is made from them: a few times the plan's daily videos, no more.
+      if (limits.dailyProcessing != null) {
+        const uploads = (await db.query(
+          `SELECT COUNT(*)::int AS n FROM audit_events WHERE actor_id = $1 AND action = 'RIGHTS_CONFIRMED' AND redacted_metadata->>'provider' = 'upload' AND created_at > NOW() - INTERVAL '24 hours'`,
+          [user.id]
+        )).rows[0].n;
+        if (uploads >= Math.max(5, limits.dailyProcessing * 3)) throw new HttpError(429, 'UPLOADS_LIMIT');
+      }
       if (Number(req.headers['content-length'] ?? 0) > maxBytes + 64 * 1024) throw new HttpError(413, 'FILE_TOO_LARGE');
       const file = await req.file({ limits: { fileSize: maxBytes } });
       if (!file) throw new HttpError(400, 'FILE_REQUIRED');
@@ -1119,6 +1147,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // ---------- processing ----------
   app.post<{ Params: { id: string } }>('/api/projects/:id/process', async (req, reply) => {
     const user = requireUser(req);
+    return inTurn(user.id, async () => {
     const project = await loadOwnedProject(db, req.params.id, user);
     assertEditable(project);
     const src = await db.query(`SELECT rights_confirmed FROM source_media WHERE project_id = $1`, [project.id]);
@@ -1136,11 +1165,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
     if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
     return reply.code(202).send(result);
+    });
   });
 
   /** New reels from the same video: keeps the existing ones and only picks moments not used before. */
   app.post<{ Params: { id: string } }>('/api/projects/:id/more', async (req, reply) => {
     const user = requireUser(req);
+    return inTurn(user.id, async () => {
     const project = await loadOwnedProject(db, req.params.id, user);
     assertEditable(project);
     const { count } = z.object({ count: z.number().int().min(1).max(20).default(5) }).parse(req.body ?? {});
@@ -1159,10 +1190,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
     if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
     return reply.code(202).send(result);
+    });
   });
 
   app.post<{ Params: { id: string; clipId: string } }>('/api/projects/:id/clips/:clipId/render', async (req, reply) => {
     const user = requireUser(req);
+    return inTurn(user.id, async () => {
     const project = await loadOwnedProject(db, req.params.id, user);
     assertEditable(project);
     const { aspectRatio } = z.object({ aspectRatio: z.enum(ASPECT_RATIOS) }).parse(req.body);
@@ -1182,10 +1215,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
     if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
     return reply.code(202).send(result);
+    });
   });
 
   app.post<{ Params: { id: string } }>('/api/projects/:id/render-all', async (req, reply) => {
     const user = requireUser(req);
+    return inTurn(user.id, async () => {
     const project = await loadOwnedProject(db, req.params.id, user);
     assertEditable(project);
     const { aspectRatio } = z.object({ aspectRatio: z.enum(ASPECT_RATIOS) }).parse(req.body);
@@ -1203,6 +1238,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
     if (!result.deduplicated) await db.query(`UPDATE projects SET status = 'queued', updated_at = NOW() WHERE id = $1`, [project.id]);
     return reply.code(202).send(result);
+    });
   });
 
   app.get<{ Params: { id: string; clipId: string }; Querystring: { aspectRatio?: string; inline?: string } }>(
@@ -1289,8 +1325,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   // ---------- Campaign Mode: saved campaigns, linked social accounts, publishing ----------
-  registerCampaignRoutes(app, { db, requireUser, analyzer: deps.campaignAnalyzer });
-  registerCaptionRoutes(app, { db, requireUser, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
+  registerCampaignRoutes(app, { db, requireUser, aiAllowed, analyzer: deps.campaignAnalyzer });
+  registerCaptionRoutes(app, { db, requireUser, aiAllowed, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
   registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
 
   return app;

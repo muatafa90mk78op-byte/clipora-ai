@@ -14,6 +14,8 @@ export async function verifyGoogleIdToken(
   idToken: string,
   expectedNonce: string
 ): Promise<VerifiedGoogleProfile> {
+  // Without an audience the library would accept tokens made for any other site.
+  if (!process.env.GOOGLE_CLIENT_ID) throw new Error('GOOGLE_NOT_CONFIGURED');
   const ticket = await googleClient.verifyIdToken({
     idToken,
     audience: process.env.GOOGLE_CLIENT_ID,

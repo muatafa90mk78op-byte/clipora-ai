@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { childEnv } from '../../packages/server-common/childEnv';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -53,7 +54,7 @@ export async function downloadRemoteSource(params: {
   for (const attempt of downloadAttempts(source.provider, Boolean(cookiePath))) {
     const args = [...base, ...(attempt.cookies && cookiePath ? ['--cookies', cookiePath] : []), ...attempt.extra, '--', source.canonicalUrl];
     try {
-      await execFileAsync(params.ytDlpPath, args, { timeout: 30 * 60_000, maxBuffer: 20 * 1024 * 1024 });
+      await execFileAsync(params.ytDlpPath, args, { env: childEnv(), timeout: 30 * 60_000, maxBuffer: 20 * 1024 * 1024 });
       failures.length = 0;
       break;
     } catch (err) {

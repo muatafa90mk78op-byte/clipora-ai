@@ -124,6 +124,31 @@ suite('integration: API + media pipeline', () => {
     if (storageDir) await fs.rm(storageDir, { recursive: true, force: true });
   });
 
+  it('holds the limits against many requests at the same instant, uploads and reports', async () => {
+    const h = { ...(await googleLogin('racer')), origin: ORIGIN };
+    const me = (await pool.query(`SELECT id FROM users WHERE email LIKE 'racer%'`)).rows[0].id;
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: h, payload: { title: `r${i}` } })).json().project.id;
+      await app.inject({ method: 'POST', url: `/api/projects/${id}/source/url`, headers: h, payload: { url: 'https://youtu.be/AAAAAAAAAAA', rightsConfirmed: true } });
+      ids.push(id);
+    }
+    const codes = (await Promise.all(ids.map((id) => app.inject({ method: 'POST', url: `/api/projects/${id}/process`, headers: h })))).map((r) => r.statusCode);
+    expect(codes.filter((c) => c === 202)).toHaveLength(2); // two at once, however fast they arrive
+    expect(codes.filter((c) => c === 429)).toHaveLength(4);
+    await pool.query(`UPDATE analysis_jobs SET status = 'failed' WHERE project_id = ANY($1::uuid[])`, [ids]);
+
+    await pool.query(`INSERT INTO audit_events (actor_id, action, resource_type, redacted_metadata) SELECT $1, 'RIGHTS_CONFIRMED', 'project', '{"provider":"upload"}'::jsonb FROM generate_series(1, 9)`, [me]);
+    const up = await app.inject({ method: 'POST', url: `/api/projects/${ids[5]}/source/upload`, headers: { ...h, 'content-type': 'multipart/form-data; boundary=x' }, payload: '--x--\r\n' });
+    expect([up.statusCode, up.json().error]).toEqual([429, 'UPLOADS_LIMIT']);
+
+    await pool.query(`INSERT INTO support_reports (user_id, message) SELECT $1, 'm' FROM generate_series(1, 10)`, [me]);
+    const rep = await app.inject({ method: 'POST', url: '/api/support/reports', headers: h, payload: { message: 'x' } });
+    expect([rep.statusCode, rep.json().error]).toEqual([429, 'REPORTS_LIMIT']);
+    await pool.query(`DELETE FROM users WHERE id = $1`, [me]).catch(() => pool.query(`UPDATE projects SET deleted_at = NOW() WHERE owner_user_id = $1`, [me]));
+    await pool.query(`DELETE FROM support_reports WHERE message IN ('m', 'x')`);
+  });
+
   it('requires authentication', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/projects' })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/api/me' })).statusCode).toBe(401);

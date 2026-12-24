@@ -12,12 +12,13 @@ const KEYS = [
   'subAsk', 'subAsked', 'subAskedNote', 'planTrialNow', 'planFreeName', 'dayLeft', 'dayNone', 'dayUpgrade', 'monthLeft', 'trialEndedShort', 'freeNowTitle', 'freeNowBody',
   'stoppedTitle', 'stoppedBody', 'subPro30', 'subBiz30', 'trialUsersSub',
   'err_DAILY_LIMIT_REACHED', 'err_PLAN_MINUTES_REACHED', 'err_SOURCE_TOO_LONG_FREE', 'err_NETWORK', 'guideLink', 'signInTitle', 'getStarted', 'howItWorks',
-  'payTitle', 'payLead', 'payStep1', 'payStep2', 'payStep3', 'payWrite', 'payCopy', 'payMail', 'paySafe', 'perMonth', 'faq6', 'faq6a',
+  'payTitle', 'payLead', 'payStep1', 'payStep2', 'payStep3', 'payWrite', 'payCopy', 'payMail', 'paySafe', 'perMonth', 'faq6', 'faq6a', 'err_UPLOADS_LIMIT', 'err_REPORTS_LIMIT',
 ] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
   ar: {
+    err_UPLOADS_LIMIT: 'وصلت لحد الرفع اليومي. جرّب بكرة، أو استعمل رابط الفيديو.', err_REPORTS_LIMIT: 'بعتت رسائل كثيرة اليوم. جرّب بكرة، أو راسل المطوّر على الإيميل.',
     faq6: 'مين مطوّر قصريل؟', faq6a: 'قصريل من تصميم وتطوير مصطفى محمد فارس أبو معمر. للتواصل، الإيميل موجود ببطاقة الدخول.',
     perMonth: '/ شهرياً',
     payTitle: "تواصل مع المطوّر لإتمام الدفع", payLead: "ضايل الدفع بس، وبعده بتنفتح كل خدمات الخطة على حسابك.", payStep1: "ابعت رسالة للمطوّر. الخطة وحسابك مكتوبين فيها جاهزين.", payStep2: "بيرد عليك بطريقة التحويل المناسبة لبلدك.", payStep3: "بعد ما يوصل التحويل، بتتفعّل الخطة على حسابك لمدة 30 يوم.", payWrite: "راسل المطوّر", payCopy: "انسخ الإيميل", payMail: "مرحباً،\nبدي أشترك بخطة {plan} ({price} بالشهر).\nحسابي على الموقع: {email}\nبلدي: \nكيف بقدر أحوّل؟", paySafe: "لا تبعت رقم بطاقتك أو كلمة سر بالرسالة. إحنا ما بنطلبهم أبداً.",
@@ -50,6 +51,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'الخطة المجانية لفيديوهات حتى ساعة. اختار فيديو أقصر، أو اشترك للفيديوهات الطويلة. ما انحسب عليك من حد اليوم.', err_NETWORK: 'انقطع الاتصال وقت الرفع. جرّب مرة ثانية.', guideLink: 'دليل حملات المقاطع',
   },
   en: {
+    err_UPLOADS_LIMIT: 'You have reached today’s upload limit. Try again tomorrow, or use a video link.', err_REPORTS_LIMIT: 'You have sent many messages today. Try again tomorrow, or email the developer.',
     faq6: 'Who made Qasreel?', faq6a: 'Qasreel is designed and developed by Mustafa Mohammad Fares Abu Muammar. The contact email is on the sign-in card.',
     perMonth: '/ month',
     payTitle: "Contact the developer to pay", payLead: "Only the payment is left. Once you pay, everything in the plan opens on your account.", payStep1: "Send the developer a message. The plan and your account are already filled in.", payStep2: "They reply with a transfer method that works in your country.", payStep3: "Once the transfer arrives, the plan is switched on for 30 days.", payWrite: "Message the developer", payCopy: "Copy email", payMail: "Hello,\nI would like the {plan} plan ({price} a month).\nMy account: {email}\nMy country: \nHow can I pay?", paySafe: "Never put a card number or password in the message. We never ask for them.",
@@ -82,6 +84,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'The free plan takes videos up to 1 hour. Pick a shorter one, or subscribe for long videos. This did not use up your daily video.', err_NETWORK: 'The connection dropped during the upload. Please try again.', guideLink: 'Clipping campaigns guide',
   },
   es: {
+    err_UPLOADS_LIMIT: 'Llegaste al límite de subidas de hoy. Inténtalo mañana o usa un enlace.', err_REPORTS_LIMIT: 'Has enviado muchos mensajes hoy. Inténtalo mañana o escribe al desarrollador.',
     faq6: '¿Quién creó Qasreel?', faq6a: 'Qasreel está diseñado y desarrollado por Mustafa Mohammad Fares Abu Muammar. El correo de contacto está en la tarjeta de acceso.',
     perMonth: '/ mes',
     payTitle: "Escribe al desarrollador para pagar", payLead: "Solo falta el pago. Cuando pagues, se abre todo lo del plan en tu cuenta.", payStep1: "Envía un mensaje al desarrollador. El plan y tu cuenta ya van escritos.", payStep2: "Te responderá con una forma de transferencia válida en tu país.", payStep3: "Cuando llegue la transferencia, el plan se activa durante 30 días.", payWrite: "Escribir al desarrollador", payCopy: "Copiar correo", payMail: "Hola:\nQuiero el plan {plan} ({price} al mes).\nMi cuenta: {email}\nMi país: \n¿Cómo puedo pagar?", paySafe: "No pongas nunca un número de tarjeta ni una contraseña en el mensaje. Nunca los pedimos.",
@@ -114,6 +117,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'El plan gratuito admite vídeos de hasta 1 hora. Elige uno más corto o suscríbete. No se descontó tu vídeo de hoy.', err_NETWORK: 'Se cortó la conexión durante la subida. Inténtalo de nuevo.', guideLink: 'Guía de campañas de clips',
   },
   fr: {
+    err_UPLOADS_LIMIT: 'Limite d’envois du jour atteinte. Réessayez demain ou utilisez un lien.', err_REPORTS_LIMIT: 'Vous avez envoyé beaucoup de messages aujourd’hui. Réessayez demain ou écrivez au développeur.',
     faq6: 'Qui a créé Qasreel ?', faq6a: 'Qasreel est conçu et développé par Mustafa Mohammad Fares Abu Muammar. L’e-mail de contact figure sur la carte de connexion.',
     perMonth: '/ mois',
     payTitle: "Écrivez au développeur pour payer", payLead: "Il ne reste que le paiement. Après le paiement, tout le contenu de l’offre s’ouvre sur votre compte.", payStep1: "Envoyez un message au développeur. L’offre et votre compte y sont déjà indiqués.", payStep2: "Il vous répond avec un moyen de virement adapté à votre pays.", payStep3: "À réception du virement, l’offre est activée pour 30 jours.", payWrite: "Écrire au développeur", payCopy: "Copier l’e-mail", payMail: "Bonjour,\nJe souhaite l’offre {plan} ({price} par mois).\nMon compte : {email}\nMon pays : \nComment puis-je payer ?", paySafe: "N’indiquez jamais un numéro de carte ni un mot de passe dans le message. Nous ne les demandons jamais.",
@@ -146,6 +150,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'L’offre gratuite accepte les vidéos jusqu’à 1 heure. Choisissez-en une plus courte ou abonnez-vous. Votre vidéo du jour n’a pas été décomptée.', err_NETWORK: 'La connexion a été coupée pendant l’envoi. Réessayez.', guideLink: 'Guide des campagnes de clips',
   },
   de: {
+    err_UPLOADS_LIMIT: 'Das Upload-Limit für heute ist erreicht. Versuche es morgen oder nutze einen Link.', err_REPORTS_LIMIT: 'Du hast heute viele Nachrichten gesendet. Versuche es morgen oder schreib dem Entwickler.',
     faq6: 'Wer hat Qasreel entwickelt?', faq6a: 'Qasreel wurde von Mustafa Mohammad Fares Abu Muammar gestaltet und entwickelt. Die Kontakt-E-Mail steht auf der Anmeldekarte.',
     perMonth: '/ Monat',
     payTitle: "Schreib dem Entwickler, um zu zahlen", payLead: "Es fehlt nur noch die Zahlung. Nach der Zahlung wird alles aus dem Plan in deinem Konto freigeschaltet.", payStep1: "Schick dem Entwickler eine Nachricht. Plan und Konto stehen schon drin.", payStep2: "Du bekommst eine Überweisungsart, die in deinem Land funktioniert.", payStep3: "Sobald die Überweisung da ist, läuft der Plan 30 Tage.", payWrite: "Entwickler schreiben", payCopy: "E-Mail kopieren", payMail: "Hallo,\nich möchte den Plan {plan} ({price} im Monat).\nMein Konto: {email}\nMein Land: \nWie kann ich zahlen?", paySafe: "Schreib nie eine Kartennummer oder ein Passwort in die Nachricht. Wir fragen nie danach.",
@@ -178,6 +183,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'Der kostenlose Plan nimmt Videos bis 1 Stunde. Wähle ein kürzeres oder nimm ein Abo. Dein Video für heute wurde nicht abgezogen.', err_NETWORK: 'Die Verbindung ist beim Hochladen abgebrochen. Versuch es noch einmal.', guideLink: 'Leitfaden Clip-Kampagnen',
   },
   tr: {
+    err_UPLOADS_LIMIT: 'Bugünkü yükleme sınırına ulaştın. Yarın tekrar dene ya da bağlantı kullan.', err_REPORTS_LIMIT: 'Bugün çok mesaj gönderdin. Yarın tekrar dene ya da geliştiriciye yaz.',
     faq6: 'Qasreel’i kim geliştirdi?', faq6a: 'Qasreel, Mustafa Mohammad Fares Abu Muammar tarafından tasarlandı ve geliştirildi. İletişim e-postası giriş kartında.',
     perMonth: '/ ay',
     payTitle: "Ödeme için geliştiriciye yaz", payLead: "Geriye sadece ödeme kaldı. Ödemeden sonra plandaki her şey hesabında açılır.", payStep1: "Geliştiriciye mesaj gönder. Plan ve hesabın mesajda hazır yazılı.", payStep2: "Ülkene uygun havale yöntemiyle sana yanıt verir.", payStep3: "Havale ulaşınca plan 30 gün için açılır.", payWrite: "Geliştiriciye yaz", payCopy: "E-postayı kopyala", payMail: "Merhaba,\n{plan} planını istiyorum (aylık {price}).\nHesabım: {email}\nÜlkem: \nNasıl ödeyebilirim?", paySafe: "Mesaja asla kart numarası veya şifre yazma. Bunları hiç istemeyiz.",

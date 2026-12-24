@@ -25,7 +25,8 @@ const PATTERNS: [RegExp, string][] = [
 
 /** Masks secrets and personal data in any text bound for logs or the error tracker. */
 export function scrubText(text: string): string {
-  let out = text;
+  // Cut first: masking an endless string would keep the server busy.
+  let out = text.length > 8000 ? text.slice(0, 8000) : text;
   for (const [re, to] of PATTERNS) out = out.replace(re, to);
   return out;
 }

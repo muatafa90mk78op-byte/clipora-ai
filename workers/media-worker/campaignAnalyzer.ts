@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { childEnv } from '../../packages/server-common/childEnv';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -90,7 +91,7 @@ export function createCampaignAnalyzer(opts: {
             '--print', '%(id)s\t%(duration)s\t%(title).200s',
             '--', target,
           ],
-          { timeout: 90_000, maxBuffer: 4 * 1024 * 1024 }
+          { env: childEnv(), timeout: 90_000, maxBuffer: 4 * 1024 * 1024 }
         );
         return stdout
           .split('\n')

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { childEnv } from '../../packages/server-common/childEnv';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -25,7 +26,7 @@ export async function probeMediaFile(filePath: string): Promise<ProbeResult> {
   const { stdout } = await execFileAsync(
     'ffprobe',
     ['-v', 'error', '-format_whitelist', INPUT_FORMAT_WHITELIST, '-print_format', 'json', '-show_format', '-show_streams', filePath],
-    { timeout: 15_000, maxBuffer: 5 * 1024 * 1024 }
+    { env: childEnv(), timeout: 15_000, maxBuffer: 5 * 1024 * 1024 }
   );
 
   const parsed = JSON.parse(stdout);
@@ -110,7 +111,7 @@ export async function renderClipMp4(params: {
         params.outputPath,
       ],
       // Small hosts give a fraction of a processor: the limit grows with the reel and its size.
-      { timeout: Math.round((15 + (duration / 60) * 30 * ((dims.w * dims.h) / (1080 * 1920))) * 60_000), maxBuffer: 10 * 1024 * 1024 }
+      { env: childEnv(), timeout: Math.round((15 + (duration / 60) * 30 * ((dims.w * dims.h) / (1080 * 1920))) * 60_000), maxBuffer: 10 * 1024 * 1024 }
     );
   } finally {
     await fs.rm(path.join(params.workDir, 'tmp'), { recursive: true, force: true }).catch(() => {});
@@ -143,7 +144,7 @@ export async function extractCoverJpeg(params: { inputPath: string; outputPath: 
       '-an',
       params.outputPath,
     ],
-    { timeout: 6 * 60_000, maxBuffer: 10 * 1024 * 1024 }
+    { env: childEnv(), timeout: 6 * 60_000, maxBuffer: 10 * 1024 * 1024 }
   );
   const st = await fs.stat(params.outputPath);
   if (st.size < 1000) throw new Error('COVER_EMPTY');
@@ -207,7 +208,7 @@ export async function leadingSilence(inputPath: string, startSeconds: number): P
   const { stderr } = await execFileAsync(
     'ffmpeg',
     ['-hide_banner', '-nostats', '-ss', startSeconds.toFixed(3), '-t', '3', ...safeInput(inputPath), '-vn', '-af', 'silencedetect=noise=-35dB:d=0.25', '-f', 'null', '-'],
-    { timeout: 60_000, maxBuffer: 2 * 1024 * 1024 }
+    { env: childEnv(), timeout: 60_000, maxBuffer: 2 * 1024 * 1024 }
   );
   return parseLeadingSilence(stderr);
 }
@@ -231,7 +232,7 @@ export async function extractAudioMp3(params: {
   if (params.startSeconds !== undefined) args.push('-ss', params.startSeconds.toFixed(3));
   if (params.durationSeconds !== undefined) args.push('-t', params.durationSeconds.toFixed(3));
   args.push(...safeInput(params.inputPath), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', params.outputPath);
-  await execFileAsync('ffmpeg', args, { timeout: 30 * 60_000, maxBuffer: 10 * 1024 * 1024 });
+  await execFileAsync('ffmpeg', args, { env: childEnv(), timeout: 30 * 60_000, maxBuffer: 10 * 1024 * 1024 });
 }
 
 export async function sha256File(filePath: string): Promise<string> {
@@ -269,7 +270,7 @@ export async function detectCropTrack(inputPath: string, startSeconds: number, d
       '-f', 'rawvideo',
       'pipe:1',
     ],
-    { encoding: 'buffer', timeout: 10 * 60_000, maxBuffer: 96 * 1024 * 1024 }
+    { env: childEnv(), encoding: 'buffer', timeout: 10 * 60_000, maxBuffer: 96 * 1024 * 1024 }
   );
   const probe = await probeMediaFile(inputPath).catch(() => null);
   const srcAspect = probe && probe.width > 0 && probe.height > 0 ? probe.width / probe.height : 16 / 9;

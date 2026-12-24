@@ -91,3 +91,19 @@ export async function checkJobAllowed(
   if (limits.maxActiveJobs != null && active >= limits.maxActiveJobs) return 'TOO_MANY_ACTIVE_JOBS';
   return null;
 }
+
+/** Counts each person's AI requests per 24 hours, so one account can't use up the shared AI quota. Kept in memory. */
+export function dailyCounter(now: () => number = Date.now) {
+  const seen = new Map<string, { since: number; n: number }>();
+  return (what: string, userId: string, max: number): boolean => {
+    const key = `${what}:${userId}`;
+    const t = now();
+    if (seen.size > 5000) for (const [k, v] of seen) if (t - v.since > 86_400_000) seen.delete(k);
+    let e = seen.get(key);
+    if (!e || t - e.since > 86_400_000) seen.set(key, (e = { since: t, n: 0 }));
+    if (e.n >= max) return false;
+    e.n++;
+    return true;
+  };
+}
+export type DailyCounter = ReturnType<typeof dailyCounter>;

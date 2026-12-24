@@ -2,6 +2,7 @@ import { captureError } from '../../../packages/server-common/monitoring';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { SessionUser } from '../sessions';
+import type { DailyCounter } from '../usageLimits';
 import type { Queryable } from '../jobsService';
 import { HttpError } from '../projectAccess';
 import { loadCampaign, type CampaignRow } from '../../../packages/server-common/campaignStore';
@@ -137,7 +138,7 @@ export async function runCampaignAnalysis(db: Queryable, analyzer: CampaignAnaly
 
 export function registerCampaignRoutes(
   app: FastifyInstance,
-  ctx: { db: Queryable; requireUser: (req: FastifyRequest) => SessionUser; analyzer?: CampaignAnalyzer }
+  ctx: { db: Queryable; requireUser: (req: FastifyRequest) => SessionUser; aiAllowed: DailyCounter; analyzer?: CampaignAnalyzer }
 ) {
   const { db, requireUser } = ctx;
   /** Analyses in flight in this process (tests await them). */
@@ -268,6 +269,7 @@ export function registerCampaignRoutes(
   app.post<{ Params: { id: string } }>('/api/campaigns/:id/analyze', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req, reply) => {
     const { user, campaign } = await owned(req);
     const { lang } = z.object({ lang: z.enum(['ar', 'en', 'es', 'fr', 'de', 'tr']).optional() }).parse(req.body ?? {});
+    if (user.role !== 'admin' && !ctx.aiAllowed('analyze', user.id, 40)) throw new HttpError(429, 'ANALYZER_BUSY');
     const started = await startAnalysis(campaign, lang ?? (user.preferredLocale || 'ar'));
     return reply.code(202).send({ started });
   });

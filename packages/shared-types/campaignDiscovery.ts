@@ -27,7 +27,7 @@ export function extractLinks(text: string): string[] {
   const found = new Set<string>();
   const re = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|fb\.watch|x\.com|twitter\.com)\/[^\s<>"'()\[\]{}،,]+/gi;
   for (const m of (text ?? '').matchAll(re)) {
-    let raw = m[0].replace(/[.;:!?،)\]]+$/u, '');
+    let raw = m[0].slice(0, 500).replace(/[.;:!?،)\]]+$/u, '');
     if (!/^https?:\/\//i.test(raw)) raw = `https://${raw}`;
     try {
       const u = new URL(raw);

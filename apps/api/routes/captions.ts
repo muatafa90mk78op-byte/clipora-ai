@@ -3,6 +3,7 @@ import type { Readable } from 'node:stream';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import type { SessionUser } from '../sessions';
+import type { DailyCounter } from '../usageLimits';
 import type { Queryable } from '../jobsService';
 import { HttpError, loadOwnedProject } from '../projectAccess';
 import { loadCampaign } from '../../../packages/server-common/campaignStore';
@@ -13,6 +14,7 @@ import type { CaptionWriter } from '../../../workers/media-worker/captionWriter'
 export interface CaptionDeps {
   db: Queryable;
   requireUser: (req: FastifyRequest) => SessionUser;
+  aiAllowed: DailyCounter;
   openStream?: (key: string) => Promise<Readable>;
   captionWriter?: CaptionWriter;
 }
@@ -70,11 +72,11 @@ export function registerCaptionRoutes(app: FastifyInstance, deps: CaptionDeps) {
     '/api/projects/:id/clips/:clipId/caption/regenerate',
     { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } },
     async (req) => {
-      const { campaign, lang, clip } = await context(req);
+      const { user, campaign, lang, clip } = await context(req);
       let hook: string | null = clip.caption_hook;
       let body: string | null = clip.caption_body;
       let ai = false;
-      if (deps.captionWriter) {
+      if (deps.captionWriter && deps.aiAllowed('caption', user.id, 150)) {
         try {
           const before = clipCaptions(campaign, clip, lang).captions.instagram;
           const fresh = await deps.captionWriter.write({
