@@ -479,6 +479,16 @@ async function renderClipAsset(
         style: CAPTION_STYLES.includes(settings.captionStyle) ? settings.captionStyle : 'plain',
       }) : undefined;
 
+  // The user's own logo. Never on a campaign's reels: campaigns want the clip clean.
+  let logo: { path: string; corner: 'tr' | 'tl' } | undefined;
+  if (!campaign && ['tr', 'tl'].includes(settings.logo)) {
+    const png = (await db.query(`SELECT png FROM brand_logos WHERE user_id = $1`, [project.owner_user_id])).rows[0]?.png;
+    if (png) {
+      logo = { path: path.join(dir, 'logo.png'), corner: settings.logo };
+      await fs.writeFile(logo.path, png);
+    }
+  }
+
   const output = path.join(dir, `clip-${clip.id}.mp4`);
   const coverFile = path.join(dir, `clip-${clip.id}-cover.jpg`);
   const rendered = await renderClipMp4({
@@ -490,9 +500,10 @@ async function renderClipAsset(
     aspectRatio,
     preset: deps.ffmpegPreset,
     // Campaign: no frame or odd background, the speaker fills the screen.
-    framing: campaign ? 'fill' : ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
+    framing: campaign ? 'fill' : ['blur', 'fill', 'fit', 'split'].includes(settings.framing) ? settings.framing : 'fill',
     maxSide: qualitySide(settings.quality, deps.renderMaxSide),
     captions: captionsFor,
+    logo,
     cuts: cuts.length ? cutFilters(cuts) : undefined,
     coverPath: coverFile,
   });

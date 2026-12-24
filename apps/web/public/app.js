@@ -682,8 +682,49 @@ function captionStylePicker(font = 'sans', color = 'white', look = 'plain') {
 }
 
 function framingSelect(value) {
-  return h('select', {}, [['fill', 'framingFill'], ['blur', 'framingBlur'], ['fit', 'framingFit']]
+  return h('select', {}, [['fill', 'framingFill'], ['blur', 'framingBlur'], ['split', 'framingSplit'], ['fit', 'framingFit']]
     .map(([v, k]) => h('option', { value: v, text: t(k), selected: (value || 'fill') === v })));
+}
+
+const logoSelect = (value) => h('select', {}, [['tr', 'logoTR'], ['tl', 'logoTL'], ['off', 'logoOff']].map(([v, k]) => h('option', { value: v, text: t(k), selected: v === value })));
+
+/** Any picture the user picks, as a small PNG (empty edges trimmed, see-through parts kept). */
+async function logoPng(file) {
+  const img = await createImageBitmap(file).catch(() => { throw new Error('LOGO_INVALID'); });
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const draw = (sx, sy, sw, sh, side) => {
+    const k = Math.min(1, side / Math.max(sw, sh));
+    canvas.width = Math.max(8, Math.round(sw * k)); canvas.height = Math.max(8, Math.round(sh * k));
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  };
+  draw(0, 0, img.width, img.height, 400);
+  const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let x0 = width, y0 = height, x1 = -1, y1 = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 < 0) throw new Error('LOGO_INVALID');
+  const k = img.width / width;
+  for (const side of [600, 400, 240]) {
+    draw(x0 * k, y0 * k, (x1 - x0 + 1) * k, (y1 - y0 + 1) * k, side);
+    const png = canvas.toDataURL('image/png').split(',')[1];
+    if (png.length < 780_000) return png;
+  }
+  throw new Error('LOGO_INVALID');
+}
+
+/** The user's own logo for their reels. */
+function logoCard() {
+  const has = state.user.hasLogo;
+  const pick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sr-only', id: 'logo-file', onchange: async () => {
+    if (!pick.files[0]) return;
+    try { await api('/api/me/logo', { method: 'PUT', body: { png: await logoPng(pick.files[0]) } }); state.user.hasLogo = true; toast(`✓ ${t('saved')}`); renderSettings(); } catch (e) { fail(e); }
+  } });
+  return h('div', { class: 'card span-2 logo-card' },
+    h('div', { class: 'logo-view' }, has ? h('img', { src: `/api/me/logo?${Date.now()}`, alt: t('logoTitle') }) : icon('image')),
+    h('div', { class: 'logo-copy' }, h('h2', { text: t('logoTitle') }), h('p', { class: 'muted', text: t('logoSub') }),
+      h('div', { class: 'row' }, pick, h('label', { class: `btn sm${has ? ' secondary' : ''}`, for: 'logo-file', text: t(has ? 'logoChange' : 'logoPick') }),
+        has ? h('button', { class: 'btn ghost sm', type: 'button', text: t('logoRemove'), onclick: async () => {
+          try { await api('/api/me/logo', { method: 'DELETE' }); state.user.hasLogo = false; renderSettings(); } catch (e) { fail(e); }
+        } }) : null)));
 }
 
 /** Export quality, up to what the server can make (4K appears by itself on a stronger server). */
@@ -728,6 +769,7 @@ function newProjectCard() {
       for (const k of ['captions', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
       settings.tighten = d.tighten !== false;
       settings.captionStyle = d.captionStyle ?? 'highlight';
+      settings.logo = d.logo ?? (state.user?.hasLogo ? 'tr' : 'off');
       const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings } });
       location.hash = `#/p/${project.id}`;
     } catch (e) { fail(e); }
@@ -943,7 +985,7 @@ function scoreBars(b) {
 }
 
 /** The saved settings the API accepts (optionally only some keys), so a partial save never drops the others. */
-const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'captionStyle', 'framing', 'quality', 'autoExport', 'tighten', 'campaign'];
+const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'captionStyle', 'framing', 'quality', 'autoExport', 'tighten', 'logo', 'campaign'];
 const settingsFrom = (s, keys = SETTING_KEYS) => Object.fromEntries(keys.filter((k) => s[k] !== undefined && s[k] !== null).map((k) => [k, s[k]]));
 
 // ---------------- Campaign Mode ----------------
@@ -1504,6 +1546,7 @@ async function renderProject(id) {
     Object.entries(state.i18n.captionLanguages).map(([code, label]) => h('option', { value: code, text: label, selected: s.captionLanguage === code })));
   const framing = framingSelect(s.framing);
   const quality = qualitySelect(s.quality);
+  const logo = logoSelect(s.logo ?? 'off');
   const capStyle = captionStylePicker(s.captionFont, s.captionColor, s.captionStyle);
   const capBox = h('section', { class: 'cap-box', hidden: s.captions === false },
     h('div', { class: 'cap-box-head' }, h('span', { class: 'cap-box-ico' }, icon('palette')), h('div', {},
@@ -1516,7 +1559,7 @@ async function renderProject(id) {
     return {
       minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
       aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
-      ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, ...campaignSettings(),
+      ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, logo: logo.value, ...campaignSettings(),
     };
   }
   const saveOnly = h('button', { class: 'btn ghost sm', type: 'button', text: t('saveSettings'), disabled: busy, onclick: async () => {
@@ -1534,6 +1577,7 @@ async function renderProject(id) {
       h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), aspect),
       h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
       h('label', { class: 'field' }, h('span', { text: t('qualityLabel') }), quality),
+      state.user?.hasLogo ? h('label', { class: 'field' }, h('span', { text: t('logoPlace') }), logo) : null,
       h('label', { class: 'field' }, h('span', { text: t('outputLanguage') }), lang),
       h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
       campaignField ? h('div', { class: 'span-all' }, campaignField) : null),
@@ -2221,6 +2265,7 @@ function renderSettings() {
   const captions = h('input', { type: 'checkbox', id: 'def-captions', checked: d.captions !== false });
   const framing = framingSelect(d.framing);
   const quality = qualitySelect(d.quality);
+  const logo = logoSelect(d.logo ?? (state.user.hasLogo ? 'tr' : 'off'));
   const capStyle = captionStylePicker(d.captionFont, d.captionColor, d.captionStyle ?? 'highlight');
   const autoExport = h('input', { type: 'checkbox', id: 'def-auto', checked: d.autoExport !== false });
   const tighten = h('input', { type: 'checkbox', id: 'def-tighten', checked: d.tighten !== false });
@@ -2254,6 +2299,7 @@ function renderSettings() {
         h('label', { class: 'check', for: 'dhikr-on', style: 'margin-top:16px' },
           h('input', { type: 'checkbox', id: 'dhikr-on', checked: dhikrOn(), onchange: (ev) => localStorage.setItem('clipora.dhikr', ev.target.checked ? 'on' : 'off') }),
           h('span', { text: t('dhikrToggle') }))),
+      logoCard(),
       h('div', { class: 'card span-2' },
         h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '✂️' }),
           h('div', {}, h('h2', { text: t('clipDefaults') }), h('div', { class: 'sub', text: t('clipDefaultsSub') })))),
@@ -2265,13 +2311,14 @@ function renderSettings() {
           h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
           h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
           h('label', { class: 'field' }, h('span', { text: t('qualityLabel') }), quality),
+          state.user.hasLogo ? h('label', { class: 'field' }, h('span', { text: t('logoPlace') }), logo) : null,
           capStyle.el),
         h('div', { class: 'stack', style: 'margin:16px 0; gap:10px' },
           h('label', { class: 'check', for: 'def-captions' }, captions, h('span', { text: t('captionsOn') })),
           h('label', { class: 'check', for: 'def-tighten' }, tighten, h('span', { text: t('tightenOn') })),
           h('label', { class: 'check', for: 'def-auto' }, autoExport, h('span', { text: t('autoExportOn') }))),
         h('button', { class: 'btn', type: 'button', text: t('saveSettings'), onclick: () => {
-          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked };
+          const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, ...(state.user.hasLogo ? { logo: logo.value } : {}) };
           if (!(v.maxDuration > v.minDuration)) return toast(t('err_VALIDATION_FAILED'), true);
           localStorage.setItem('clipora.defaults', JSON.stringify(v)); toast(`✓ ${t('saved')}`);
         } }))));

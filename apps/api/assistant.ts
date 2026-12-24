@@ -54,6 +54,7 @@ export function systemPrompt(ctx: AssistantContext): string {
     `- Captions can be translated into 40 languages (caption language, in the project's settings). The voice itself is not dubbed.`,
     `- "Edit reel" on each reel: move its start and end, correct the words on the video, then export again. It works while the original video is still kept.`,
     `- Caption motion (project settings): light up each word, one word at a time, or still. SRT and VTT subtitle files can be downloaded from each exported reel.`,
+    `- Settings has "Your logo on your reels": the user uploads their own logo and picks a top corner. The framing choice "Two people" shows two podcast speakers one above the other.`,
     `- "Cut long pauses" in the project's settings removes dead air from inside each reel.`,
     ``,
     `About the site (answer these directly when asked):`,

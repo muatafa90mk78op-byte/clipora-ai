@@ -56,14 +56,17 @@ export async function renderClipMp4(params: {
   endSeconds: number;
   aspectRatio: '9:16' | '16:9' | '1:1' | '4:5';
   preset?: string;
-  /** How a video of another shape fills the frame: blurred copy behind it (default), crop to fill, or black bars. */
-  framing?: 'blur' | 'fill' | 'fit';
+  /** How a video of another shape fills the frame: blurred copy behind it (default), crop to fill,
+   *  black bars, or two people one above the other (shots with one person are cropped to fill). */
+  framing?: 'blur' | 'fill' | 'fit' | 'split';
   /** Longest output side in pixels (smaller renders much faster on small machines). */
   maxSide?: number;
   /** Builds ASS subtitle text for the output size; when given, captions are burned into the video. */
   captions?: (width: number, height: number) => string | null;
   /** Filters that take dead air out of the middle of the clip (see speechCleanup.ts). */
   cuts?: { video: string; audio: string };
+  /** The user's own logo (a PNG) in a top corner. */
+  logo?: { path: string; corner: 'tr' | 'tl' };
   /** When given, a JPEG cover is written here: the most typical frame of the reel's opening, same framing, no captions. */
   coverPath?: string;
 }): Promise<{ cover: boolean }> {
@@ -71,12 +74,13 @@ export async function renderClipMp4(params: {
   if (duration <= 0 || duration > 600) throw new Error('INVALID_CLIP_DURATION');
 
   const dims = outputDimensions(params.aspectRatio, params.maxSide);
-  const framing = params.framing ?? 'fill';
+  // Two people one above the other only makes sense in a tall frame.
+  const framing = params.framing === 'split' && dims.h <= dims.w ? 'fill' : params.framing ?? 'fill';
   // For crop-to-fill, follow the person on screen shot by shot: after every camera cut the crop moves to whoever is
   // in the new shot, so nobody is left half outside the frame.
   const focus =
-    framing === 'fill'
-      ? await detectCropTrack(params.inputPath, params.startSeconds, duration, dims.w / dims.h).catch(() => 0.5)
+    framing === 'fill' || framing === 'split'
+      ? await detectCropTrack(params.inputPath, params.startSeconds, duration, dims.w / dims.h, framing === 'split').catch(() => 0.5)
       : 0.5;
   let vfFilter = framingFilter(framing, dims.w, dims.h, focus);
   const framedOnly = vfFilter;
@@ -90,6 +94,8 @@ export async function renderClipMp4(params: {
     // fontsdir: the caption fonts shipped with the app (Ruqaa, Amiri, Lalezar…); system fonts still work too.
     vfFilter += `,ass=${assPath}${/^[A-Za-z0-9_\/.-]+$/.test(CAPTION_FONTS_DIR) ? `:fontsdir=${CAPTION_FONTS_DIR}` : ''}`;
   }
+
+  if (params.logo) vfFilter += logoFilter(params.logo, dims.w, dims.h);
 
   try {
     await execFileAsync(
@@ -178,8 +184,40 @@ export function outputDimensions(aspectRatio: '9:16' | '16:9' | '1:1' | '4:5', m
 /** Light sharpening of brightness only: gives back the edge that enlarging takes away, without halos. */
 const SHARPEN = 'unsharp=5:5:0.4:5:5:0';
 
+/** Puts a logo in a top corner, below the strip the apps cover with their own buttons. */
+export function logoFilter(logo: { path: string; corner: 'tr' | 'tl' }, w: number, h: number): string {
+  if (!/^[A-Za-z0-9_\/.-]+$/.test(logo.path)) throw new Error('UNSAFE_WORKDIR_PATH');
+  const boxW = even(w * 0.22), boxH = even(Math.min(w, h) * 0.16), side = Math.round(w * 0.05), top = Math.round(h * (h > w * 1.5 ? 0.08 : 0.05));
+  return `[vl];movie=filename=${logo.path}:f=png_pipe,format=rgba,scale=${boxW}:${boxH}:force_original_aspect_ratio=decrease:flags=lanczos[lg];[vl][lg]overlay=${logo.corner === 'tl' ? side : `W-w-${side}`}:${top}`;
+}
+
+/** Share of the picture's width that each person gets when two are shown one above the other. */
+const PAIR_WIDTH = 0.48;
+
+/** A value per camera shot, as an ffmpeg expression over t. */
+function perShot(shots: CropShot[], value: (s: CropShot) => string): string {
+  let x = value(shots[shots.length - 1]);
+  for (let k = shots.length - 2; k >= 0; k--) x = `if(lt(t,${shots[k + 1].start.toFixed(3)}),${value(shots[k])},${x})`;
+  return x;
+}
+
 /** ffmpeg video filter that places any input into a w×h frame. */
-export function framingFilter(framing: 'blur' | 'fill' | 'fit', w: number, h: number, focus: number | CropShot[] = 0.5): string {
+export function framingFilter(framing: 'blur' | 'fill' | 'fit' | 'split', w: number, h: number, focus: number | CropShot[] = 0.5): string {
+  if (framing === 'split') {
+    const shots = Array.isArray(focus) ? focus : [];
+    const fill = framingFilter('fill', w, h, focus);
+    if (!shots.some((s) => s.pair)) return fill;
+    const half = even(h / 2);
+    const person = (i: 0 | 1) => {
+      const x = perShot(shots, (s) => `max(0,min(iw-ow,iw*${(s.pair?.[i] ?? 0.5).toFixed(4)}-ow/2))`);
+      return `crop=w='trunc(min(iw*${PAIR_WIDTH},ih*${w}/${half})/2)*2':h='trunc(ow*${half}/${w}/2)*2':x='${x}':y='(ih-oh)*0.3',scale=${w}:${half}:flags=lanczos,${SHARPEN},setsar=1`;
+    };
+    const stack = (from: string, out: string) => `[${from}]split=2[pa][pb];[pa]${person(0)}[pc];[pb]${person(1)}[pd];[pc][pd]vstack,scale=${w}:${h},setsar=1${out}`;
+    if (shots.every((s) => s.pair)) return `null[pi];${stack('pi', '')}`;
+    // Shots with one person fill the frame; the pair is laid over them only while two people are on screen.
+    const on = shots.flatMap((s, i) => (s.pair ? [`gte(t,${s.start.toFixed(3)})*lt(t,${(shots[i + 1]?.start ?? 1e6).toFixed(3)})`] : [])).join('+');
+    return `split=2[pi][pf];[pf]${fill}[base];${stack('pi', '[two]')};[base][two]overlay=0:0:enable='${on}',format=yuv420p`;
+  }
   if (framing === 'fill') {
     const fx = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0.5)).toFixed(4);
     // Centre the crop on the focus (0 = left edge, 1 = right edge), kept inside the frame.
@@ -255,13 +293,15 @@ const SAMPLE_H = 108;
 export interface CropShot {
   start: number;
   focus: number;
+  /** Where two people sit side by side in this shot (left one, right one), when asked for and seen. */
+  pair?: [number, number];
 }
 
 /**
  * Crop positions for every camera shot of the clip. Samples small grey frames (up to 10 a second), splits them at
  * camera cuts and finds the person in each shot, so a cut to another speaker or angle moves the crop with it.
  */
-export async function detectCropTrack(inputPath: string, startSeconds: number, durationSeconds: number, outAspect: number): Promise<CropShot[]> {
+export async function detectCropTrack(inputPath: string, startSeconds: number, durationSeconds: number, outAspect: number, pairs = false): Promise<CropShot[]> {
   const fps = Math.min(10, Math.max(0.5, 600 / Math.max(1, durationSeconds)));
   const { stdout } = await execFileAsync(
     'ffmpeg',
@@ -279,7 +319,7 @@ export async function detectCropTrack(inputPath: string, startSeconds: number, d
   );
   const probe = await probeMediaFile(inputPath).catch(() => null);
   const srcAspect = probe && probe.width > 0 && probe.height > 0 ? probe.width / probe.height : 16 / 9;
-  return cropTrackFromFrames(stdout as Buffer, SAMPLE_W, SAMPLE_H, fps, Math.min(1, outAspect / srcAspect));
+  return cropTrackFromFrames(stdout as Buffer, SAMPLE_W, SAMPLE_H, fps, Math.min(1, outAspect / srcAspect), pairs);
 }
 
 /** Shortest shot (seconds) that gets its own crop; shorter flashes keep the neighbouring shot's position. */
@@ -288,49 +328,89 @@ const MIN_SHOT_SECONDS = 0.6;
 const MAX_SHOTS = 40;
 
 /** Pure part of detectCropTrack, separated for testing. */
-export function cropTrackFromFrames(raw: Buffer, w: number, h: number, fps: number, cropFraction: number): CropShot[] {
+export function cropTrackFromFrames(raw: Buffer, w: number, h: number, fps: number, cropFraction: number, pairs = false): CropShot[] {
   const frameSize = w * h;
   const frames = Math.floor(raw.length / frameSize);
   if (frames < 2 || cropFraction >= 0.999) return [{ start: 0, focus: 0.5 }];
 
   // Mean picture change between consecutive frames; a camera cut changes most of the picture at once.
-  const diff: number[] = [];
+  const diff: number[] = [], changed: number[] = [];
   for (let k = 1; k < frames; k++) {
     const a = (k - 1) * frameSize, b = k * frameSize;
-    let sum = 0;
-    for (let i = 0; i < frameSize; i += 2) sum += Math.abs(raw[b + i] - raw[a + i]);
+    let sum = 0, moved = 0;
+    for (let i = 0; i < frameSize; i += 2) { const d = Math.abs(raw[b + i] - raw[a + i]); sum += d; if (d > 25) moved++; }
     diff.push(sum / (frameSize / 2));
+    changed.push(moved / (frameSize / 2));
   }
   const sorted = [...diff].sort((x, y) => x - y);
   const median = sorted[Math.floor(sorted.length / 2)];
-  const isCut = (d: number) => d > Math.max(18, median * 3.5);
+  // Second case: a cut inside one studio, where the wall behind both shots is the same. Less of the picture changes,
+  // but it changes in one single step, with calm frames on both sides.
+  const isCut = (i: number) => {
+    const d = diff[i];
+    if (d > Math.max(18, median * 3.5)) return true;
+    return d > Math.max(7, median * 5) && changed[i] > 0.1 && d > 3 * Math.max(diff[i - 1] ?? 0, diff[i + 1] ?? 0);
+  };
 
   // Shot boundaries as frame indexes; very short shots are merged into the previous one.
   const minFrames = Math.max(2, Math.round(MIN_SHOT_SECONDS * fps));
   const starts = [0];
   for (let k = 1; k < frames; k++) {
-    if (isCut(diff[k - 1]) && k - starts[starts.length - 1] >= minFrames) starts.push(k);
+    if (isCut(k - 1) && k - starts[starts.length - 1] >= minFrames) starts.push(k);
   }
   if (starts.length > 1 && frames - starts[starts.length - 1] < minFrames) starts.pop();
 
   const whole = subjectCenterFromFrames(raw, w, h, cropFraction);
-  if (starts.length === 1) return [{ start: 0, focus: whole }];
+  if (starts.length === 1) return [{ start: 0, focus: whole, ...(pairs ? pairOf(raw, w, h) : {}) }];
 
   const shots: CropShot[] = starts.map((s, i) => {
     const end = i + 1 < starts.length ? starts[i + 1] : frames;
     const part = raw.subarray(s * frameSize, end * frameSize);
     const focus = end - s >= 2 ? subjectCenterFromFrames(part, w, h, cropFraction, whole) : whole;
     // Switch half a sample before the first frame of the new shot: the cut happened between the two samples.
-    return { start: i === 0 ? 0 : Math.max(0, (s - 0.5) / fps), focus };
+    return { start: i === 0 ? 0 : Math.max(0, (s - 0.5) / fps), focus, ...(pairs ? pairOf(part, w, h) : {}) };
   });
   // Neighbouring shots that sit in the same place (e.g. a cut between two angles of one wide shot) need no jump.
   const merged: CropShot[] = [];
   for (const shot of shots) {
     const prev = merged[merged.length - 1];
-    if (prev && Math.abs(prev.focus - shot.focus) < 0.03) continue;
+    if (prev && Math.abs(prev.focus - shot.focus) < 0.03 && samePair(prev.pair, shot.pair)) continue;
     merged.push(shot);
   }
   return merged.slice(0, MAX_SHOTS);
+}
+
+const samePair = (a?: [number, number], b?: [number, number]) => (!a && !b) || Boolean(a && b && Math.abs(a[0] - b[0]) < 0.03 && Math.abs(a[1] - b[1]) < 0.03);
+
+/**
+ * Two people side by side? Looks at where the picture moves and where it has detail (someone listening barely moves).
+ * Both sides must be busy and the middle quiet; a single person in the middle is never split in two.
+ */
+export function pairOf(raw: Buffer, w: number, h: number): { pair?: [number, number] } {
+  const frameSize = w * h, frames = Math.floor(raw.length / frameSize);
+  if (frames < 1) return {};
+  const moves = new Float64Array(w), detail = new Float64Array(w);
+  const step = Math.max(1, Math.floor(frames / 30));
+  for (let k = 0; k < frames; k += step) {
+    const a = k * frameSize, b = Math.min(frames - 1, k + 1) * frameSize;
+    for (let y = 0; y < h; y += 2) for (let x = 1; x < w; x++) {
+      const g = Math.abs(raw[a + y * w + x] - raw[a + y * w + x - 1]), d = Math.abs(raw[b + y * w + x] - raw[a + y * w + x]);
+      if (g > 12) detail[x] += g;
+      if (d > 12) moves[x] += d;
+    }
+  }
+  const total = (v: Float64Array) => v.reduce((s, n) => s + n, 0);
+  const mt = total(moves), dt = total(detail);
+  if (dt <= 0) return {};
+  const e = detail.map((v, x) => (2 * v) / dt + (mt > 0 ? moves[x] / mt : 0));
+  const sum = (a: number, b: number) => { let s = 0; for (let x = Math.round(a * w); x < Math.round(b * w); x++) s += e[x]; return s; };
+  // Something on each side must move, even a little: a plant or a shelf is not a second person.
+  const still = (a: number, b: number) => { let s = 0; for (let x = Math.round(a * w); x < Math.round(b * w); x++) s += moves[x]; return s < 0.02 * mt; };
+  if (mt <= 0 || still(0, 0.45) || still(0.55, 1)) return {};
+  const left = sum(0, 0.45), right = sum(0.55, 1), middle = sum(0.45, 0.55);
+  if (Math.min(left, right) < 0.35 * Math.max(left, right) || middle / 0.1 > 0.6 * ((left + right) / 0.9)) return {};
+  const centre = (a: number, b: number) => { let s = 0, m = 0; for (let x = Math.round(a * w); x < Math.round(b * w); x++) { s += e[x]; m += e[x] * (x + 0.5); } return m / s / w; };
+  return { pair: [centre(0, 0.45), centre(0.55, 1)] };
 }
 
 /**

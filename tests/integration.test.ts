@@ -964,6 +964,17 @@ suite('integration: API + media pipeline', () => {
     const [from, to] = [ed.start + 1, ed.start + 9];
     const kept = ed.cues.filter((c: any) => c.end > from && c.start < to).map((c: any, i: number) => (i === 0 ? { ...c, text: 'كلمة <b>مصحّحة</b>' } : c));
     expect((await put({ start: from, end: to, cues: kept })).statusCode).toBe(200);
+    // The user's own logo: kept per user, and drawn on the next export.
+    const logoFile = path.join(storageDir, 'logo.png');
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=200x100', '-frames:v', '1', logoFile]);
+    const logoPng = (await fs.readFile(logoFile)).toString('base64');
+    expect((await app.inject({ method: 'PUT', url: '/api/me/logo', headers: alice, payload: { png: Buffer.from('nope'.repeat(40)).toString('base64') } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: '/api/me/logo', payload: { png: logoPng } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'PUT', url: '/api/me/logo', headers: alice, payload: { png: logoPng } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/me/logo', headers: bobEd })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/me/logo', headers: alice })).headers['content-type']).toBe('image/png');
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: alice })).json().user.hasLogo).toBe(true);
+    await pool.query(`UPDATE projects SET settings_json = settings_json || '{"logo":"tl"}' WHERE id = $1`, [id]);
     detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
     expect(detail.clips[0].renders.every((r: any) => r.stale)).toBe(true);
     const redo = await app.inject({ method: 'POST', url: `${editUrl}/render`, headers: alice, payload: { aspectRatio: '9:16' } });
@@ -973,6 +984,9 @@ suite('integration: API + media pipeline', () => {
     const redone = detail.clips[0].renders.find((r: any) => r.aspectRatio === '9:16');
     expect(redone).toMatchObject({ stale: false, subtitles: true });
     expect(Math.abs(Number(redone.durationSeconds) - 8)).toBeLessThan(0.3);
+    const dot = execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(storageDir, `projects/${id}/clips/${clipId}-9x16.mp4`), '-frames:v', '1', '-vf', 'crop=8:8:36:66,scale=1:1,format=rgb24', '-f', 'rawvideo', '-']);
+    expect(dot[0]).toBeGreaterThan(200); // the red logo, in the top left corner
+    expect(dot[1]).toBeLessThan(60);
     const srt = await app.inject({ method: 'GET', url: `${editUrl}/subtitles?aspectRatio=9:16&format=srt`, headers: alice });
     expect(srt.headers['content-disposition']).toContain('.srt');
     expect(srt.body).toMatch(/^1\r\n00:00:00,000 --> /);

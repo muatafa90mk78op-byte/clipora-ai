@@ -2153,3 +2153,12 @@ html:not([lang^="ar"]) .wm-ar { display: none; } html:not([lang^="ar"]) .wm-lati
 .cap-preview[data-look=highlight] .lit { color: #ffd23f; } .cap-preview[data-look=highlight][data-color=black] .lit { color: #0f766e; }
 .cap-preview[data-look=single] span span:not(.lit) { display: none; } .cap-preview[data-look=single] .lit { font-size: 1.35em; }
 @media (max-width: 760px) { .editor { padding: 18px 16px; } .ed-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; } .ed-lines { max-height: none; } .ed-foot { bottom: -18px; margin: 0 -16px -18px; padding: 12px 16px; } .ed-foot .btn { flex: 1 1 auto; } .ed-sides { gap: 14px; } }
+
+/* the user's own logo (settings) */
+.logo-card { display: flex; gap: 24px; align-items: center; }
+.logo-view { flex: none; width: 128px; height: 96px; display: grid; place-items: center; border-radius: 16px; border: 1px solid var(--line); background: repeating-conic-gradient(#8a9a97 0 25%, #a9b7b4 0 50%) 0 0 / 16px 16px; color: #fff; }
+.logo-view img { max-width: 104px; max-height: 72px; } .logo-view svg { width: 32px; height: 32px; }
+.logo-copy { display: grid; gap: 8px; } .logo-copy h2, .logo-copy p { margin: 0; } .logo-copy .row { flex-wrap: wrap; margin-top: 8px; }
+.logo-card .sr-only:focus-visible + .btn { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 560px) { .logo-card { flex-direction: column; align-items: flex-start; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

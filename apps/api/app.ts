@@ -18,6 +18,7 @@ import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValid
 import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
 import { registerCaptionRoutes } from './routes/captions';
 import { registerEditorRoutes } from './routes/editor';
+import { registerLogoRoutes } from './routes/logo';
 import type { CaptionWriter } from '../../workers/media-worker/captionWriter';
 import type { CampaignAnalyzer } from '../../workers/media-worker/campaignAnalyzer';
 import { isCampaignId, loadCampaign } from '../../packages/server-common/campaignStore';
@@ -102,7 +103,7 @@ const SettingsSchema = z
     captionColor: z.enum(['white', 'black']).default('white'),
     // plain line, the word being said lit up, or one big word at a time
     captionStyle: z.enum(['plain', 'highlight', 'single']).default('plain'),
-    framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
+    framing: z.enum(['blur', 'fill', 'fit', 'split']).default('fill'),
     // Export quality: 720p, Full HD, or 4K where the server is strong enough (otherwise the server's best is used).
     quality: z.enum(['720', '1080', '2160']).default('1080'),
     hookTitle: z.boolean().default(false), // kept for old saved settings; nothing is drawn over the video
@@ -112,6 +113,8 @@ const SettingsSchema = z
     autoExport: z.boolean().default(true),
     // Take long pauses out of the middle of each reel.
     tighten: z.boolean().default(false),
+    // The user's own logo on the reel (never ours): off, or the top corner it sits in.
+    logo: z.enum(['off', 'tr', 'tl']).default('off'),
   })
   .strict()
   .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });
@@ -406,10 +409,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           )
         ).rows[0];
     const feedbackGiven = Boolean(fb.given);
+    const hasLogo = (await db.query(`SELECT 1 FROM brand_logos WHERE user_id = $1`, [user.id])).rows.length > 0;
     return {
       user: {
         ...user,
         isOwner: owner,
+        hasLogo,
         access: {
           limited,
           ended: limited && msLeft! <= 0,
@@ -1334,6 +1339,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // ---------- Campaign Mode: saved campaigns, linked social accounts, publishing ----------
   registerCampaignRoutes(app, { db, requireUser, aiAllowed, analyzer: deps.campaignAnalyzer });
   registerCaptionRoutes(app, { db, requireUser, aiAllowed, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
+  registerLogoRoutes(app, { db, requireUser });
   registerEditorRoutes(app, { db, requireUser, assertEditable, presignDownload: deps.storage.presignDownload });
   registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
 
