@@ -16,6 +16,8 @@ import { checkSource, findForbiddenWords } from '../../packages/shared-types/cam
 import { loadCampaign, type CampaignRow } from '../../packages/server-common/campaignStore';
 import { cookiesExpired, isVideoGone, type DownloadedSource } from './sourceDownloader';
 import { PLAN_RULES, planOf } from '../../packages/server-common/plans';
+import { CAPTION_LANGUAGES } from '../../packages/shared-types/captionLanguages';
+import { cutFilters, cutTotal, findPauses, planCuts, shiftCues, type Cut } from './speechCleanup';
 import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
 import { buildAssSubtitles, buildCaptionCues, CAPTION_FONTS } from './captions';
 import type { CaptionTranslator } from './captionTranslator';
@@ -50,6 +52,7 @@ export interface WorkerDeps {
   renderMaxSide?: number;
   /** Seconds of silence at a clip's start (tests replace it). */
   leadingSilence?(inputPath: string, startSeconds: number): Promise<number>;
+  findPauses?(inputPath: string, startSeconds: number, durationSeconds: number): Promise<Cut[]>;
   /** Short alert to the owner's phone (no personal data). */
   notifyOwner?(text: string): Promise<void>;
 }
@@ -98,8 +101,8 @@ async function updateCampaignCheck(db: Queryable, projectId: string, campaign: C
 export function spokenLanguageCode(language: unknown): string | undefined {
   if (typeof language !== 'string') return undefined;
   const l = language.trim().toLowerCase();
-  const names: Record<string, string> = { arabic: 'ar', english: 'en', spanish: 'es', french: 'fr', german: 'de', turkish: 'tr' };
-  return names[l] ?? (/^[a-z]{2}$/.test(l) ? l : undefined);
+  const known = Object.entries(CAPTION_LANGUAGES).find(([, v]) => v.name.toLowerCase().split(' (')[0] === l)?.[0] ?? { portuguese: 'pt', chinese: 'zh', tagalog: 'tl' }[l];
+  return known ?? (/^[a-z]{2}$/.test(l) ? l : undefined);
 }
 
 async function setJob(db: Queryable, jobId: string, fields: { status?: string; progress?: number; errorCode?: string | null }) {
@@ -408,12 +411,18 @@ async function renderClipAsset(
   const lead = await (deps.leadingSilence ?? leadingSilence)(input, start).catch(() => 0);
   const shortest = Math.max(5, campaign?.min_duration ?? 0, campaign?.preset === ALI_CAMPAIGN ? CAMPAIGN_MIN_CLIP_SECONDS : 0);
   if (lead >= 0.15 && end - start - lead >= shortest) start += lead;
+  // Dead air in the middle of the reel is cut too. Never for a campaign: its rules may ask for the clip as it was said.
+  const cuts = settings.tighten === true && !campaign
+    ? planCuts(await (deps.findPauses ?? findPauses)(input, start, end - start).catch(() => [] as Cut[]), end - start, Math.max(shortest, Math.min(end - start, Number(settings.minDuration) || 0)))
+    : [];
+  const length = end - start - cutTotal(cuts);
   // No text is drawn over the picture: the reel itself opens on the strong line, and the speaker stays fully visible.
   const hook: string | undefined = undefined;
 
   // Burned-in captions (on unless the project turned them off), from the stored transcript.
   let captionsFor: ((w: number, h: number) => string | null) | undefined;
   let cues: ReturnType<typeof buildCaptionCues> = [];
+  let cueLanguage: string | undefined;
   if (settings.captions !== false) {
     const tr = await db.query(`SELECT segments, language FROM transcripts WHERE project_id = $1`, [project.id]);
     // Words are timed from the clip's own start, then moved with the cut, so trimming silence never drops the first word.
@@ -422,6 +431,7 @@ async function renderClipAsset(
       .filter((c) => c.end > 0.05);
     const target = settings.captionLanguage;
     const spoken = spokenLanguageCode(tr.rows[0]?.language);
+    cueLanguage = spoken;
     const translating = Boolean(target && target !== 'original' && target !== spoken);
     // Speech recognition mishears words (especially in dialects): proofread the spoken-language captions first.
     if (cues.length && deps.captionTranslator?.proofread) {
@@ -436,16 +446,19 @@ async function renderClipAsset(
       try {
         const lines = await deps.captionTranslator.translate(cues.map((c) => c.text), target);
         cues = cues.map((c, i) => ({ ...c, text: lines[i] || c.text }));
+        cueLanguage = target;
       } catch (err) {
         // A failed translation should not lose the export: fall back to the spoken-language captions.
         console.error(`caption translation failed for clip ${clip.id}: ${(err as Error).message}`);
       }
     }
   }
+  if (cuts.length) cues = shiftCues(cues, cuts);
   if (cues.length || hook) captionsFor = (w, h) =>
       buildAssSubtitles(cues, w, h, {
         hook,
-        durationSeconds: end - start,
+        durationSeconds: length,
+        language: cueLanguage,
         font: settings.captionFont in CAPTION_FONTS ? settings.captionFont : 'sans',
         color: settings.captionColor === 'black' ? 'black' : 'white',
       });
@@ -464,11 +477,12 @@ async function renderClipAsset(
     framing: campaign ? 'fill' : ['blur', 'fill', 'fit'].includes(settings.framing) ? settings.framing : 'fill',
     maxSide: qualitySide(settings.quality, deps.renderMaxSide),
     captions: captionsFor,
+    cuts: cuts.length ? cutFilters(cuts) : undefined,
     coverPath: coverFile,
   });
 
   const probe = await probeMediaFile(output);
-  if (Math.abs(probe.durationSeconds - (end - start)) > 1.5) throw new Error('RENDER_DURATION_MISMATCH');
+  if (Math.abs(probe.durationSeconds - length) > 1.5) throw new Error('RENDER_DURATION_MISMATCH');
 
   const checksum = await sha256File(output);
   const key = `projects/${project.id}/clips/${clip.id}-${aspectRatio.replace(':', 'x')}.mp4`;

@@ -1,0 +1,71 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { childEnv } from '../../packages/server-common/childEnv';
+import { safeInput } from './mediaPipeline';
+import type { CaptionCue } from './captions';
+
+const execFileAsync = promisify(execFile);
+
+/** A stretch of the clip (seconds from its start) that is taken out. */
+export interface Cut { from: number; to: number }
+
+/** Shorter pauses are how people talk; only dead air is removed, and a short breath is always left. */
+const MIN_PAUSE = 0.7;
+const BREATH = 0.15;
+const MAX_CUTS = 25;
+
+/** Finds the silent stretches inside a clip with ffmpeg's silence detector. */
+export async function findPauses(inputPath: string, startSeconds: number, durationSeconds: number): Promise<Cut[]> {
+  const { stderr } = await execFileAsync(
+    'ffmpeg',
+    ['-hide_banner', '-nostats', '-ss', startSeconds.toFixed(3), '-t', durationSeconds.toFixed(3), ...safeInput(inputPath), '-vn', '-af', `silencedetect=noise=-35dB:d=${MIN_PAUSE}`, '-f', 'null', '-'],
+    { env: childEnv(), timeout: 2 * 60_000, maxBuffer: 4 * 1024 * 1024 }
+  );
+  return parsePauses(stderr);
+}
+
+export function parsePauses(log: string): Cut[] {
+  const out: Cut[] = [];
+  let from: number | null = null;
+  for (const m of log.matchAll(/silence_(start|end):\s*(-?[\d.]+)/g)) {
+    if (m[1] === 'start') from = Math.max(0, Number(m[2]));
+    else if (from !== null) { out.push({ from, to: Number(m[2]) }); from = null; }
+  }
+  return out; // a silence still open at the end is the clip's own ending and stays
+}
+
+/** What to take out: the middle of each pause, longest first, never making the reel shorter than `shortest` seconds. */
+export function planCuts(pauses: Cut[], duration: number, shortest: number): Cut[] {
+  let spare = duration - shortest;
+  const chosen: Cut[] = [];
+  const candidates = pauses
+    .map((p) => ({ from: p.from + BREATH, to: Math.min(duration, p.to) - BREATH }))
+    .filter((c) => c.to - c.from >= 0.3)
+    .sort((a, b) => b.to - b.from - (a.to - a.from));
+  for (const c of candidates) {
+    if (chosen.length >= MAX_CUTS) break;
+    if (c.to - c.from > spare) continue;
+    spare -= c.to - c.from;
+    chosen.push(c);
+  }
+  return chosen.sort((a, b) => a.from - b.from);
+}
+
+export const cutTotal = (cuts: Cut[]) => cuts.reduce((n, c) => n + c.to - c.from, 0);
+
+/** Where a moment of the original clip lands after the cuts. */
+export const shiftTime = (t: number, cuts: Cut[]) => t - cuts.reduce((n, c) => n + Math.max(0, Math.min(t, c.to) - c.from), 0);
+
+export const shiftCues = (cues: CaptionCue[], cuts: Cut[]): CaptionCue[] =>
+  cues.map((c) => ({ ...c, start: shiftTime(c.start, cuts), end: shiftTime(c.end, cuts) })).filter((c) => c.end - c.start > 0.05);
+
+/** ffmpeg filters that drop the cuts and close the gaps, keeping picture and sound together. */
+export function cutFilters(cuts: Cut[]): { video: string; audio: string } {
+  const n = (v: number) => v.toFixed(3);
+  const drop = cuts.map((c) => `gte(t,${n(c.from)})*lt(t,${n(c.to)})`).join('+');
+  const gone = cuts.map((c) => `gte(T,${n(c.to)})*${n(c.to - c.from)}`).join('+');
+  return {
+    video: `select='not(${drop})',setpts='PTS-(${gone})/TB'`,
+    audio: `aselect='not(${drop})',asetpts='PTS-(${gone})/TB',aresample=async=1`,
+  };
+}

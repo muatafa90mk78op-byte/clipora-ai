@@ -22,6 +22,7 @@ import type { CampaignAnalyzer } from '../../workers/media-worker/campaignAnalyz
 import { isCampaignId, loadCampaign } from '../../packages/server-common/campaignStore';
 import { registerCampaignRoutes } from './routes/campaigns';
 import { registerSocialRoutes, type SocialDeps } from './routes/social';
+import { CAPTION_LANGUAGES, CAPTION_LANGUAGE_CODES } from '../../packages/shared-types/captionLanguages';
 import type { AppConfig } from '../../packages/server-common/config';
 import type { VerifiedGoogleProfile } from './authGoogle';
 import {
@@ -95,7 +96,7 @@ const SettingsSchema = z
     outputLanguage: z.enum(LOCALES).optional(),
     aspectRatio: z.enum(ASPECT_RATIOS).default('9:16'),
     captions: z.boolean().default(true),
-    captionLanguage: z.enum(['original', ...LOCALES]).default('original'),
+    captionLanguage: z.enum(['original', ...CAPTION_LANGUAGE_CODES]).default('original'),
     captionFont: z.enum(['sans', 'ruqaa', 'kufi', 'amiri', 'bold']).default('sans'),
     captionColor: z.enum(['white', 'black']).default('white'),
     framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
@@ -106,6 +107,8 @@ const SettingsSchema = z
     campaign: z.string().max(40).default('none'),
     osoulyWatermark: z.boolean().optional(), // first campaign version; ignored
     autoExport: z.boolean().default(true),
+    // Take long pauses out of the middle of each reel.
+    tighten: z.boolean().default(false),
   })
   .strict()
   .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });
@@ -220,7 +223,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.get('/api/health', async () => ({ ok: true }));
 
   // The translations only change with a deploy: an ETag lets browsers reuse their copy (304, no body).
-  const i18nBody = JSON.stringify({ locales: LOCALE_CONFIG, dictionary: UI_DICTIONARY });
+  const i18nBody = JSON.stringify({ locales: LOCALE_CONFIG, captionLanguages: Object.fromEntries(CAPTION_LANGUAGE_CODES.map((c) => [c, CAPTION_LANGUAGES[c].label])), dictionary: UI_DICTIONARY });
   const i18nTag = `"${crypto.createHash('sha256').update(i18nBody).digest('hex').slice(0, 16)}"`;
   app.get('/api/i18n', async (req, reply) => {
     reply.header('ETag', i18nTag).header('Cache-Control', 'public, max-age=300, must-revalidate');

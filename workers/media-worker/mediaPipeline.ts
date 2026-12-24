@@ -12,7 +12,7 @@ const execFileAsync = promisify(execFile);
  * a crafted "video" that is really a playlist could otherwise make ffmpeg read local files or fetch URLs.
  */
 export const INPUT_FORMAT_WHITELIST = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,flv,asf,mp3,wav';
-const safeInput = (filePath: string) => ['-format_whitelist', INPUT_FORMAT_WHITELIST, '-i', filePath];
+export const safeInput = (filePath: string) => ['-format_whitelist', INPUT_FORMAT_WHITELIST, '-i', filePath];
 
 export interface ProbeResult {
   durationSeconds: number;
@@ -62,6 +62,8 @@ export async function renderClipMp4(params: {
   maxSide?: number;
   /** Builds ASS subtitle text for the output size; when given, captions are burned into the video. */
   captions?: (width: number, height: number) => string | null;
+  /** Filters that take dead air out of the middle of the clip (see speechCleanup.ts). */
+  cuts?: { video: string; audio: string };
   /** When given, a JPEG cover is written here: the most typical frame of the reel's opening, same framing, no captions. */
   coverPath?: string;
 }): Promise<{ cover: boolean }> {
@@ -78,6 +80,8 @@ export async function renderClipMp4(params: {
       : 0.5;
   let vfFilter = framingFilter(framing, dims.w, dims.h, focus);
   const framedOnly = vfFilter;
+  // After framing (which counts in the original time), before the captions (which count in the shortened time).
+  if (params.cuts) vfFilter += `,${params.cuts.video}`;
   const ass = params.captions?.(dims.w, dims.h);
   if (ass) {
     const assPath = path.join(params.workDir, 'captions.ass');
@@ -98,6 +102,7 @@ export async function renderClipMp4(params: {
         ...safeInput(params.inputPath),
         '-filter_threads', '1',
         '-vf', vfFilter,
+        ...(params.cuts ? ['-af', params.cuts.audio] : []),
         '-c:v', 'libx264',
         '-preset', params.preset ?? 'medium',
         '-pix_fmt', 'yuv420p',

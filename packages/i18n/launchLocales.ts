@@ -12,12 +12,13 @@ const KEYS = [
   'subAsk', 'subAsked', 'subAskedNote', 'planTrialNow', 'planFreeName', 'dayLeft', 'dayNone', 'dayUpgrade', 'monthLeft', 'trialEndedShort', 'freeNowTitle', 'freeNowBody',
   'stoppedTitle', 'stoppedBody', 'subPro30', 'subBiz30', 'trialUsersSub',
   'err_DAILY_LIMIT_REACHED', 'err_PLAN_MINUTES_REACHED', 'err_SOURCE_TOO_LONG_FREE', 'err_NETWORK', 'guideLink', 'signInTitle', 'getStarted', 'howItWorks',
-  'payTitle', 'payLead', 'payStep1', 'payStep2', 'payStep3', 'payWrite', 'payCopy', 'payMail', 'paySafe', 'perMonth', 'faq6', 'faq6a', 'err_UPLOADS_LIMIT', 'err_REPORTS_LIMIT',
+  'payTitle', 'payLead', 'payStep1', 'payStep2', 'payStep3', 'payWrite', 'payCopy', 'payMail', 'paySafe', 'perMonth', 'faq6', 'faq6a', 'err_UPLOADS_LIMIT', 'err_REPORTS_LIMIT', 'tightenOn', 'landingF5', 'landingF5b', 'faq2a',
 ] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
   ar: {
+    tightenOn: 'قص السكتات الطويلة من جوا الريل', landingF5: '40 لغة ترجمة', landingF5b: 'واجهة بست لغات، والكلام على الفيديو بيترجم لـ40 لغة.', faq2a: 'نعم، الكلام بينكتب على المقطع تلقائياً، وبتقدر تترجمه لأي لغة من 40 لغة.',
     err_UPLOADS_LIMIT: 'وصلت لحد الرفع اليومي. جرّب بكرة، أو استعمل رابط الفيديو.', err_REPORTS_LIMIT: 'بعتت رسائل كثيرة اليوم. جرّب بكرة، أو راسل المطوّر على الإيميل.',
     faq6: 'مين مطوّر قصريل؟', faq6a: 'قصريل من تصميم وتطوير مصطفى محمد فارس أبو معمر. للتواصل، الإيميل موجود ببطاقة الدخول.',
     perMonth: '/ شهرياً',
@@ -51,6 +52,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'الخطة المجانية لفيديوهات حتى ساعة. اختار فيديو أقصر، أو اشترك للفيديوهات الطويلة. ما انحسب عليك من حد اليوم.', err_NETWORK: 'انقطع الاتصال وقت الرفع. جرّب مرة ثانية.', guideLink: 'دليل حملات المقاطع',
   },
   en: {
+    tightenOn: 'Cut long pauses inside each reel', landingF5: '40 caption languages', landingF5b: 'The site speaks six languages, and captions translate into 40.', faq2a: 'Yes, captions are written on the clip automatically, and you can translate them into any of 40 languages.',
     err_UPLOADS_LIMIT: 'You have reached today’s upload limit. Try again tomorrow, or use a video link.', err_REPORTS_LIMIT: 'You have sent many messages today. Try again tomorrow, or email the developer.',
     faq6: 'Who made Qasreel?', faq6a: 'Qasreel is designed and developed by Mustafa Mohammad Fares Abu Muammar. The contact email is on the sign-in card.',
     perMonth: '/ month',
@@ -84,6 +86,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'The free plan takes videos up to 1 hour. Pick a shorter one, or subscribe for long videos. This did not use up your daily video.', err_NETWORK: 'The connection dropped during the upload. Please try again.', guideLink: 'Clipping campaigns guide',
   },
   es: {
+    tightenOn: 'Quitar las pausas largas dentro del reel', landingF5: 'Subtítulos en 40 idiomas', landingF5b: 'La web habla seis idiomas y los subtítulos se traducen a 40.', faq2a: 'Sí, los subtítulos se escriben solos en el clip y puedes traducirlos a cualquiera de 40 idiomas.',
     err_UPLOADS_LIMIT: 'Llegaste al límite de subidas de hoy. Inténtalo mañana o usa un enlace.', err_REPORTS_LIMIT: 'Has enviado muchos mensajes hoy. Inténtalo mañana o escribe al desarrollador.',
     faq6: '¿Quién creó Qasreel?', faq6a: 'Qasreel está diseñado y desarrollado por Mustafa Mohammad Fares Abu Muammar. El correo de contacto está en la tarjeta de acceso.',
     perMonth: '/ mes',
@@ -117,6 +120,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'El plan gratuito admite vídeos de hasta 1 hora. Elige uno más corto o suscríbete. No se descontó tu vídeo de hoy.', err_NETWORK: 'Se cortó la conexión durante la subida. Inténtalo de nuevo.', guideLink: 'Guía de campañas de clips',
   },
   fr: {
+    tightenOn: 'Couper les longues pauses dans le reel', landingF5: 'Sous-titres en 40 langues', landingF5b: 'Le site parle six langues et les sous-titres se traduisent en 40.', faq2a: 'Oui, les sous-titres s’écrivent automatiquement et se traduisent dans 40 langues au choix.',
     err_UPLOADS_LIMIT: 'Limite d’envois du jour atteinte. Réessayez demain ou utilisez un lien.', err_REPORTS_LIMIT: 'Vous avez envoyé beaucoup de messages aujourd’hui. Réessayez demain ou écrivez au développeur.',
     faq6: 'Qui a créé Qasreel ?', faq6a: 'Qasreel est conçu et développé par Mustafa Mohammad Fares Abu Muammar. L’e-mail de contact figure sur la carte de connexion.',
     perMonth: '/ mois',
@@ -150,6 +154,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'L’offre gratuite accepte les vidéos jusqu’à 1 heure. Choisissez-en une plus courte ou abonnez-vous. Votre vidéo du jour n’a pas été décomptée.', err_NETWORK: 'La connexion a été coupée pendant l’envoi. Réessayez.', guideLink: 'Guide des campagnes de clips',
   },
   de: {
+    tightenOn: 'Lange Pausen im Reel herausschneiden', landingF5: 'Untertitel in 40 Sprachen', landingF5b: 'Die Seite spricht sechs Sprachen, Untertitel lassen sich in 40 übersetzen.', faq2a: 'Ja, Untertitel werden automatisch eingeblendet und lassen sich in 40 Sprachen übersetzen.',
     err_UPLOADS_LIMIT: 'Das Upload-Limit für heute ist erreicht. Versuche es morgen oder nutze einen Link.', err_REPORTS_LIMIT: 'Du hast heute viele Nachrichten gesendet. Versuche es morgen oder schreib dem Entwickler.',
     faq6: 'Wer hat Qasreel entwickelt?', faq6a: 'Qasreel wurde von Mustafa Mohammad Fares Abu Muammar gestaltet und entwickelt. Die Kontakt-E-Mail steht auf der Anmeldekarte.',
     perMonth: '/ Monat',
@@ -183,6 +188,7 @@ export const LAUNCH_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', 
     err_SOURCE_TOO_LONG_FREE: 'Der kostenlose Plan nimmt Videos bis 1 Stunde. Wähle ein kürzeres oder nimm ein Abo. Dein Video für heute wurde nicht abgezogen.', err_NETWORK: 'Die Verbindung ist beim Hochladen abgebrochen. Versuch es noch einmal.', guideLink: 'Leitfaden Clip-Kampagnen',
   },
   tr: {
+    tightenOn: 'Reel içindeki uzun sessizlikleri kes', landingF5: '40 dilde altyazı', landingF5b: 'Site altı dilde, altyazılar 40 dile çevrilir.', faq2a: 'Evet, altyazılar otomatik yazılır ve 40 dilden birine çevrilebilir.',
     err_UPLOADS_LIMIT: 'Bugünkü yükleme sınırına ulaştın. Yarın tekrar dene ya da bağlantı kullan.', err_REPORTS_LIMIT: 'Bugün çok mesaj gönderdin. Yarın tekrar dene ya da geliştiriciye yaz.',
     faq6: 'Qasreel’i kim geliştirdi?', faq6a: 'Qasreel, Mustafa Mohammad Fares Abu Muammar tarafından tasarlandı ve geliştirildi. İletişim e-postası giriş kartında.',
     perMonth: '/ ay',

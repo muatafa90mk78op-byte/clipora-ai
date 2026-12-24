@@ -1,4 +1,5 @@
 import type { TranscriptSegment } from './clipRanker';
+import { captionLanguage, wrapUnspaced } from '../../packages/shared-types/captionLanguages';
 
 export interface CaptionCue {
   start: number;
@@ -67,14 +68,18 @@ export function buildAssSubtitles(
   cues: CaptionCue[],
   width: number,
   height: number,
-  opts: { hook?: string; durationSeconds?: number; font?: CaptionFont; color?: CaptionColor } = {}
+  opts: { hook?: string; durationSeconds?: number; font?: CaptionFont; color?: CaptionColor; /** Language of the cues, when they were translated. */ language?: string } = {}
 ): string {
   const vertical = height > width;
-  const font = CAPTION_FONTS[opts.font ?? 'sans'] ?? CAPTION_FONTS.sans;
+  // Scripts the caption fonts don't have (Russian, Hindi, Chinese, …) use their own Noto family.
+  const own = captionLanguage(opts.language)?.font;
+  const font = own ? { family: own, bold: true, scale: 0.95 } : CAPTION_FONTS[opts.font ?? 'sans'] ?? CAPTION_FONTS.sans;
   // White text with a black outline, or black text with a white outline.
   const [textColour, edgeColour] = opts.color === 'black' ? ['&H00141414', '&H00FFFFFF'] : ['&H00FFFFFF', '&H00000000'];
   const fontSize = Math.round(Math.min(width, height) * (vertical ? 0.078 : 0.068) * font.scale);
   const marginV = Math.round(height * (vertical ? 0.2 : 0.08));
+  const perLine = Math.max(6, Math.floor((width * 0.84) / fontSize));
+  const cueText = (text: string) => wrapUnspaced(text, opts.language ?? '', perLine).map(assText).join('\\N');
   const outline = Math.max(3, Math.round(fontSize * 0.11));
   const hookSize = Math.round(Math.min(width, height) * (vertical ? 0.07 : 0.052));
   const hookMarginV = Math.round(height * (vertical ? 0.1 : 0.06));
@@ -100,7 +105,7 @@ export function buildAssSubtitles(
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     ...hookEvent,
-    ...cues.map((c) => `Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Default,,0,0,0,,${assText(c.text)}`),
+    ...cues.map((c) => `Dialogue: 0,${assTime(c.start)},${assTime(c.end)},Default,,0,0,0,,${cueText(c.text)}`),
     '',
   ].join('\n');
 }

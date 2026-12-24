@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { groqJsonChat } from './groqChat';
+import { captionLanguage } from '../../packages/shared-types/captionLanguages';
 
 export interface CaptionTranslator {
   /** Returns one translated line per input line, same order and count. */
@@ -63,9 +64,6 @@ export function acceptCorrections(original: string[], corrected: string[]): stri
   });
 }
 
-const LANGUAGE_NAMES: Record<string, string> = {
-  ar: 'Arabic', en: 'English', es: 'Spanish', fr: 'French', de: 'German', tr: 'Turkish',
-};
 
 const OutputSchema = z.object({ lines: z.array(z.string()) });
 
@@ -75,7 +73,7 @@ export class GroqCaptionTranslator implements CaptionTranslator {
 
   async translate(lines: string[], targetLanguage: string): Promise<string[]> {
     if (!lines.length) return [];
-    const language = LANGUAGE_NAMES[targetLanguage];
+    const language = captionLanguage(targetLanguage)?.name;
     if (!language) throw new Error('UNSUPPORTED_CAPTION_LANGUAGE');
     return this.request(
       lines,
@@ -87,7 +85,7 @@ export class GroqCaptionTranslator implements CaptionTranslator {
 
   async proofread(lines: string[], languageCode: string, topic?: string): Promise<string[]> {
     if (!lines.length) return [];
-    const language = LANGUAGE_NAMES[languageCode] ?? 'the original language';
+    const language = captionLanguage(languageCode)?.name ?? 'the original language';
     const about = topic ? `The clip is about: ${topic.replace(/\s+/g, ' ').slice(0, 300)}. Use this topic to recognise its vocabulary. ` : '';
     const dialect = languageCode === 'ar' ? 'The speaker may use any Arabic dialect (Gulf, Levantine, Egyptian, …). ' : '';
     const fixed = await this.request(
