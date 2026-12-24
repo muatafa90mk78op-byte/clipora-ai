@@ -10,8 +10,8 @@ export const PAID_TIERS = ['starter', 'pro', 'business', 'agency', 'company', 'm
 export type PaidTier = (typeof PAID_TIERS)[number];
 export type Plan = 'owner' | 'free' | 'trial' | PaidTier | 'full';
 
-/** US dollars a month. The only place prices are written. */
-export const PLAN_PRICES: Record<PaidTier, number> = { starter: 15, pro: 20, business: 30, agency: 60, company: 280, max: 300 };
+/** US dollars a month, each a little under a known rival (OpusClip 15 and 29, Submagic 39, Klap 79 and 189; December 2026). The only place prices are written. */
+export const PLAN_PRICES: Record<PaidTier, number> = { starter: 9, pro: 14, business: 27, agency: 37, company: 75, max: 179 };
 
 export interface PlanRules {
   /** Videos started per 24 hours; null = decided by the server settings (trial, full) or no limit (owner). */
@@ -32,10 +32,10 @@ export const PLAN_RULES: Record<Plan, PlanRules> = {
   free: { dailyProcessing: 1, maxSourceMinutes: 60, monthlyMinutes: null, maxReels: 3 },
   starter: { dailyProcessing: 5, maxSourceMinutes: 180, monthlyMinutes: 600, maxReels: 10 },
   pro: { dailyProcessing: 10, maxSourceMinutes: null, monthlyMinutes: 900, maxReels: null },
-  business: { dailyProcessing: 20, maxSourceMinutes: null, monthlyMinutes: 1800, maxReels: null },
-  agency: { dailyProcessing: 60, maxSourceMinutes: null, monthlyMinutes: 4800, maxReels: null },
-  company: { dailyProcessing: 150, maxSourceMinutes: null, monthlyMinutes: 24000, maxReels: null },
-  max: { dailyProcessing: 200, maxSourceMinutes: null, monthlyMinutes: 30000, maxReels: null },
+  business: { dailyProcessing: 20, maxSourceMinutes: null, monthlyMinutes: 2100, maxReels: null },
+  agency: { dailyProcessing: 30, maxSourceMinutes: null, monthlyMinutes: 3600, maxReels: null },
+  company: { dailyProcessing: 60, maxSourceMinutes: null, monthlyMinutes: 9000, maxReels: null },
+  max: { dailyProcessing: 150, maxSourceMinutes: null, monthlyMinutes: 24000, maxReels: null },
 };
 
 export function planOf(user: { accessUntil: string | Date | null; planTier?: PaidTier | null }, owner = false, now = Date.now()): Plan {
