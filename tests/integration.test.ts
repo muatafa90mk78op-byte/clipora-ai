@@ -548,6 +548,7 @@ suite('integration: API + media pipeline', () => {
     expect(ar.body).toContain('<html lang="ar" dir="rtl">');
     expect(en.body).toContain('<html lang="en" dir="ltr">');
     expect(en.body).toMatch(/<h1>Paste the video link/);
+    expect(ar.body.split('<body')[0]).toContain('<meta name="msvalidate.01" content="E15B2E1F5336712560F97EC73E65146F" />');
     const paths = [...(await get('/sitemap.xml')).body.matchAll(/<loc>[^<]*?:\/\/[^/<]+(\/[^<]*)<\/loc>/g)].map((m) => m[1]);
     expect(paths.length).toBeGreaterThanOrEqual(9);
     for (const p of paths) {
