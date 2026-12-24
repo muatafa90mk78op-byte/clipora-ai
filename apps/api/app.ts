@@ -480,14 +480,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         z.object({ action: z.literal('stop') }),
       ])
       .parse(req.body);
-    const monthPrice = (col: string) => `(CASE ${col} ${PAID_TIERS.map((p) => `WHEN '${p}' THEN ${PLAN_PRICES[p].month}`).join(' ')} END)`;
+    const monthPrice = (col: string) => `(CASE ${col} ${PAID_TIERS.map((p) => `WHEN '${p}' THEN ${PLAN_PRICES[p]}`).join(' ')} END)`;
     const sql =
       body.action === 'extend'
         ? `access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3), access_stopped_at = NULL, plan_tier = CASE WHEN access_until > NOW() THEN plan_tier END`
         : body.action === 'subscribe'
           ? // Time left on a paid plan is kept: the same length on the same plan, the same value on another one.
             // Renewing a running paid plan adds to it; starting one counts from today, not from the end of the free days.
-            `access_until = NOW() + CASE WHEN plan_tier IS NOT NULL AND access_until > NOW() THEN (access_until - NOW()) * (${monthPrice('plan_tier')} / ${PLAN_PRICES[body.tier].month}.0) ELSE INTERVAL '0' END + make_interval(days => $3), plan_tier = $4, access_stopped_at = NULL`
+            `access_until = NOW() + CASE WHEN plan_tier IS NOT NULL AND access_until > NOW() THEN (access_until - NOW()) * (${monthPrice('plan_tier')} / ${PLAN_PRICES[body.tier]}.0) ELSE INTERVAL '0' END + make_interval(days => $3), plan_tier = $4, access_stopped_at = NULL`
           : body.action === 'unlimited'
             ? `access_until = NULL, plan_tier = NULL, access_stopped_at = NULL`
             : `access_until = NOW(), plan_tier = NULL, access_stopped_at = NOW()`;
@@ -753,8 +753,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post('/api/subscription-requests', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
     const user = requireSignedIn(req);
     if (isOwner(user)) throw new HttpError(409, 'NO_TRIAL');
-    const { plan, period } = z.object({ plan: z.enum(PAID_TIERS), period: z.enum(['month', 'quarter', 'year']).default('month') }).parse(req.body);
-    const message = `طلب اشتراك: ${{ starter: 'بداية (Starter)', pro: 'احترافي (Pro)', business: 'أعمال (Business)', agency: 'وكالات (Agency)' }[plan]}، ${{ month: 'شهر', quarter: '3 شهور', year: 'سنة' }[period]}، ${PLAN_PRICES[plan][period]}$`;
+    const { plan } = z.object({ plan: z.enum(PAID_TIERS) }).parse(req.body);
+    const message = `طلب اشتراك: ${{ starter: 'بداية (Starter)', pro: 'احترافي (Pro)', business: 'أعمال (Business)', agency: 'وكالات (Agency)', company: 'شركات (Company)', max: 'القمة (Max)' }[plan]}، ${PLAN_PRICES[plan]}$ بالشهر`;
     const res = await db.query(
       `INSERT INTO support_reports (user_id, message, page) SELECT $1, $2, '#/plans'
         WHERE NOT EXISTS (SELECT 1 FROM support_reports WHERE user_id = $1 AND message = $2 AND status = 'open') RETURNING id`,

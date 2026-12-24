@@ -2167,15 +2167,16 @@ html:not([lang^="ar"]) .wm-ar { display: none; } html:not([lang^="ar"]) .wm-lati
 .logo { background: none; box-shadow: none; } .logo img { width: 100%; height: 100%; display: block; border-radius: inherit; }
 
 /* plans: the recommended one leads across the top, three side by side under it, the free one as a quiet strip */
-.plan-period { display: grid; justify-items: center; gap: 12px; margin: 0 0 32px; } .plan-period small { color: var(--accent-text); font-weight: 600; }
+.plans { grid-template-columns: repeat(6, minmax(0, 1fr)); } .plans > .plan { grid-column: span 2; } .plans > :is(.plan-company, .plan-max) { grid-column: span 3; }
 .plan > .btn { align-self: stretch; } .plan-head > * + * { margin-top: 16px; }
-.plan.featured { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 56px; padding: 40px; }
+.plan > .btn { align-self: stretch; } .plan-head > * + * { margin-top: 16px; }
+.plans > .plan.featured { grid-column: 1 / -1; } .plan.featured { flex-direction: row; align-items: center; gap: 56px; padding: 40px; }
 .plan.featured > * { flex: 1; margin-top: 0; } .plan.featured .plan-list { border-top: 0; border-inline-start: 1px solid var(--line); margin: 0; padding: 8px 0; padding-inline-start: 56px; font-size: 1.05rem; }
 .plan.featured .btn { min-width: 220px; } .plan.featured .price b { font-size: 4.25rem; }
 .plan-free { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 40px; padding: 24px 32px; } .plan-free h3, .plan-free p { margin: 0; }
 .plan-free .plan-list { flex-flow: row wrap; flex: 0 1 auto; gap: 8px 24px; margin: 0; padding: 0; border: 0; }
 td .row select { width: auto; min-height: 40px; padding-block: 6px; }
-@media (max-width: 900px) { .plan.featured { flex-direction: column; align-items: stretch; gap: 24px; padding: 32px; } .plan.featured .btn { width: 100%; } .plan.featured .plan-list { border-inline-start: 0; border-top: 1px solid var(--line); padding: 24px 0 0; } }
+@media (max-width: 900px) { .plans { grid-template-columns: minmax(0, 1fr); } .plans > .plan.plan { grid-column: 1; } .plan.featured { flex-direction: column; align-items: stretch; gap: 24px; padding: 32px; } .plan.featured .btn { width: 100%; } .plan.featured .plan-list { border-inline-start: 0; border-top: 1px solid var(--line); padding: 24px 0 0; } }
 /* phones: each user is a block, so switching a plan on needs no sideways scrolling */
 @media (max-width: 700px) {
   .users-table, .users-table tbody, .users-table tr, .users-table td { display: block; width: auto; min-width: 0; } .users-table thead { display: none; }

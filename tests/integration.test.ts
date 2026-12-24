@@ -497,7 +497,7 @@ suite('integration: API + media pipeline', () => {
     expect((await sub({ action: 'subscribe', tier: 'pro', days: 30 })).statusCode).toBe(200);
     const pro = (await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user;
     expect(pro.access).toMatchObject({ ended: false, stopped: false, daysLeft: 30 });
-    expect(pro.limits).toMatchObject({ plan: 'pro', dailyProcessing: 10, monthlyMinutes: 600, minutesUsed: 0, keepReelDays: 30 });
+    expect(pro.limits).toMatchObject({ plan: 'pro', dailyProcessing: 10, monthlyMinutes: 900, minutesUsed: 0, keepReelDays: 30 });
     // The owner is never limited, and the owner account is not in the list.
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: owner })).json().user.access.limited).toBe(false);
   });
@@ -587,7 +587,7 @@ suite('integration: API + media pipeline', () => {
     const robots = (await get('/robots.txt')).body;
     expect(robots).toContain('Disallow: /api/');
     expect(robots).toContain('/sitemap.xml');
-    expect((await get('/llms.txt')).body).toContain('$9 a month');
+    expect((await get('/llms.txt')).body).toContain('$20 a month');
     // Google Search Console checks this file again from time to time; removing it loses the ownership.
     expect((await get('/google54ab0db733d5cbcd.html')).body).toBe('google-site-verification: google54ab0db733d5cbcd.html');
   });
@@ -788,22 +788,22 @@ suite('integration: API + media pipeline', () => {
     // A paid plan has a monthly amount of video.
     await pool.query(`UPDATE users SET access_until = NOW() + INTERVAL '30 days', plan_tier = 'pro' WHERE email LIKE 'limits%'`);
     await pool.query(`UPDATE analysis_jobs SET status = 'completed' WHERE project_id IN (SELECT id FROM projects WHERE title = 'limit')`);
-    await pool.query(`INSERT INTO usage_ledger (user_id, idempotency_key, metric_type, quantity) SELECT id, 'test-minutes-' || id, 'analysis_minutes', 600 FROM users WHERE email LIKE 'limits%'`);
+    await pool.query(`INSERT INTO usage_ledger (user_id, idempotency_key, metric_type, quantity) SELECT id, 'test-minutes-' || id, 'analysis_minutes', 900 FROM users WHERE email LIKE 'limits%'`);
     expect((await start(await newProject())).json().error).toBe('PLAN_MINUTES_REACHED');
-    // Moving to a larger plan keeps the value of the days left: 30 days of $9 are about 10.8 days of $25.
+    // Moving to a larger plan keeps the value of the days left: 30 days of $20 are 20 days of $30.
     const payer = (await pool.query(`SELECT id FROM users WHERE email LIKE 'limits%'`)).rows[0].id;
     const boss = { ...(await login('owner@clipora.local')), origin: ORIGIN };
     const buy = async (tier: string, days: number) => app.inject({ method: 'PATCH', url: `/api/admin/users/${payer}`, headers: boss, payload: { action: 'subscribe', tier, days } });
     const daysLeft = async () => (new Date((await pool.query('SELECT access_until FROM users WHERE id = $1', [payer])).rows[0].access_until).getTime() - Date.now()) / 86_400_000;
     expect((await buy('business', 30)).statusCode).toBe(200);
-    expect(await daysLeft()).toBeCloseTo(40.8, 1);
+    expect(await daysLeft()).toBeCloseTo(50, 1);
     await buy('business', 365);
-    expect(await daysLeft()).toBeCloseTo(405.8, 1);
+    expect(await daysLeft()).toBeCloseTo(415, 1);
     expect((await buy('agency', 30)).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: trial })).json().user.limits).toMatchObject({ plan: 'agency', monthlyMinutes: 4800 });
     expect((await buy('gold', 30)).statusCode).toBe(400);
-    expect((await app.inject({ method: 'POST', url: '/api/subscription-requests', headers: trial, payload: { plan: 'starter', period: 'year' } })).statusCode).toBe(201);
-    expect((await pool.query(`SELECT message FROM support_reports WHERE user_id = $1`, [payer])).rows[0].message).toContain('50$');
+    expect((await app.inject({ method: 'POST', url: '/api/subscription-requests', headers: trial, payload: { plan: 'starter' } })).statusCode).toBe(201);
+    expect((await pool.query(`SELECT message FROM support_reports WHERE user_id = $1`, [payer])).rows[0].message).toContain('15$');
     await pool.query(`UPDATE users SET access_until = NOW() + INTERVAL '30 days' WHERE id = $1`, [payer]);
     await pool.query(`UPDATE users SET plan_tier = NULL WHERE email LIKE 'limits%'`);
 
