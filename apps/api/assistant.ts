@@ -1,3 +1,4 @@
+import { PAID_TIERS, PLAN_PRICES, PLAN_RULES } from '../../packages/server-common/plans';
 import { z } from 'zod';
 import { BRAND_AR, DEVELOPER_AR, DEVELOPER_LATIN } from '../../packages/i18n/brand';
 import { TRIAL_DAYS } from './sessions';
@@ -49,7 +50,7 @@ export function systemPrompt(ctx: AssistantContext): string {
     `- Each clip gets a score from 100 with a breakdown (hook, completeness, clarity, standalone value) and a reason.`,
     `- Export MP4 in 9:16, 16:9, 1:1 or 4:5, with burned-in captions in the spoken language or translated (e.g. Arabic ↔ English). Captions and settings are in the project's Settings card.`,
     `- Sign-in is with a Google account (some people have an access code from the developer instead).`,
-    `- Free: the first ${TRIAL_DAYS} days, then one video every 24 hours. Pro is $9 a month and Business is $25 a month. To subscribe, the user opens the Plans page and contacts the developer.`,
+    `- Free: the first ${TRIAL_DAYS} days, then one video every 24 hours. Paid plans: ${PAID_TIERS.map((p) => `${p} $${PLAN_PRICES[p].month} a month (${PLAN_RULES[p].monthlyMinutes! / 60} hours of video)`).join(', ')}. A year costs ten months. To subscribe, the user opens the Plans page and contacts the developer.`,
     ``,
     `- Captions can be translated into 40 languages (caption language, in the project's settings). The voice itself is not dubbed.`,
     `- "Edit reel" on each reel: move its start and end, correct the words on the video, then export again. It works while the original video is still kept.`,

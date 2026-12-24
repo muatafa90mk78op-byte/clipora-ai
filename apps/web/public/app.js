@@ -256,7 +256,8 @@ function keepCloth(canvas) {
 
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 
-const planName = (plan = state.user?.limits?.plan) => t({ owner: 'planOwner', trial: 'planTrialNow', free: 'planFreeName', pro: 'planPro', business: 'planBusiness' }[plan] ?? 'trialUnlimited');
+const PAID_PLANS = { starter: 'planStarter', pro: 'planPro', business: 'planBusiness', agency: 'planAgency' };
+const planName = (plan = state.user?.limits?.plan) => t({ owner: 'planOwner', trial: 'planTrialNow', free: 'planFreeName', ...PAID_PLANS }[plan] ?? 'trialUnlimited');
 
 function renderNav() {
   const signedIn = !!state.user;
@@ -1938,18 +1939,24 @@ async function renderAdmin() {
   const userAct = async (u, body) => {
     try { await api(`/api/admin/users/${u.id}`, { method: 'PATCH', body }); toast(`✓ ${t('saved')}`); renderAdmin(); } catch (e) { fail(e); }
   };
-  const userStatus = (u) => ['pro', 'business'].includes(u.status) ? h('span', { class: 'badge completed', text: `${planName(u.status)} · ${fmtDate(u.accessUntil)}` })
+  const userStatus = (u) => PAID_PLANS[u.status] ? h('span', { class: 'badge completed', text: `${planName(u.status)} · ${fmtDate(u.accessUntil)}` })
     : u.status === 'free' ? h('span', { class: 'badge', text: t('planFreeName') })
     : u.status === 'unlimited' ? h('span', { class: 'badge completed', text: t('trialUnlimited') })
     : u.status === 'trial' ? h('span', { class: 'badge running', text: `${t('trialUntil')} ${fmtDate(u.accessUntil)}` })
     : h('span', { class: 'badge failed', text: t('trialEnded') });
+  // Switch a plan on after the payment arrived: which plan, and for how long.
+  const subscribeControls = (u) => {
+    const tier = h('select', { 'aria-label': t('plansTitle') }, Object.entries(PAID_PLANS).map(([v, k]) => h('option', { value: v, text: t(k), selected: v === (PAID_PLANS[u.status] ? u.status : 'pro') })));
+    const days = h('select', { 'aria-label': t('subFor') }, [[30, 'periodMonth'], [91, 'periodQuarter'], [365, 'periodYear']].map(([v, k]) => h('option', { value: v, text: t(k) })));
+    return [tier, days, h('button', { class: 'btn sm', type: 'button', text: t('subActivate'), onclick: () => userAct(u, { action: 'subscribe', tier: tier.value, days: Number(days.value) }) })];
+  };
   let userBody;
   let userRow;
   const usersCard = h('div', { class: 'card' },
     h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '👥' }),
       h('div', {}, h('h2', { text: t('trialUsersTitle') }), h('div', { class: 'sub', text: t('trialUsersSub') })))),
     trialUsers.length
-      ? h('div', { class: 'table-wrap' }, h('table', {},
+      ? h('div', { class: 'table-wrap' }, h('table', { class: 'users-table' },
           h('thead', {}, h('tr', {}, ['thName', 'thEmail', 'thStatus', 'thProjects', ''].map((k) => h('th', { text: k ? t(k) : '' })))),
           userBody = h('tbody', {}, trialUsers.map(userRow = (u) => h('tr', {},
             h('td', {}, h('bdi', { text: u.name })),
@@ -1957,8 +1964,7 @@ async function renderAdmin() {
             h('td', {}, userStatus(u)),
             h('td', { text: u.projects }),
             h('td', {}, h('div', { class: 'row' },
-              h('button', { class: 'btn sm', type: 'button', text: t('subPro30'), onclick: () => userAct(u, { action: 'subscribe', tier: 'pro', days: 30 }) }),
-              h('button', { class: 'btn secondary sm', type: 'button', text: t('subBiz30'), onclick: () => userAct(u, { action: 'subscribe', tier: 'business', days: 30 }) }),
+              ...subscribeControls(u),
               h('button', { class: 'btn ghost sm', type: 'button', text: t('trialAdd7'), onclick: () => userAct(u, { action: 'extend', days: 7 }) }),
               h('button', { class: 'btn ghost sm', type: 'button', text: t('trialAdd30'), onclick: () => userAct(u, { action: 'extend', days: 30 }) }),
               u.status !== 'unlimited' ? h('button', { class: 'btn ghost sm', type: 'button', text: t('makeLifetime'), onclick: () => userAct(u, { action: 'unlimited' }) }) : null,
@@ -2326,7 +2332,8 @@ function renderSettings() {
 
 // ---------------- plans ----------------
 /** Paying is done with the developer: what was picked, what happens next, and a message that is already written. */
-function openPayDialog(planTitle, price) {
+function openPayDialog(planTitle, amount, per) {
+  const price = `${amount} ${per}`;
   const dlg = h('dialog', { class: 'dialog pay', 'aria-labelledby': 'pay-title' });
   dlg.addEventListener('close', () => dlg.remove());
   const fill = (text) => text.replace('{plan}', planTitle).replace('{price}', price).replace('{email}', state.user.email ?? state.user.displayName);
@@ -2339,7 +2346,7 @@ function openPayDialog(planTitle, price) {
   dlg.append(
     h('div', { class: 'pay-head' }, h('h2', { id: 'pay-title', text: t('payTitle') }),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('close'), text: '✕', onclick: () => dlg.close() })),
-    h('div', { class: 'pay-plan' }, h('span', { text: planTitle }), h('b', { class: 'ltr', text: price }), h('small', { text: t('perMonth') })),
+    h('div', { class: 'pay-plan' }, h('span', { text: planTitle }), h('b', { class: 'ltr', text: amount }), h('small', { text: per })),
     h('p', { text: t('payLead') }),
     h('ol', { class: 'pay-steps' }, ['payStep1', 'payStep2', 'payStep3'].map((k) => h('li', { text: t(k) }))),
     h('div', { class: 'pay-actions' }, h('a', { class: 'btn', ...link }, icon('send'), h('span', { text: t('payWrite') })), copyBtn),
@@ -2349,36 +2356,44 @@ function openPayDialog(planTitle, price) {
   dlg.showModal();
 }
 
-function renderPlans() {
-  const mine = state.user.limits?.plan;
-  const ask = (tier, key, price, featured) => {
-    const b = h('button', { class: `btn${featured ? '' : ' secondary'}`, type: 'button', text: t('subAsk'), onclick: () => {
+const PERIODS = { month: ['periodMonth', 'perMonth'], quarter: ['periodQuarter', 'perQuarter'], year: ['periodYear', 'perYear'] };
+function renderPlans(period = 'month') {
+  const mine = state.user.limits?.plan, prices = state.user.planPrices;
+  const plan = (tier, features) => {
+    const key = PAID_PLANS[tier], price = `$${prices[tier][period]}`, per = t(PERIODS[period][1]), lead = tier === 'pro', current = mine === tier;
+    const ask = h('button', { class: `btn${lead ? '' : ' secondary'}`, type: 'button', text: t(current ? 'subRenew' : 'subAsk'), onclick: () => {
       // The owner's list is a help, not a gate: the person can still write even if saving the request fails.
-      api('/api/subscription-requests', { method: 'POST', body: { plan: tier } }).catch(() => {});
-      openPayDialog(t(key), price);
-      setText(b, t('subAsked'));
+      api('/api/subscription-requests', { method: 'POST', body: { plan: tier, period } }).catch(() => {});
+      openPayDialog(t(key), price, per);
+      setText(ask, t('subAsked'));
     } });
-    return b;
-  };
-  const plan = (tier, key, price, features) => {
-    const featured = tier === 'pro';
-    const current = mine === tier || (tier === 'free' && mine === 'trial');
-    return h('div', { class: `card plan${featured ? ' featured' : ''}` },
-      mine === tier ? h('span', { class: 'plan-tag', text: t('currentPlan') }) : null,
-      h('h3', { text: t(key) }),
-      h('div', { class: 'price' }, h('b', { class: 'ltr', text: price }), h('span', { text: t('perMonth') })),
-      h('p', { class: 'muted', text: t(tier === 'free' ? 'planFreeSub' : `${key}Sub`) }),
+    return h('div', { class: `card plan${lead ? ' featured' : ''}` },
+      h('div', { class: 'plan-head' },
+        current ? h('span', { class: 'plan-tag', text: t('currentPlan') }) : null,
+        h('h3', { text: t(key) }),
+        h('div', { class: 'price' }, h('b', { class: 'ltr', text: price }), h('span', { text: per })),
+        h('p', { class: 'muted', text: t(`${key}Sub`) }),
+        lead && !state.user.isOwner ? ask : null),
       h('ul', { class: 'plan-list' }, features.map((f) => h('li', { text: t(f) }))),
-      tier === 'free' ? null : current ? h('button', { class: 'btn secondary', type: 'button', disabled: true, text: t('currentPlan') }) : state.user.isOwner ? null : ask(tier, key, price, featured));
+      lead || state.user.isOwner ? null : ask);
   };
   const ended = state.user.access?.ended;
   show(
     h('div', { class: 'page-head center' }, h('div', {}, h('h1', { text: ended ? t('freeNowTitle') : t('plansTitle') }), h('p', { text: ended ? t('freeNowBody') : t('plansSub') }))),
     allowance() ? h('div', { class: 'row center' }, allowance()) : null,
+    h('div', { class: 'plan-period' },
+      h('div', { class: 'segmented', role: 'group', 'aria-label': t('subFor') }, Object.entries(PERIODS).map(([p, [k]]) =>
+        h('button', { type: 'button', class: p === period ? 'on' : '', 'aria-pressed': String(p === period), text: t(k), onclick: () => renderPlans(p) }))),
+      h('small', { text: t('yearGift') })),
     h('div', { class: 'plans' },
-      plan('free', 'planFreeName', '$0', ['pf1', 'pf2', 'pf3', 'pf4']),
-      plan('pro', 'planPro', '$9', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5']),
-      plan('business', 'planBusiness', '$25', ['pb1', 'pb2', 'pb3'])),
+      plan('pro', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5']),
+      plan('starter', ['ps1', 'ps2', 'ps3', 'ps4', 'pp5']),
+      plan('business', ['pb1', 'pb2', 'pb3']),
+      plan('agency', ['pa1', 'pa2', 'pb3']),
+      h('div', { class: 'card plan-free' },
+        h('div', {}, h('h3', { text: t('planFreeName') }), h('p', { class: 'muted', text: t('planFreeSub') })),
+        h('ul', { class: 'plan-list' }, ['pf2', 'pf3', 'pf4'].map((f) => h('li', { text: t(f) }))),
+        mine === 'free' || mine === 'trial' ? h('span', { class: 'badge', text: t('currentPlan') }) : null)),
     h('p', { class: 'muted center small', style: 'margin-top:18px', text: t('plansNote') }),
     ended ? h('div', { class: 'card ext-card' }, h('h2', { text: t('extAsk') }), ...extensionForm()) : null);
 }

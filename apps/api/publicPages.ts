@@ -1,3 +1,4 @@
+import { PAID_TIERS, PLAN_PRICES } from '../../packages/server-common/plans';
 import type { FastifyInstance } from 'fastify';
 import { UI_DICTIONARY as DICTIONARY } from '../../packages/i18n/locales';
 import { BRAND_AR, BRAND_FULL, BRAND_LATIN } from '../../packages/i18n/brand';
@@ -52,6 +53,8 @@ function head(l: Lang, p: { title: string; description: string; path: string; al
 /** Who made it, as search engines and assistants read it: the same credit that is in the footer. */
 const DEVELOPER = { '@type': 'Person', name: 'Mustafa Mohammed Fares Abu Maamar', alternateName: 'مصطفى محمد فارس أبو معمر' };
 
+const PLAN_KEYS = { starter: 'planStarter', pro: 'planPro', business: 'planBusiness', agency: 'planAgency' } as const;
+const PLAN_FEATURES = { starter: ['ps1', 'ps2', 'ps3', 'ps4', 'pp5'], pro: ['pp1', 'pp2', 'pp3', 'pp4', 'pp5'], business: ['pb1', 'pb2', 'pb3'], agency: ['pa1', 'pa2', 'pb3'] };
 const FAQ = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'];
 
 /** The app's page, with its first words, title and structured data already in it. The app replaces the words when it starts. */
@@ -67,8 +70,7 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
         featureList: ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'clipA', 'clipC'].map(t),
         offers: [
           { '@type': 'Offer', name: t('planFreeName'), price: '0', priceCurrency: 'USD' },
-          { '@type': 'Offer', name: t('planPro'), price: '9', priceCurrency: 'USD' },
-          { '@type': 'Offer', name: t('planBusiness'), price: '25', priceCurrency: 'USD' },
+          ...PAID_TIERS.map((p) => ({ '@type': 'Offer', name: t(PLAN_KEYS[p]), price: String(PLAN_PRICES[p].month), priceCurrency: 'USD' })),
         ],
       },
       { '@type': 'FAQPage', mainEntity: FAQ.map((k) => ({ '@type': 'Question', name: t(k), acceptedAnswer: { '@type': 'Answer', text: t(`${k}a`) } })) },
@@ -220,7 +222,7 @@ export const GUIDES: Guide[] = [
         ['h', 'What does it do?'],
         ['ul', ['Analyses the whole video and picks the moments that open strongest.', 'Writes captions on the video, in Arabic and other languages.', 'Checks a clip against campaign rules: source, length and banned words.', 'Exports MP4 without a watermark.']],
         ['h', 'What does it cost?'],
-        ['p', 'The first 3 days are free, then one free video every 24 hours. Pro is $9 a month and Business is $25.'],
+        ['p', 'The first 3 days are free, then one free video every 24 hours. Paid plans start at $5 a month; Pro is $9 a month.'],
       ],
     },
   },
@@ -310,8 +312,7 @@ Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد
 
 ## Plans
 - Three free days after signing in with Google, then: ${[1, 2, 3].map((i) => en(`pf${i}`)).join('; ')}.
-- Pro, $9 a month: ${[1, 2, 3, 4, 5].map((i) => en(`pp${i}`)).join('; ')}.
-- Business, $25 a month: ${[1, 2, 3].map((i) => en(`pb${i}`)).join('; ')}.
+${PAID_TIERS.map((p) => `- ${en(PLAN_KEYS[p])}, $${PLAN_PRICES[p].month} a month or $${PLAN_PRICES[p].year} a year: ${PLAN_FEATURES[p].map(en).join('; ')}.`).join('\n')}
 
 ## Limits to know
 - The video must be yours or used with permission.

@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { captureError, scrubText } from '../../packages/server-common/monitoring';
 import { checkJobAllowed, dailyCounter, limitsFor, minutesUsed, usageOf } from './usageLimits';
 import { registerPublicPages, renderIndex } from './publicPages';
-import { planOf } from '../../packages/server-common/plans';
+import { planOf, PAID_TIERS, PLAN_PRICES } from '../../packages/server-common/plans';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
 import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
@@ -415,6 +415,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         ...user,
         isOwner: owner,
         hasLogo,
+        planPrices: PLAN_PRICES,
         access: {
           limited,
           ended: limited && msLeft! <= 0,
@@ -474,17 +475,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const body = z
       .discriminatedUnion('action', [
         z.object({ action: z.literal('extend'), days: z.number().int().min(1).max(365) }),
-        z.object({ action: z.literal('subscribe'), tier: z.enum(['pro', 'business']), days: z.number().int().min(1).max(366) }),
+        z.object({ action: z.literal('subscribe'), tier: z.enum(PAID_TIERS), days: z.number().int().min(1).max(366) }),
         z.object({ action: z.literal('unlimited') }),
         z.object({ action: z.literal('stop') }),
       ])
       .parse(req.body);
+    const monthPrice = (col: string) => `(CASE ${col} ${PAID_TIERS.map((p) => `WHEN '${p}' THEN ${PLAN_PRICES[p].month}`).join(' ')} END)`;
     const sql =
       body.action === 'extend'
         ? `access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3), access_stopped_at = NULL, plan_tier = CASE WHEN access_until > NOW() THEN plan_tier END`
         : body.action === 'subscribe'
-          ? // Renewing a running paid plan adds to it; starting one counts from today, not from the end of the free days.
-            `access_until = CASE WHEN plan_tier IS NOT NULL AND access_until > NOW() THEN access_until ELSE NOW() END + make_interval(days => $3), plan_tier = $4, access_stopped_at = NULL`
+          ? // Time left on a paid plan is kept: the same length on the same plan, the same value on another one.
+            // Renewing a running paid plan adds to it; starting one counts from today, not from the end of the free days.
+            `access_until = NOW() + CASE WHEN plan_tier IS NOT NULL AND access_until > NOW() THEN (access_until - NOW()) * (${monthPrice('plan_tier')} / ${PLAN_PRICES[body.tier].month}.0) ELSE INTERVAL '0' END + make_interval(days => $3), plan_tier = $4, access_stopped_at = NULL`
           : body.action === 'unlimited'
             ? `access_until = NULL, plan_tier = NULL, access_stopped_at = NULL`
             : `access_until = NOW(), plan_tier = NULL, access_stopped_at = NOW()`;
@@ -750,8 +753,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post('/api/subscription-requests', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
     const user = requireSignedIn(req);
     if (isOwner(user)) throw new HttpError(409, 'NO_TRIAL');
-    const { plan } = z.object({ plan: z.enum(['pro', 'business']) }).parse(req.body);
-    const message = `طلب اشتراك: ${plan === 'pro' ? 'احترافي (Pro)' : 'أعمال (Business)'}`;
+    const { plan, period } = z.object({ plan: z.enum(PAID_TIERS), period: z.enum(['month', 'quarter', 'year']).default('month') }).parse(req.body);
+    const message = `طلب اشتراك: ${{ starter: 'بداية (Starter)', pro: 'احترافي (Pro)', business: 'أعمال (Business)', agency: 'وكالات (Agency)' }[plan]}، ${{ month: 'شهر', quarter: '3 شهور', year: 'سنة' }[period]}، ${PLAN_PRICES[plan][period]}$`;
     const res = await db.query(
       `INSERT INTO support_reports (user_id, message, page) SELECT $1, $2, '#/plans'
         WHERE NOT EXISTS (SELECT 1 FROM support_reports WHERE user_id = $1 AND message = $2 AND status = 'open') RETURNING id`,

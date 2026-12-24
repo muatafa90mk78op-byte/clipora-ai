@@ -52,8 +52,8 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 
 ## Launch pages and plans
 - The site is for people cutting clips for campaigns that pay per 1000 views. Public copy lives in `packages/i18n/launchLocales.ts` (all six languages); the product name in `packages/i18n/brand.ts`.
-- Plan limits live in `packages/server-common/plans.ts`. Never promise something on the plans page that is not enforced there.
-- What Google and AI assistants read is in `apps/api/publicPages.ts` (first page words, guides, robots.txt, sitemap.xml, llms.txt). Prices there and in `renderPlans` must match.
+- Plan limits and prices live in `packages/server-common/plans.ts` (four paid plans; month, 3 months, year). Never promise something on the plans page that is not enforced there.
+- What Google and AI assistants read is in `apps/api/publicPages.ts` (first page words, guides, robots.txt, sitemap.xml, llms.txt). Prices everywhere come from `PLAN_PRICES`.
 - The owner let Claude choose the name: قصريل in Arabic, Qasreel elsewhere. Internal ids (`clipora_*` cookies, storage, database, repo, live URL) keep the old name on purpose.
 - The mark is `apps/web/public/favicon.svg` (a play sign cut in two; the gold piece is the reel; the owner approved it as number 4), the Arabic lettering `wordmark.svg`; after changing it or the name, run `node scripts/brand/make.cjs`.
 
