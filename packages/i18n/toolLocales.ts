@@ -1,9 +1,11 @@
 /** The transcript tool's words. Merged last; every key exists in all six languages. */
-const KEYS = ['navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING'] as const;
+const KEYS = ['leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
   ar: {
+    leftSoon: "باقي أقل من دقيقة",
+    leftMinutes: "باقي حوالي {n} دقيقة",
     navText: "استخراج الكلام",
     txTitle: "كل الكلام من أي فيديو",
     txSub: "ارفع بودكاست أو محاضرة، وخذ كل اللي انحكى مكتوب مع وقته، وملخص وفصول، وترجمة إذا بدك.",
@@ -56,6 +58,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "لسا ما في كلام مكتوب لهالفيديو.",
   },
   en: {
+    leftSoon: "less than a minute left",
+    leftMinutes: "about {n} min left",
     navText: "Text",
     txTitle: "Every word from any video",
     txSub: "Upload a podcast or a talk and get everything that was said, with its time, a summary, chapters, and a translation if you want one.",
@@ -108,6 +112,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "This video has no transcript yet.",
   },
   es: {
+    leftSoon: "queda menos de un minuto",
+    leftMinutes: "quedan unos {n} min",
     navText: "Texto",
     txTitle: "Cada palabra de cualquier vídeo",
     txSub: "Sube un pódcast o una charla y obtén todo lo que se dijo, con su tiempo, un resumen, capítulos y una traducción si la quieres.",
@@ -160,6 +166,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "Este vídeo aún no tiene transcripción.",
   },
   fr: {
+    leftSoon: "moins d’une minute restante",
+    leftMinutes: "environ {n} min restantes",
     navText: "Texte",
     txTitle: "Chaque mot de n’importe quelle vidéo",
     txSub: "Envoyez un podcast ou une conférence et obtenez tout ce qui a été dit, avec les temps, un résumé, des chapitres et une traduction si vous voulez.",
@@ -212,6 +220,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "Cette vidéo n’a pas encore de transcription.",
   },
   de: {
+    leftSoon: "weniger als eine Minute",
+    leftMinutes: "noch etwa {n} Min.",
     navText: "Text",
     txTitle: "Jedes Wort aus jedem Video",
     txSub: "Lade einen Podcast oder Vortrag hoch und bekomme alles Gesagte mit Zeitangaben, Zusammenfassung, Kapiteln und auf Wunsch einer Übersetzung.",
@@ -264,6 +274,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "Dieses Video hat noch kein Transkript.",
   },
   tr: {
+    leftSoon: "bir dakikadan az kaldı",
+    leftMinutes: "yaklaşık {n} dk kaldı",
     navText: "Metin",
     txTitle: "Her videodan her kelime",
     txSub: "Bir podcast veya konuşma yükle; söylenen her şeyi zamanıyla, özet ve bölümlerle, istersen çevirisiyle al.",

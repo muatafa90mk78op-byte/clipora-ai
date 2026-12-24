@@ -1223,6 +1223,10 @@ suite('integration: API + media pipeline', () => {
     const list = (await app.inject({ method: 'GET', url: '/api/projects?purpose=text', headers: eve })).json();
     expect(list.projects.map((p: any) => p.purpose)).toEqual(['text', 'text']);
     expect(list.total).toBe(2);
+    // A new video put in its place: the old words must not cut it.
+    await pool.query('UPDATE source_media SET duration_seconds = NULL WHERE project_id = $1', [id]);
+    expect((await app.inject({ method: 'POST', url: `${url}/reel`, headers: eve, payload: { from: 0, to: 1 } })).json().error).toBe('TRANSCRIPT_MISSING');
+    await pool.query('UPDATE source_media SET duration_seconds = 30 WHERE project_id = $1', [id]);
     // Free accounts keep their number of reels per video.
     await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 day' WHERE email = 'eve-text@example.com'`);
     await pool.query(`INSERT INTO clip_candidates (project_id, start_time, end_time, rank) VALUES ($1, 0, 5, 2), ($1, 5, 10, 3)`, [id]);

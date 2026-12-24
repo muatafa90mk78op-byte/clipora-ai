@@ -15,6 +15,18 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - Work step by step and test after each step (`npx tsc --noEmit -p .`, `npx vitest run` with TEST_DATABASE_URL, a browser check).
   If a step needs an outside account or API key, stop and tell the owner exactly what to do; never invent a key, number or testimonial.
 
+## The owner's own rules (from their project file, December 2026)
+- Start with yes / no or the result, then short numbered steps. Keep the owner's own part small and clear.
+- If a request breaks one of these rules, say so first; never carry it out silently. Tie each task to a goal and state its expected effect honestly, with no promised numbers.
+- **No new features before real users try the site.** What leads to them comes first: a demo without signing in, prices visible, safe uploads.
+- Short questions before code, a plan of stages ordered by effect, one testable stage at a time. After each stage review the code as an attacker would and report what was checked, found and fixed.
+- No purple or shades of it anywhere. Fonts under an open license (OFL).
+- Uploads: a box that reacts, a bar with the real percentage and time left, a clear message at each stage. Transitions take 200-350 ms.
+- Prices and limits show on the first page; nothing surprising at the last step.
+- Clean content only: no music, nothing indecent, no exaggeration or misleading titles, sourced religious texts only, no depiction of the Prophet. Nothing is published without the owner's approval. No bought or staged engagement.
+- Payment accounts are opened only when the owner decides. Never install unknown extensions or skills; name a tool's official source, its cost and a free safe alternative.
+- This repository is public: the owner's personal plans, accounts and numbers never go into it.
+
 ## Design tools (installed)
 - **impeccable** skill (`.claude/skills/impeccable`): design, critique, audit, polish. After UI work run `/impeccable critique`, fix, then `/impeccable polish`.
 - **design-taste-frontend** skill (installed by the environment setup script): new pages, landing pages, redesigns with real art direction.

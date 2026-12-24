@@ -151,11 +151,20 @@ async function api(path, opts = {}) {
 }
 
 /** Sends a file with its true progress (fetch cannot report it). Errors look like api()'s. */
+/** Upload progress in words: how much went up and, once the speed is known, how long is really left. */
+function uploadText(f, secondsLeft) {
+  const left = secondsLeft == null || f >= 1 ? '' : ' · ' + (secondsLeft < 60 ? t('leftSoon') : t('leftMinutes').replace('{n}', Math.ceil(secondsLeft / 60)));
+  return `${t('uploading')} ${Math.round(f * 100)}%${left}`;
+}
 function uploadForm(path, body, onProgress) {
   return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
+    const x = new XMLHttpRequest(), began = performance.now();
     x.open('POST', path); x.responseType = 'json';
-    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.upload.onprogress = (e) => { 
+      if (!e.lengthComputable) return;
+      const f = e.loaded / e.total, spent = (performance.now() - began) / 1000;
+      onProgress(f, spent > 3 && f > 0.01 ? spent * (1 - f) / f : null);
+    };
     x.onload = () => {
       if (x.status < 400) return resolve(x.response);
       const said = x.response?.error;
@@ -466,6 +475,7 @@ function explainerVideo() {
 /** The sign-in card: Google first, the access code folded under it. Used in the first screen and on its own page. */
 async function signinCard() {
   const cfg = await api('/api/auth/config');
+  state.prices = cfg.planPrices;
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
   signin.append(h('div', { class: 'signin-head' },
     h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') })));
@@ -570,6 +580,7 @@ async function renderLanding() {
       sectionHead(t('featuresTitle'), t('featuresSub')),
       h('div', { class: 'features bento' }, features.map((key, i) =>
         h('div', { class: `feature f${i + 1}` }, featureVisual(i), h('div', {}, h('h3', { text: t(key) }), h('p', { text: t(key + 'b') })))))),
+    priceList(),
     h('section', { class: 'faq-wrap' },
       sectionHead(t('faqTitle')),
       h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
@@ -579,6 +590,17 @@ async function renderLanding() {
   ));
   landingDetails($app.querySelector('.landing'));
   revealOnScroll($app.querySelector('.landing'));
+}
+
+/** Every price and its main limits, before anyone signs in. */
+function priceList() {
+  if (!state.prices) return null;
+  const row = (name, limit, price) => h('div', { class: 'price-row' }, h('h3', { text: name }), h('p', { text: limit }),
+    h('div', { class: 'price' }, h('b', { class: 'ltr', text: `$${price}` }), h('span', { text: t('perMonth') })));
+  return h('section', { id: 'prices' }, sectionHead(t('plansTitle'), t('plansSub')),
+    h('div', { class: 'price-list' }, row(t('planFreeName'), `${t('pf1')} · ${t('pf2')}`, 0),
+      [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']]
+        .map(([tier, k]) => row(t(PAID_PLANS[tier]), `${t(k + 1)} · ${t(k + 2)}`, state.prices[tier]))));
 }
 
 /** Who the site is for: people clipping for campaigns that pay per view. Beside it, what a clip check looks like. */
@@ -1481,7 +1503,7 @@ async function renderProject(id) {
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
     h('strong', { class: 'drop-idle', text: t('dropTitle') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), fileLabel,
     h('div', { class: 'drop-bar', 'aria-hidden': 'true' }, h('b')));
-  const dropProgress = (f) => { drop.classList.toggle('sending', f !== null); drop.style.setProperty('--p', `${Math.round((f ?? 0) * 100)}%`); if (f !== null) uploadNote.textContent = `${t('uploading')} ${Math.round(f * 100)}%`; };
+  const dropProgress = (f, left) => { drop.classList.toggle('sending', f !== null); drop.style.setProperty('--p', `${Math.round((f ?? 0) * 100)}%`); if (f !== null) uploadNote.textContent = uploadText(f, left); };
   const pickFile = (f) => { if (!f) return; fileInput.files = f instanceof FileList ? f : fileInput.files; fileLabel.textContent = `${f[0]?.name ?? f.name} · ${((f[0]?.size ?? f.size) / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); };
   fileInput.addEventListener('change', () => pickFile(fileInput.files));
   drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('drag'); });
@@ -1802,7 +1824,7 @@ async function renderTexts() {
         fd.append('rightsConfirmed', 'true'); // must precede the file part
         fd.append('file', picked);
         drop.classList.add('sending');
-        await uploadForm(`/api/projects/${id}/source/upload`, fd, (f) => { drop.style.setProperty('--p', `${Math.round(f * 100)}%`); hint.textContent = `${t('uploading')} ${Math.round(f * 100)}%`; });
+        await uploadForm(`/api/projects/${id}/source/upload`, fd, (f, left) => { drop.style.setProperty('--p', `${Math.round(f * 100)}%`); hint.textContent = uploadText(f, left); });
       } else await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       location.hash = `#/t/${id}`;

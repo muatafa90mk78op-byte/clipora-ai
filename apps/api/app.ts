@@ -255,6 +255,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       signed: true,
     });
     return {
+      planPrices: PLAN_PRICES, // shown on the first page, before signing in
+     
       googleClientId: config.GOOGLE_CLIENT_ID ?? null,
       nonce,
       devAuth: Boolean(config.DEV_AUTH) && config.NODE_ENV !== 'production',

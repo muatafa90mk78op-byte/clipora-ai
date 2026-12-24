@@ -106,8 +106,10 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: TranscriptD
       deps.assertEditable(project);
       const { from, to } = z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }).parse(req.body);
       if (!lines[from] || !lines[to] || to < from) throw new HttpError(400, 'VALIDATION_FAILED');
-      const source = (await db.query(`SELECT storage_key, width FROM source_media WHERE project_id = $1`, [project.id])).rows[0];
+      const source = (await db.query(`SELECT storage_key, width, duration_seconds FROM source_media WHERE project_id = $1`, [project.id])).rows[0];
       if (!source?.storage_key) throw new HttpError(400, 'SOURCE_EXPIRED');
+      // A new video was put in its place and not read yet: these words are not its words.
+      if (source.duration_seconds == null) throw new HttpError(400, 'TRANSCRIPT_MISSING');
       if (source.width === 0) throw new HttpError(400, 'NO_VIDEO_TRACK');
       const campaign = await loadCampaign(db, project.settings_json?.campaign, user.id);
       const begin = lines[from].start, end = lines[to].end, text = lines.slice(from, to + 1).map((l) => l.text.trim()).join(' ');
@@ -135,8 +137,10 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: TranscriptD
       const { project, lines } = await load(req);
       deps.assertEditable(project);
       if (!lines.length) throw new HttpError(400, 'TRANSCRIPT_MISSING');
-      const source = (await db.query(`SELECT storage_key, width FROM source_media WHERE project_id = $1`, [project.id])).rows[0];
+      const source = (await db.query(`SELECT storage_key, width, duration_seconds FROM source_media WHERE project_id = $1`, [project.id])).rows[0];
       if (!source?.storage_key) throw new HttpError(400, 'SOURCE_EXPIRED');
+      // A new video was put in its place and not read yet: these words are not its words.
+      if (source.duration_seconds == null) throw new HttpError(400, 'TRANSCRIPT_MISSING');
       if (source.width === 0) throw new HttpError(400, 'NO_VIDEO_TRACK');
       const before = (await db.query(`SELECT 1 FROM analysis_jobs WHERE project_id = $1 AND job_type = 'analyze' LIMIT 1`, [project.id])).rows.length > 0;
       return start(user, project.id, 'analyze', { mode: 'more', count: Math.min(20, Number(project.settings_json?.targetCount) || 5) }, reply, crypto.randomUUID(), before);

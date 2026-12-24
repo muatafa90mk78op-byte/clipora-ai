@@ -1661,7 +1661,7 @@ html:not([lang^=ar]) :is(.lux .section-head h2, .lux .cta-band h2, .page-head h1
 :root[data-palette=gold] { --silk-1: #c98a12; --silk-2: #ffe3a1; --silk-3: #b8402a; }
 :root[data-palette=white] { --silk-1: #3b6ef5; --silk-2: #d6e4ff; --silk-3: #ff9d8a; }
 :root[data-palette=mono] { --silk-1: #8c8c8c; --silk-2: #ffffff; --silk-3: #5c5c5c; }
-:root[data-palette=crimson] { --silk-1: #d3143f; --silk-2: #ffc27a; --silk-3: #6d1a5a; }
+:root[data-palette=crimson] { --silk-1: #d3143f; --silk-2: #ffc27a; --silk-3: #6d1a2a; }
 :root[data-palette=cyan] { --silk-1: #14b9d6; --silk-2: #c9f7d0; --silk-3: #fb7185; }
 :root[data-palette=emerald] { --silk-1: #0fa874; --silk-2: #f3e2a0; --silk-3: #d9683c; }
 
@@ -2209,3 +2209,10 @@ td .row select { width: auto; min-height: 40px; padding-block: 6px; }
 @media (max-width: 700px) { .tx-main > .segmented { width: 100%; } .tx-main > .segmented button { flex: 1 1 auto; padding-inline: 8px; } .tx-pane { font-size: .98rem; } }
 @media (max-width: 1100px) { body.app-mode .toast { bottom: calc(112px + env(safe-area-inset-bottom)); background: var(--surface); } }
 @media (max-width: 700px) { .tx-main > .segmented { gap: 0; } .tx-main > .segmented button { font-size: .92rem; padding-inline: 6px; } .tx-bar { gap: 6px; padding: 8px 10px; font-size: .92rem; } .tx-bar .btn { padding-inline: 12px; } }
+
+/* prices on the first page: a plain ruled list */
+.price-list { border-top: 1px solid var(--line-2); }
+.price-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 8px 32px; align-items: baseline; padding: 20px 8px; border-bottom: 1px solid var(--line); }
+.price-row h3, .price-row p { margin: 0; } .price-row p { color: var(--muted); }
+.price-row .price { display: flex; gap: 6px; align-items: baseline; margin: 0; } .price-row .price b { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .price-row { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 0; } .price-row p { grid-row: 2; grid-column: 1 / -1; } }
