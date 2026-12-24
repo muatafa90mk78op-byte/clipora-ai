@@ -63,9 +63,15 @@ export const shiftCues = (cues: CaptionCue[], cuts: Cut[]): CaptionCue[] =>
 export function cutFilters(cuts: Cut[]): { video: string; audio: string } {
   const n = (v: number) => v.toFixed(3);
   const drop = cuts.map((c) => `gte(t,${n(c.from)})*lt(t,${n(c.to)})`).join('+');
-  const gone = cuts.map((c) => `gte(T,${n(c.to)})*${n(c.to - c.from)}`).join('+');
+  // Time is read from PTS*TB: the shorthand T is not the same moment in every ffmpeg version.
+  const gone = cuts.map((c) => `gte(PTS*TB,${n(c.to)})*${n(c.to - c.from)}`).join('+');
+  // Sound is cut to the sample and joined, so it never depends on where an audio frame happens to start.
+  const kept = [0, ...cuts.map((c) => c.to)].map((from, i) => ({ from, to: cuts[i]?.from })).filter((k) => k.to === undefined || k.to > k.from);
+  const parts = kept.map((k, i) => `[cs${i}]atrim=start=${n(k.from)}${k.to === undefined ? '' : `:end=${n(k.to)}`},asetpts=PTS-STARTPTS[ck${i}]`);
   return {
     video: `select='not(${drop})',setpts='PTS-(${gone})/TB'`,
-    audio: `aselect='not(${drop})',asetpts='PTS-(${gone})/TB',aresample=async=1`,
+    audio: kept.length === 1
+      ? `atrim=start=${n(kept[0].from)},asetpts=PTS-STARTPTS`
+      : `asplit=${kept.length}${kept.map((_, i) => `[cs${i}]`).join('')};${parts.join(';')};${kept.map((_, i) => `[ck${i}]`).join('')}concat=n=${kept.length}:v=0:a=1`,
   };
 }
