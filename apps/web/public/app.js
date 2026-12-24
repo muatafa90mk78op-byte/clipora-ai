@@ -304,7 +304,7 @@ function renderNav() {
       h('p', { text: state.user.isOwner ? t('planOwnerSub')
         : state.user.access?.limited ? (state.user.access.ended ? t('trialEndedShort') : t('trialDaysLeft').replace('{n}', String(state.user.access.daysLeft)))
         : t('retentionNote').replace('{v}', state.user.limits?.keepVideoDays).replace('{r}', state.user.limits?.keepReelDays) }),
-      limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / (state.user.limits?.monthlyMinutes == null ? 7 : 30) * 100))}%` })) : null,
+      limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / (state.user.limits?.monthlyMinutes == null ? 3 : 30) * 100))}%` })) : null,
       h('a', { class: 'btn secondary sm', href: '#/plans', text: t('viewPlans') })));
   // The lit pill slides from the page you left to the one you opened.
   const pill = side.querySelector('.side-pill');
@@ -534,7 +534,7 @@ async function renderLanding() {
   const signin = await signinCard();
   const features = ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'landingF5', 'landingF6'];
   const steps = [['1', 'step1'], ['2', 'step2'], ['3', 'step3']];
-  const faqs = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4'];
+  const faqs = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'];
 
   show(h('div', { class: 'landing lux' },
     h('section', { class: 'hero' },
@@ -1771,7 +1771,7 @@ async function renderAdmin() {
         }, codePage.hasMore))
     : h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎟️' }), h('p', { text: t('noCodes') }));
 
-  // ---- people who signed in with Google (one free week each; the owner can renew)
+  // ---- people who signed in with Google (three free days each; the owner can renew)
   const userAct = async (u, body) => {
     try { await api(`/api/admin/users/${u.id}`, { method: 'PATCH', body }); toast(`✓ ${t('saved')}`); renderAdmin(); } catch (e) { fail(e); }
   };
@@ -1807,7 +1807,7 @@ async function renderAdmin() {
           }, userPage.hasMore))
       : h('div', { class: 'empty' }, h('div', { class: 'big', text: '👥' }), h('p', { text: t('trialUsersEmpty') })));
 
-  // ---- people whose free week ended and who asked for more days
+  // ---- people whose free days ended and who asked for more days
   const resolveExt = async (r, body, row) => {
     try {
       await api(`/api/admin/extension-requests/${r.id}`, { method: 'PATCH', body });
@@ -1852,7 +1852,7 @@ async function renderAdmin() {
     extPage.requests.length ? h('div', { class: 'stack' }, extPage.requests.map(extRow))
       : h('div', { class: 'empty' }, h('p', { text: t('extEmpty') })));
 
-  // ---- what people said when their free week ended
+  // ---- what people said when their free days ended
   const fs = fbPage.summary || { n: 0 };
   const yesNo = (v) => h('span', { class: `badge ${v ? 'completed' : 'failed'}`, text: v ? t('trialYes') : t('trialNo') });
   const feedbackCard = h('div', { class: 'card' },
@@ -2319,7 +2319,7 @@ function choiceGroup(name, label, options) {
       h('label', { class: 'choice-opt' }, h('input', { type: 'radio', name, value, required: true }), h('span', { text })))));
 }
 
-/** End of the free week: three required questions before anything else (answers go to the owner). */
+/** End of the free days: three required questions before anything else (answers go to the owner). */
 function renderTrialSurvey() {
   const form = h('form', { class: 'card trial-survey', novalidate: true });
   const comment = h('textarea', { dir: 'auto', rows: '3', class: 'prose', name: 'comment', maxlength: '2000' });
@@ -2350,14 +2350,14 @@ function renderTrialSurvey() {
   show(form);
 }
 
-/** The free week is over: say so kindly, and let them ask the owner to renew it. */
+/** The free days is over: say so kindly, and let them ask the owner to renew it. */
 function renderTrialEnded() {
   if (state.user?.access?.feedbackDue) return renderTrialSurvey();
   show(h('div', { class: 'card trial-ended' },
     h('div', { class: 'big', text: '⏳' }), h('h1', { text: t('stoppedTitle') }), h('p', { class: 'muted', text: t('stoppedBody') }), ...extensionForm()));
 }
 
-/** Asking the owner for more days: on the plans page once the free week is over, and on a paused account. */
+/** Asking the owner for more days: on the plans page once the free days is over, and on a paused account. */
 function extensionForm() {
   const msg = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('trialAskPh'), maxlength: '1000' });
   const asked = h('div', { class: 'alert ok ext-asked', hidden: !state.user?.access?.extensionRequested },

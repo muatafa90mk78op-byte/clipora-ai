@@ -20,14 +20,14 @@ export interface SessionUser {
   accessStopped: boolean;
 }
 
-export const TRIAL_DAYS = 7;
+export const TRIAL_DAYS = 3;
 
 /** True once a limited account's time is up. */
 export const accessEnded = (user: Pick<SessionUser, 'accessUntil'>, now = Date.now()) =>
   user.accessUntil != null && new Date(user.accessUntil).getTime() <= now;
 
 /**
- * Hands out the one free week to someone who signs in with Google for the first time. Never for the owner,
+ * Hands out the one free days to someone who signs in with Google for the first time. Never for the owner,
  * an admin, an access-code account, or anyone who already had their trial (so "no limit" set by the owner sticks).
  */
 export async function startTrialIfNew(db: Queryable, userId: string, ownerEmail: string): Promise<void> {

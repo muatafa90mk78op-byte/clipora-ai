@@ -400,15 +400,15 @@ suite('integration: API + media pipeline', () => {
     expect(overview.open_reports).toBe(0);
   });
 
-  it('gives Google sign-ins one free week, then one video a day until they subscribe', async () => {
+  it('gives Google sign-ins three free days, then one video a day until they subscribe', async () => {
     const g = await googleLogin('trialuser');
     const me = (await app.inject({ method: 'GET', url: '/api/me', headers: g })).json().user;
     expect(me.access.limited).toBe(true);
     expect(me.access.ended).toBe(false);
-    expect(me.access.daysLeft).toBe(7);
+    expect(me.access.daysLeft).toBe(3);
     expect((await app.inject({ method: 'GET', url: '/api/projects', headers: g })).statusCode).toBe(200);
 
-    // Signing in again does not restart the week.
+    // Signing in again does not restart them.
     await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 minute' WHERE email LIKE 'trialuser%'`);
     const again = await googleLogin('trialuser');
     expect((await app.inject({ method: 'GET', url: '/api/projects', headers: again })).statusCode).toBe(200);
@@ -550,7 +550,8 @@ suite('integration: API + media pipeline', () => {
     expect(en.body).toMatch(/<h1>Paste the video link/);
     expect(ar.body.split('<body')[0]).toContain('<meta name="msvalidate.01" content="E15B2E1F5336712560F97EC73E65146F" />');
     const paths = [...(await get('/sitemap.xml')).body.matchAll(/<loc>[^<]*?:\/\/[^/<]+(\/[^<]*)<\/loc>/g)].map((m) => m[1]);
-    expect(paths.length).toBeGreaterThanOrEqual(9);
+    expect(paths.length).toBeGreaterThanOrEqual(11);
+    expect((await get('/en/about')).body).toContain('Mustafa Mohammad Fares Abu Muammar');
     for (const p of paths) {
       const res = await get(p);
       expect(res.statusCode, p).toBe(200);

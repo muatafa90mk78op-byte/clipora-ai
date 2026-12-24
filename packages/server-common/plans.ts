@@ -1,8 +1,8 @@
 /**
  * What each account may do. The API and the media worker read the same table, so a limit shown on the plans page
  * is the limit that is applied.
- *   free     after the free week: one short video every 24 hours
- *   trial    the free week after a Google sign-in
+ *   free     after the free days: one short video every 24 hours
+ *   trial    the free days after a Google sign-in
  *   pro, business   paid time the owner switched on
  *   full     access codes and accounts opened without a time limit; owner: no limits
  */

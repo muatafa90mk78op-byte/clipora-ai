@@ -198,7 +198,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!req.user) throw new HttpError(401, 'UNAUTHENTICATED');
     return req.user;
   };
-  /** Signed in and not stopped by the owner. After the free week people keep the daily free allowance. */
+  /** Signed in and not stopped by the owner. After the free days people keep the daily free allowance. */
   const requireUser = (req: FastifyRequest): SessionUser => {
     const user = requireSignedIn(req);
     if (user.accessStopped && !isOwner(user)) throw new HttpError(402, 'TRIAL_ENDED');
@@ -374,7 +374,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const limited = !owner && user.accessUntil != null;
     const msLeft = limited ? new Date(user.accessUntil!).getTime() - Date.now() : null;
     // The short survey: asked once, after the person has used the site a while (3 finished videos)
-    // or when their free week ends, whichever comes first. Never asked of the owner.
+    // or when their free days end, whichever comes first. Never asked of the owner.
     const fb = owner
       ? { given: true, completed: 0 }
       : (
@@ -457,7 +457,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       body.action === 'extend'
         ? `access_until = GREATEST(COALESCE(access_until, NOW()), NOW()) + make_interval(days => $3), access_stopped_at = NULL, plan_tier = CASE WHEN access_until > NOW() THEN plan_tier END`
         : body.action === 'subscribe'
-          ? // Renewing a running paid plan adds to it; starting one counts from today, not from the end of the free week.
+          ? // Renewing a running paid plan adds to it; starting one counts from today, not from the end of the free days.
             `access_until = CASE WHEN plan_tier IS NOT NULL AND access_until > NOW() THEN access_until ELSE NOW() END + make_interval(days => $3), plan_tier = $4, access_stopped_at = NULL`
           : body.action === 'unlimited'
             ? `access_until = NULL, plan_tier = NULL, access_stopped_at = NULL`
@@ -476,7 +476,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { accessUntil: res.rows[0].access_until ? new Date(res.rows[0].access_until).toISOString() : null };
   });
 
-  // ---------- free week over: ask the owner for more days ----------
+  // ---------- free days over: ask the owner for more days ----------
   app.post('/api/extension-requests', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
     const user = requireSignedIn(req);
     if (isOwner(user) || user.accessUntil == null) throw new HttpError(409, 'NO_TRIAL');

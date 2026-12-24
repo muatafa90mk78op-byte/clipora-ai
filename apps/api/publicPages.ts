@@ -19,11 +19,11 @@ const homePath: Record<Lang, string> = { ar: '/', en: '/en' };
 const HOME: Record<Lang, { title: string; description: string }> = {
   ar: {
     title: `${BRAND_FULL} — قص الفيديوهات الطويلة لريلز جاهزة بالذكاء الاصطناعي`,
-    description: 'موقع يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى هوك، مع الكلام مكتوب على الفيديو وبدون علامة مائية. مناسب لحملات الدفع على كل 1000 مشاهدة. أسبوع مجاني.',
+    description: 'موقع يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى هوك، مع الكلام مكتوب على الفيديو وبدون علامة مائية. مناسب لحملات الدفع على كل 1000 مشاهدة. أول 3 أيام مجاناً.',
   },
   en: {
     title: `${BRAND_LATIN} — AI clip maker: long videos into short reels with a strong hook`,
-    description: 'Turn a long video or a YouTube link into short vertical clips that open on the strongest hook, with captions and no watermark. Built for clippers on pay-per-view campaigns. One week free.',
+    description: 'Turn a long video or a YouTube link into short vertical clips that open on the strongest hook, with captions and no watermark. Built for clippers on pay-per-view campaigns. First 3 days free.',
   },
 };
 
@@ -49,7 +49,10 @@ function head(l: Lang, p: { title: string; description: string; path: string; al
   ].filter(Boolean).join('\n  ');
 }
 
-const FAQ = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4'];
+/** Who made it, as search engines and assistants read it: the same credit that is in the footer. */
+const DEVELOPER = { '@type': 'Person', name: 'Mustafa Mohammad Fares Abu Muammar', alternateName: 'مصطفى محمد فارس أبو معمر' };
+
+const FAQ = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'];
 
 /** The app's page, with its first words, title and structured data already in it. The app replaces the words when it starts. */
 export function renderIndex(source: string, l: Lang, site: Site): string {
@@ -57,9 +60,9 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
   const graph = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebSite', name: BRAND_FULL, alternateName: [BRAND_AR, BRAND_LATIN], url: site.origin + '/', inLanguage: ['ar', 'en', 'es', 'fr', 'de', 'tr'] },
+      { '@type': 'WebSite', name: BRAND_FULL, alternateName: [BRAND_AR, BRAND_LATIN], creator: DEVELOPER, url: site.origin + '/', inLanguage: ['ar', 'en', 'es', 'fr', 'de', 'tr'] },
       {
-        '@type': 'SoftwareApplication', name: BRAND_FULL, url: site.origin + homePath[l], applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
+        '@type': 'SoftwareApplication', name: BRAND_FULL, url: site.origin + homePath[l], creator: DEVELOPER, applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
         description: HOME[l].description, image: `${site.origin}/media/brand/icon-512.png`,
         featureList: ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'clipA', 'clipC'].map(t),
         offers: [
@@ -170,7 +173,7 @@ export const GUIDES: Guide[] = [
         ['ul', ['الصق رابط يوتيوب أو إنستغرام أو فيسبوك، أو ارفع الملف.', 'اختار الطول وعدد الريلز ولغة الكلام المكتوب وخطه.', 'الموقع بيحلل الفيديو كامل وبيرتب المقاطع حسب قوة البداية.', 'عدّل الوصف إذا بدك، ونزّل MP4 بمقاس 9:16 أو 1:1 أو 4:5 أو 16:9.']],
         ['h', 'أسئلة بتتكرر'],
         ['p', 'لازم يكون الفيديو إلك أو عندك إذن تستخدمه. يوتيوب أحياناً بيرفض التحميل من المواقع؛ وقتها نزّل الفيديو عندك وارفعه كملف.'],
-        ['p', `أول أسبوع مجاني، وبعده فيديو واحد مجاناً كل 24 ساعة لحد ${freeMinutes} دقيقة.`],
+        ['p', `أول 3 أيام مجانية، وبعدها فيديو واحد مجاناً كل 24 ساعة لحد ${freeMinutes} دقيقة.`],
       ],
     },
     en: {
@@ -184,7 +187,40 @@ export const GUIDES: Guide[] = [
         ['ul', ['Paste a YouTube, Instagram or Facebook link, or upload the file.', 'Pick the length, how many reels, and the caption language and font.', 'The site analyses the whole video and ranks the clips by how strongly they open.', 'Edit the caption if you like, and download MP4 in 9:16, 1:1, 4:5 or 16:9.']],
         ['h', 'Common questions'],
         ['p', 'The video must be yours, or you must have permission to use it. YouTube sometimes refuses downloads from websites; when it does, save the video on your device and upload the file.'],
-        ['p', `The first week is free. After that you get one free video every 24 hours, up to ${freeMinutes} minutes long.`],
+        ['p', `The first 3 days are free. After that you get one free video every 24 hours, up to ${freeMinutes} minutes long.`],
+      ],
+    },
+  },
+  {
+    slug: 'about',
+    ar: {
+      title: 'شو هو قصريل، ومين مطوّره؟',
+      description: 'قصريل موقع عربي بيقص الفيديو الطويل لريلز قصيرة بالذكاء الاصطناعي، من تصميم وتطوير مصطفى محمد فارس أبو معمر.',
+      blocks: [
+        ['p', `${BRAND_AR} (${BRAND_LATIN}) موقع عربي بيحوّل الفيديو الطويل لريلز قصيرة جاهزة للنشر بالذكاء الاصطناعي. الاسم من كلمتين: قص وريل.`],
+        ['h', 'مين المطوّر؟'],
+        ['p', 'الموقع من تصميم وتطوير مصطفى محمد فارس أبو معمر.'],
+        ['h', 'لمين الموقع؟'],
+        ['p', 'لصنّاع المقاطع اللي بيشتغلوا على حملات بتدفع على كل 1000 مشاهدة، ولأي حدا عنده بودكاست أو مقابلة أو بث طويل وبده منه مقاطع قصيرة.'],
+        ['h', 'شو بيعمل؟'],
+        ['ul', ['بيحلل الفيديو كامل وبيختار اللحظات اللي بدايتها أقوى.', 'بيكتب الكلام على الفيديو، بالعربي ولغات ثانية.', 'بيفحص المقطع على شروط الحملة: المصدر والطول والكلمات الممنوعة.', 'بينزّل MP4 بدون علامة مائية.']],
+        ['h', 'قديش سعره؟'],
+        ['p', 'أول 3 أيام مجانية، وبعدها فيديو واحد مجاناً كل 24 ساعة. الاشتراك الاحترافي 15 دولار بالشهر، والأعمال 39 دولار.'],
+      ],
+    },
+    en: {
+      title: 'What is Qasreel, and who made it?',
+      description: 'Qasreel is an Arabic-first website that cuts long videos into short reels with AI, designed and developed by Mustafa Mohammad Fares Abu Muammar.',
+      blocks: [
+        ['p', `${BRAND_LATIN} (${BRAND_AR}) is an Arabic-first website that turns long videos into short reels with AI. The name joins two words: qass, Arabic for cutting, and reel.`],
+        ['h', 'Who made it?'],
+        ['p', 'Mustafa Mohammad Fares Abu Muammar designed and developed it.'],
+        ['h', 'Who is it for?'],
+        ['p', 'Clippers working on campaigns that pay per 1,000 views, and anyone with a podcast, interview or long stream who wants short clips from it.'],
+        ['h', 'What does it do?'],
+        ['ul', ['Analyses the whole video and picks the moments that open strongest.', 'Writes captions on the video, in Arabic and other languages.', 'Checks a clip against campaign rules: source, length and banned words.', 'Exports MP4 without a watermark.']],
+        ['h', 'What does it cost?'],
+        ['p', 'The first 3 days are free, then one free video every 24 hours. Pro is $15 a month and Business is $39.'],
       ],
     },
   },
@@ -215,7 +251,7 @@ function guidePage(g: Guide, l: Lang, site: Site): string {
   const body = page.blocks.map(([kind, v]) => kind === 'ul' ? `<ul>${v.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : kind === 'h' ? `<h2>${esc(v)}</h2>` : `<p>${esc(v)}</p>`).join('\n');
   const data = {
     '@context': 'https://schema.org', '@type': 'Article', headline: page.title, description: page.description, inLanguage: l,
-    mainEntityOfPage: site.origin + alt[l], image: `${site.origin}/media/brand/share-${l}.jpg`,
+    author: DEVELOPER, mainEntityOfPage: site.origin + alt[l], image: `${site.origin}/media/brand/share-${l}.jpg`,
     publisher: { '@type': 'Organization', name: BRAND_FULL, url: site.origin + '/', logo: `${site.origin}/media/brand/icon-512.png` },
   };
   return `<!doctype html>
@@ -262,6 +298,8 @@ export function registerPublicPages(app: FastifyInstance, site: Site): void {
 
 ${BRAND_LATIN} (Arabic: ${BRAND_AR}, from qass "cut" + reel) is a web app for clippers: people who cut long videos into short reels for campaigns that pay per 1,000 views (often called clipping or Content Rewards campaigns). It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
 
+Designed and developed by Mustafa Mohammad Fares Abu Muammar (مصطفى محمد فارس أبو معمر).
+
 ## What it does
 - ${en('step1b')}
 - ${en('step2b')}
@@ -271,7 +309,7 @@ ${BRAND_LATIN} (Arabic: ${BRAND_AR}, from qass "cut" + reel) is a web app for cl
 - ${en('landingF4b')} No watermark.
 
 ## Plans
-- Free week after signing in with Google, then: ${[1, 2, 3].map((i) => en(`pf${i}`)).join('; ')}.
+- Three free days after signing in with Google, then: ${[1, 2, 3].map((i) => en(`pf${i}`)).join('; ')}.
 - Pro, $15 a month: ${[1, 2, 3, 4, 5].map((i) => en(`pp${i}`)).join('; ')}.
 - Business, $39 a month: ${[1, 2, 3].map((i) => en(`pb${i}`)).join('; ')}.
 
