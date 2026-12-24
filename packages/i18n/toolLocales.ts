@@ -1,9 +1,11 @@
 /** The transcript tool's words. Merged last; every key exists in all six languages. */
-const KEYS = ['planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'fastTip', 'keepTip', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
+const KEYS = ['upStop', 'err_UPLOAD_STOPPED', 'planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'fastTip', 'keepTip', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
   ar: {
+    upStop: "أوقف الرفع",
+    err_UPLOAD_STOPPED: "وقّفنا الرفع. ابدأ من جديد وقت ما بدك.",
     planFind: "كم ساعة فيديو عندك بالشهر؟",
     planFits: "بتكفيك خطة",
     leftSoon: "باقي أقل من دقيقة",
@@ -96,6 +98,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     ytStatusOn: "في كوكيز محفوظة. إذا انتهت، الموقع بيتجاهلها لحاله",
   },
   en: {
+    upStop: "Stop the upload",
+    err_UPLOAD_STOPPED: "Upload stopped. Start again whenever you like.",
     planFind: "How many hours of video do you have a month?",
     planFits: "Your plan:",
     leftSoon: "less than a minute left",
@@ -188,6 +192,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     ytStatusOn: "Cookies are saved. Once they expire the site skips them by itself",
   },
   es: {
+    upStop: "Detener la subida",
+    err_UPLOAD_STOPPED: "Subida detenida. Empieza de nuevo cuando quieras.",
     planFind: "¿Cuántas horas de vídeo tienes al mes?",
     planFits: "Tu plan:",
     leftSoon: "queda menos de un minuto",
@@ -280,6 +286,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     ytStatusOn: "Hay cookies guardadas. Cuando caduquen, el sitio las ignora",
   },
   fr: {
+    upStop: "Arrêter l’envoi",
+    err_UPLOAD_STOPPED: "Envoi arrêté. Recommencez quand vous voulez.",
     planFind: "Combien d’heures de vidéo avez-vous par mois ?",
     planFits: "Votre formule :",
     leftSoon: "moins d’une minute restante",
@@ -372,6 +380,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     ytStatusOn: "Des cookies sont enregistrés. Une fois expirés, le site les ignore",
   },
   de: {
+    upStop: "Hochladen stoppen",
+    err_UPLOAD_STOPPED: "Hochladen gestoppt. Du kannst jederzeit neu beginnen.",
     planFind: "Wie viele Stunden Video hast du im Monat?",
     planFits: "Dein Tarif:",
     leftSoon: "weniger als eine Minute",
@@ -464,6 +474,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     ytStatusOn: "Cookies sind gespeichert. Abgelaufene überspringt die Seite selbst",
   },
   tr: {
+    upStop: "Yüklemeyi durdur",
+    err_UPLOAD_STOPPED: "Yükleme durduruldu. İstediğin zaman yeniden başla.",
     planFind: "Ayda kaç saat videon var?",
     planFits: "Sana uygun plan:",
     leftSoon: "bir dakikadan az kaldı",

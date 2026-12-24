@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { captureError, scrubText } from '../../packages/server-common/monitoring';
 import { checkJobAllowed, dailyCounter, limitsFor, minutesUsed, usageOf } from './usageLimits';
 import { GUEST_HOURS, adoptGuest, createGuest, guestMay, guestProject, placesLeft, takePlace } from './guestTry';
+import { looksLikeMedia, peek } from '../../packages/server-common/mediaSignature';
 import { trustedProxy } from '../../packages/server-common/clientAddress';
 import { registerPublicPages, renderIndex } from './publicPages';
 import { planOf, PAID_TIERS, PLAN_PRICES, PLAN_RULES } from '../../packages/server-common/plans';
@@ -1163,6 +1164,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       uploading.add(user.id);
       try {
         return await receiveUpload(req, user);
+      } catch (e) {
+        // The person stopped it or lost the connection: nobody is left to answer, and it is not a fault to report.
+        if (req.raw.complete === false && req.raw.destroyed) throw new HttpError(499, 'UPLOAD_STOPPED');
+        throw e;
       } finally {
         uploading.delete(user.id);
       }
@@ -1194,6 +1199,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       throw new HttpError(400, 'RIGHTS_CONFIRMATION_REQUIRED');
     }
     if (!ALLOWED_VIDEO_TYPES.has(file.mimetype) && !(project.settings_json?.purpose === 'text' && ALLOWED_AUDIO_TYPES.has(file.mimetype))) {
+      file.file.resume();
+      throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE');
+    }
+    // What the file really is, before a byte of it is stored.
+    if (!looksLikeMedia(await peek(file.file))) {
       file.file.resume();
       throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE');
     }

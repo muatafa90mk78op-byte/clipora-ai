@@ -150,15 +150,19 @@ async function api(path, opts = {}) {
   return data;
 }
 
-/** Sends a file with its true progress (fetch cannot report it). Errors look like api()'s. */
 /** Upload progress in words: how much went up and, once the speed is known, how long is really left. */
 function uploadText(f, secondsLeft) {
   const left = secondsLeft == null || f >= 1 ? '' : ' · ' + (secondsLeft < 60 ? t('leftSoon') : t('leftMinutes').replace('{n}', Math.ceil(secondsLeft / 60)));
   return `${t('uploading')} ${Math.round(f * 100)}%${left}`;
 }
-function uploadForm(path, body, onProgress) {
+/** Sends a file with its true progress (fetch cannot report it), and a button under `drop` that stops it. Errors look like api()'s. */
+function uploadForm(path, body, onProgress, drop) {
+  let stop;
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest(), began = performance.now();
+    stop = h('button', { class: 'btn secondary upload-stop', type: 'button', text: t('upStop'), onclick: () => x.abort() });
+    drop.after(stop);
+    x.onabort = () => reject(new Error('UPLOAD_STOPPED'));
     x.open('POST', path); x.responseType = 'json';
     x.upload.onprogress = (e) => { 
       if (!e.lengthComputable) return;
@@ -172,7 +176,7 @@ function uploadForm(path, body, onProgress) {
     };
     x.onerror = () => reject(new Error('NETWORK'));
     x.send(body);
-  });
+  }).finally(() => stop.remove());
 }
 
 function toast(msg, isError = false) {
@@ -183,7 +187,7 @@ function toast(msg, isError = false) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (el.hidden = true), 4500);
 }
-const fail = (e) => { const k = 'err_' + e.message; const v = t(k); if (!state.i18n) return toast(state.locale === 'ar' ? 'ما قدرنا نحمّل الصفحة. استنى دقيقة وحدّثها.' : 'The page could not load. Wait a minute and refresh.', true); if (v === k) console.warn(e.message); toast(errorText(e.message), true); };
+const fail = (e) => { const k = 'err_' + e.message; const v = t(k); if (!state.i18n) return toast(state.locale === 'ar' ? 'ما قدرنا نحمّل الصفحة. استنى دقيقة وحدّثها.' : 'The page could not load. Wait a minute and refresh.', true); if (v === k) console.warn(e.message); toast(errorText(e.message), e.message !== 'UPLOAD_STOPPED'); };
 
 function applyLocale() {
   const cfg = state.i18n.locales[state.locale] || state.i18n.locales.ar;
@@ -631,7 +635,7 @@ function tryForm(source, refused) {
   const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1' });
   const rights = h('input', { type: 'checkbox', id: 'try-rights' });
   const hint = h('small', { text: t('txDropHint') });
-  let picked = null;
+  let picked = null, projectId = null; // one project for the whole form: stopping and starting again must not use up the visitor's tries
   const take = (f) => { if (!f) return; picked = f; hint.textContent = `${f.name} · ${Math.max(1, Math.round(f.size / 1048576))} MB`; drop.classList.add('picked'); link.value = ''; };
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
@@ -652,13 +656,13 @@ function tryForm(source, refused) {
     if (picked && picked.size > state.trial.maxUploadMb * 1048576) return toast(errorText('FILE_TOO_LARGE'), true);
     go.disabled = true;
     try {
-      const { projectId } = await api('/api/try', { method: 'POST', body: { locale: state.locale } });
+      projectId ??= (await api('/api/try', { method: 'POST', body: { locale: state.locale } })).projectId;
       if (!state.user) state.user = (await api('/api/me')).user;
       if (picked) {
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part
         fd.append('file', picked);
-        await uploadForm(`/api/projects/${projectId}/source/upload`, fd, (f, left) => { drop.classList.add('sending'); drop.style.setProperty('--p', `${Math.round(f * 100)}%`); note.textContent = uploadText(f, left); });
+        await uploadForm(`/api/projects/${projectId}/source/upload`, fd, (f, left) => { drop.classList.add('sending'); drop.style.setProperty('--p', `${Math.round(f * 100)}%`); note.textContent = uploadText(f, left); }, drop);
       } else await api(`/api/projects/${projectId}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
       await api(`/api/projects/${projectId}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       if (location.hash === '#/try') await renderTry();
@@ -1652,7 +1656,7 @@ async function renderProject(id) {
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part
         fd.append('file', fileInput.files[0]);
-        await uploadForm(`/api/projects/${id}/source/upload`, fd, dropProgress);
+        await uploadForm(`/api/projects/${id}/source/upload`, fd, dropProgress, drop);
         uploadNote.textContent = '';
       } else {
         if (!urlInput.value.trim()) { urlInput.focus(); saveAndStart.disabled = false; return; }
@@ -1939,7 +1943,7 @@ async function renderTexts() {
         fd.append('rightsConfirmed', 'true'); // must precede the file part
         fd.append('file', picked);
         drop.classList.add('sending');
-        await uploadForm(`/api/projects/${id}/source/upload`, fd, (f, left) => { drop.style.setProperty('--p', `${Math.round(f * 100)}%`); hint.textContent = uploadText(f, left); });
+        await uploadForm(`/api/projects/${id}/source/upload`, fd, (f, left) => { drop.style.setProperty('--p', `${Math.round(f * 100)}%`); hint.textContent = uploadText(f, left); }, drop);
       } else await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       location.hash = `#/t/${id}`;

@@ -13,6 +13,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - Never add a watermark. Never remove existing features. Keep the design and the six languages unless asked.
 - Footer credit stays: «تصميم وتطوير: مصطفى محمد فارس أبو معمر», with the Al-Alaq 14 verse and the reminder line.
 - Work step by step and test after each step (`npx tsc --noEmit -p .`, `npx vitest run` with TEST_DATABASE_URL, a browser check).
+  Every screen has four states designed: loading, empty, error, done.
   If a step needs an outside account or API key, stop and tell the owner exactly what to do; never invent a key, number or testimonial.
 
 ## The owner's own rules (from their project file, December 2026)
@@ -21,10 +22,10 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - **No new features before real users try the site.** What leads to them comes first: a demo without signing in, prices visible, safe uploads.
 - Short questions before code, a plan of stages ordered by effect, one testable stage at a time. After each stage review the code as an attacker would and report what was checked, found and fixed.
 - No purple or shades of it anywhere. Fonts under an open license (OFL).
-- Uploads: a box that reacts, a bar with the real percentage and time left, a clear message at each stage. Transitions take 200-350 ms.
+- Uploads: a box that reacts, a bar with the real percentage and time left, a clear message at each stage, a button that stops it, and one next step when it fails. Transitions take 200-350 ms.
 - Prices and limits show on the first page; nothing surprising at the last step.
 - Clean content only: no music, nothing indecent, no exaggeration or misleading titles, sourced religious texts only, no depiction of the Prophet. Nothing is published without the owner's approval. No bought or staged engagement.
-- Payment accounts are opened only when the owner decides. Never install unknown extensions or skills; name a tool's official source, its cost and a free safe alternative.
+- Payment accounts are opened only when the owner decides. Never install unknown extensions or skills, add them one at a time by one method only, and keep a single working method (no second one on top); name a tool's official source, its cost and a free safe alternative.
 - This repository is public: the owner's personal plans, accounts and numbers never go into it.
 
 ## Design tools (installed)
@@ -79,6 +80,8 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - Anything a user can repeat (uploads, AI calls, messages) needs a per-person limit. Starting jobs goes through `inTurn`.
 - No regular expression with nested or overlapping repeats over user text; cut long text first.
 - The visitor's address comes from `packages/server-common/clientAddress.ts` (Cloudflare's and internal addresses are skipped); every per-address limit depends on it. One upload at a time per person.
+- The type a browser announces for a file proves nothing: `mediaSignature.ts` checks an upload's first bytes before anything is stored. A new kind of file is added there and in `ALLOWED_*_TYPES`.
+- Anything that can run out (allowance, codes, places) is taken atomically and tested with two requests at the same moment.
 - New texts go in all six languages; `tests/locales.test.ts` fails on anything left in English. The Spanish, French, German and Turkish batch is `packages/i18n/moreLocales.ts` (merged last).
 - The credit is the first and largest line of the footer; running text keeps a line height near 1.95.
 

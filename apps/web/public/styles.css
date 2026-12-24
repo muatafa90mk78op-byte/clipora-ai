@@ -2420,3 +2420,4 @@ body .site-footer-inner strong { display: block; text-wrap: balance; }
 html body :is(.btn, button, summary, a, .dropzone):focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px; }
 html body :is(input, select, textarea):not([type=range]):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 @media (max-width: 760px) { .landing > .hero { grid-template-columns: minmax(0, 1fr); } .landing > .hero > * { min-width: 0; max-width: 100%; } }
+.upload-stop { justify-self: center; align-self: center; min-height: 44px; }

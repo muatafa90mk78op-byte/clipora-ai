@@ -1152,7 +1152,7 @@ suite('integration: API + media pipeline', () => {
     const send = () => {
       const req = http.request(`${address}/api/projects/${id}/source/upload`, { method: 'POST', headers: { ...zed, 'content-type': 'multipart/form-data; boundary=b' } });
       const answer = new Promise<number>((done) => { req.on('response', (r) => { r.resume(); done(r.statusCode!); }); req.on('error', () => done(0)); });
-      req.write(head + 'x'.repeat(200_000));
+      req.write(head + '\0\0\0\x18ftypisom' + 'x'.repeat(200_000));
       return { req, answer, finish: () => { req.end('\r\n--b--\r\n'); return answer; } };
     };
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -1162,6 +1162,22 @@ suite('integration: API + media pipeline', () => {
     first.req.destroy();
     await wait(300);
     expect(await send().finish()).toBe(200);
+  });
+
+  it('refuses a file that only claims to be a video, and stores nothing of it', async () => {
+    const liar = { ...(await login('liar-upload@example.com')), origin: ORIGIN };
+    const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: liar, payload: { title: 'l' } })).json().project.id;
+    const send = (content: string) => app.inject({
+      method: 'POST', url: `/api/projects/${id}/source/upload`, headers: { ...liar, 'content-type': 'multipart/form-data; boundary=b' },
+      payload: `--b\r\nContent-Disposition: form-data; name="rightsConfirmed"\r\n\r\ntrue\r\n--b\r\nContent-Disposition: form-data; name="file"; filename="v.mp4"\r\nContent-Type: video/mp4\r\n\r\n${content}\r\n--b--\r\n`,
+    });
+    for (const content of ['', 'MZ', '<html><script>alert(1)</script>'.repeat(5000), '#EXTM3U\nfile:///etc/passwd\n']) {
+      const res = await send(content);
+      expect(res.statusCode, content.slice(0, 20)).toBe(415);
+      expect(res.json().error).toBe('UNSUPPORTED_MEDIA_TYPE');
+    }
+    expect((await pool.query('SELECT 1 FROM source_media WHERE project_id = $1', [id])).rowCount).toBe(0);
+    expect((await fs.readdir(path.join(storageDir, 'projects', id)).catch(() => []))).toEqual([]);
   });
 
   it('ends the old session when the same browser signs in again', async () => {
@@ -1337,7 +1353,7 @@ suite('integration: API + media pipeline', () => {
     const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: alice, payload: { title: 'bad' } })).json().project.id;
     const boundary = 'b';
     const body = Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="rightsConfirmed"\r\n\r\ntrue\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="x.mp4"\r\nContent-Type: video/mp4\r\n\r\nnot really a video\r\n--${boundary}--\r\n`
+      `--${boundary}\r\nContent-Disposition: form-data; name="rightsConfirmed"\r\n\r\ntrue\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="x.mp4"\r\nContent-Type: video/mp4\r\n\r\n\0\0\0\x18ftypisom not really a video\r\n--${boundary}--\r\n`
     );
     await app.inject({ method: 'POST', url: `/api/projects/${id}/source/upload`, payload: body, headers: { ...alice, 'content-type': `multipart/form-data; boundary=${boundary}` } });
     await app.inject({ method: 'POST', url: `/api/projects/${id}/process`, headers: alice });
