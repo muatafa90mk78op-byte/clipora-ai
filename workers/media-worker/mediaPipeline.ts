@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
  * Container formats ffmpeg/ffprobe may open from user files. Playlist-style demuxers (hls, concat, …) are excluded:
  * a crafted "video" that is really a playlist could otherwise make ffmpeg read local files or fetch URLs.
  */
-export const INPUT_FORMAT_WHITELIST = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,flv,asf,mp3,wav';
+export const INPUT_FORMAT_WHITELIST = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,flv,asf,mp3,wav,ogg,flac,aac';
 export const safeInput = (filePath: string) => ['-format_whitelist', INPUT_FORMAT_WHITELIST, '-i', filePath];
 
 export interface ProbeResult {
@@ -22,7 +22,8 @@ export interface ProbeResult {
   videoCodec: string;
 }
 
-export async function probeMediaFile(filePath: string): Promise<ProbeResult> {
+/** `audioOk`: a sound file without a picture is fine (width 0). */
+export async function probeMediaFile(filePath: string, audioOk = false): Promise<ProbeResult> {
   const { stdout } = await execFileAsync(
     'ffprobe',
     ['-v', 'error', '-format_whitelist', INPUT_FORMAT_WHITELIST, '-print_format', 'json', '-show_format', '-show_streams', filePath],
@@ -31,20 +32,20 @@ export async function probeMediaFile(filePath: string): Promise<ProbeResult> {
 
   const parsed = JSON.parse(stdout);
   const streams: any[] = parsed.streams ?? [];
-  const videoStream = streams.find((s) => s.codec_type === 'video');
+  const videoStream = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic); // a song's cover picture is not a video
   const audioStream = streams.find((s) => s.codec_type === 'audio');
   const duration = Number(parsed.format?.duration ?? 0);
 
-  if (!videoStream || !Number.isFinite(duration) || duration <= 0) {
+  if (!(videoStream || (audioOk && audioStream)) || !Number.isFinite(duration) || duration <= 0) {
     throw new Error('INVALID_OR_CORRUPT_VIDEO');
   }
 
   return {
     durationSeconds: duration,
-    width: Number(videoStream.width ?? 0),
-    height: Number(videoStream.height ?? 0),
+    width: Number(videoStream?.width ?? 0),
+    height: Number(videoStream?.height ?? 0),
     hasAudio: Boolean(audioStream),
-    videoCodec: String(videoStream.codec_name ?? 'unknown'),
+    videoCodec: String(videoStream?.codec_name ?? 'unknown'),
   };
 }
 

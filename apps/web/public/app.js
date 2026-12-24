@@ -58,6 +58,7 @@ const ICONS = {
   sun: ['c:12,12,4', 'p:M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'],
   contrast: ['c:12,12,9', 'f:M12 3a9 9 0 0 1 0 18z'],
   instagram: ['r:3,3,18,18,5', 'c:12,12,4', 'p:M17.5 6.5h.01'],
+  text: ['p:M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'p:M14 2v6h6M8 13h8M8 17h5'],
   target: ['c:12,12,9', 'c:12,12,5', 'c:12,12,1'],
   copy: ['r:8,8,13,13,2', 'p:M4 16V5a2 2 0 0 1 2-2h11'],
   calendar: ['r:3,5,18,16,2', 'p:M3 10h18M8 3v4M16 3v4'],
@@ -71,7 +72,7 @@ const EMOJI_ICON = {
   '⏳': 'clock', '⏱': 'clock', '⚠': 'alert', '📁': 'folder', '＋': 'plus', '✂': 'scissors', '✅': 'checkCircle', '✓': 'check',
   '💡': 'bulb', '↻': 'refresh', '🎣': 'zap', '🎟': 'ticket', '👥': 'users', '➤': 'send', '✕': 'x', '📸': 'camera',
   '📎': 'paperclip', '🚩': 'flag', '🧹': 'messagePlus', '⤢': 'expand', '👤': 'user', '🎨': 'palette', '🌙': 'moon',
-  '⬇': 'download', '✏': 'pencil', 'ℹ': 'info', '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📋': 'copy', '📅': 'calendar', '🖼': 'image', '🔔': 'bell',
+  '⬇': 'download', '✏': 'pencil', 'ℹ': 'info', '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📝': 'text', '📋': 'copy', '📅': 'calendar', '🖼': 'image', '🔔': 'bell',
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function icon(name) {
@@ -210,6 +211,7 @@ const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavio
 const NAV = [
   ['#/', '🏠', 'navHome'],
   ['#/projects', '🎬', 'navProjects'],
+  ['#/text', '📝', 'navText'],
   ['#/campaigns', '🎯', 'navCampaigns'],
   // The assistant opens from its floating button on every page.
   ['#/settings', '⚙️', 'navSettings'],
@@ -225,6 +227,7 @@ function navActive(href) {
   const here = location.hash || '#/';
   if (href === '#/') return here === '#/' || here === '';
   if (href === '#/projects') return here.startsWith('#/projects') || here.startsWith('#/p/') || here.startsWith('#/clips');
+  if (href === '#/text') return here === '#/text' || here.startsWith('#/t/');
   if (href === '#/admin') return here === '#/admin' || here === '#/admin/reports';
   return here.startsWith(href);
 }
@@ -747,11 +750,11 @@ const coverBtn = (projectId, clipId, aspect) =>
 
 function projectCard(p) {
   const st = p.status === 'completed' ? 'done' : p.status === 'failed' ? 'failed' : IN_FLIGHT.includes(p.status) ? 'busy' : 'draft';
-  return h('a', { class: `project-card st-${st}`, href: `#/p/${p.id}` },
+  return h('a', { class: `project-card st-${st}`, href: p.purpose === 'text' && !p.clip_count ? `#/t/${p.id}` : `#/p/${p.id}` },
     h('div', { class: `project-thumb${p.cover ? ' has-cover' : ''}` },
       p.cover ? h('img', { class: 'cover-img', src: coverUrl(p.id, p.cover.clipId, p.cover.aspectRatio), alt: '', loading: 'lazy', decoding: 'async',
         onerror: (ev) => { ev.target.closest('.project-thumb')?.classList.remove('has-cover'); ev.target.remove(); } }) : null,
-      statusBadge(p.status), h('span', { text: p.status === 'completed' ? '🎬' : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
+      statusBadge(p.status), h('span', { text: p.status === 'completed' ? (p.purpose === 'text' && !p.clip_count ? '📝' : '🎬') : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
     h('div', { class: 'project-body' },
       h('h3', { text: p.title }),
       h('div', { class: 'meta' }, h('span', { text: `${p.clip_count} ${t('clips')}` }), h('span', { text: fmtDate(p.updated_at || p.created_at) })),
@@ -829,6 +832,7 @@ async function renderHome() {
         h('p', { text: t('homeSub') }))),
     allowance(),
     h('div', { id: 'quick-create' }, newProjectCard()),
+    h('a', { class: 'tool-strip', href: '#/text' }, h('span', { class: 'section-icon', text: '📝' }), h('span', {}, h('b', { text: t('txHome') }), h('small', { text: t('txHomeSub') })), h('span', { class: 'card-open', text: t('txStart') })),
     best ? h('div', { class: 'today' }, bestHookCard(best), weekCard(recent)) : null,
     // The clips are what people come for, so they lead; the other three stand beside them.
     h('div', { class: 'kpis four' },
@@ -971,6 +975,7 @@ function stepper(status, progress, queue) {
 }
 
 function scoreRing(score) {
+  if (score == null) return h('span', { class: 'chip', text: t('handPicked') }); // cut by the user: the site did not judge it
   const v = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
   return h('div', { class: 'ring', style: `--v:${v}` }, h('div', {}, h('b', { text: v }), h('small', { text: t('score') })));
 }
@@ -1422,6 +1427,7 @@ async function renderProject(id) {
     throw e;
   }
   const { project, source, jobs, clips } = data;
+  if (project.settings_json?.purpose === 'text' && !clips.length) { location.replace(`#/t/${id}`); return; }
   const campaignInfo = data.campaign;
   const { campaigns } = await api('/api/campaigns?limit=50').catch(() => ({ campaigns: [] }));
   const busy = IN_FLIGHT.includes(project.status);
@@ -1744,7 +1750,7 @@ async function renderProject(id) {
   const clipsSection = h('div', { class: 'card' },
     h('div', { class: 'card-title' },
       h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }), h('div', {}, h('h2', { text: t('reelsTitle') }), h('div', { class: 'sub', text: clips.length ? `${readyCount}/${clips.length} ${t('reelsReady')} · ${t('disclaimer')}` : t('disclaimer') }))),
-      h('div', { class: 'row' }, exportAll, downloadAll, zipAll)),
+      h('div', { class: 'row' }, data.hasTranscript ? h('a', { class: 'btn secondary sm', href: `#/t/${id}`, text: `📝 ${t('txAll')}` }) : null, exportAll, downloadAll, zipAll)),
     moreBar,
     clips.length ? h('div', { class: 'reels' }, clipCards)
       : h('div', { class: 'empty' }, h('div', { class: 'big', text: busy ? '⏳' : '🎬' }), h('p', { text: busy ? t('clipsComing') : t('noClipsYet') })));
@@ -1759,6 +1765,243 @@ async function renderProject(id) {
 
   clearTimeout(state.pollTimer);
   state.pollTimer = busy ? setTimeout(() => location.hash === `#/p/${id}` && renderProject(id).catch(fail), 3000) : null;
+}
+
+// ---------------- transcripts ----------------
+/** The transcript tool's own page: one file or link in, all the words out. */
+async function renderTexts() {
+  const first = await api('/api/projects?limit=20&purpose=text');
+  const file = h('input', { type: 'file', accept: 'video/*,audio/*', class: 'hidden' });
+  const link = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.youtube.com/watch?v=…' });
+  const rights = h('input', { type: 'checkbox', id: 'tx-rights' });
+  const hint = h('small', { text: t('txDropHint') });
+  let picked = null;
+  const take = (f) => { if (!f) return; picked = f; hint.textContent = `${f.name} · ${(f.size / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); link.value = ''; };
+  const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
+    h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
+    h('strong', { class: 'drop-idle', text: t('txDrop') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), hint,
+    h('div', { class: 'drop-bar', 'aria-hidden': 'true' }, h('b')));
+  file.addEventListener('change', () => take(file.files[0]));
+  drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('drag'); });
+  drop.addEventListener('dragleave', (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); });
+  drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); take(ev.dataTransfer.files[0]); });
+  link.addEventListener('input', () => { if (link.value) { picked = null; drop.classList.remove('picked'); hint.textContent = t('txDropHint'); } });
+  const go = h('button', { class: 'btn', type: 'button', text: t('txStart'), onclick: async () => {
+    const url = link.value.trim();
+    if (!picked && !url) return toast(t('txNeedSource'), true);
+    if (!rights.checked) return toast(t('rightsConfirm'), true);
+    const max = state.user?.limits?.maxUploadMb;
+    if (picked && max && picked.size > max * 1048576) return toast(errorText('FILE_TOO_LARGE'), true);
+    go.disabled = true;
+    let id = null;
+    try {
+      const title = (picked ? picked.name.replace(/\.[^.]+$/, '') : `${t('txWords')} · ${new Date().toLocaleDateString(state.locale)}`).slice(0, 200) || t('txWords');
+      id = (await api('/api/projects', { method: 'POST', body: { title, settings: { purpose: 'text', outputLanguage: state.locale, captionStyle: 'highlight', tighten: true } } })).project.id;
+      if (picked) {
+        const fd = new FormData();
+        fd.append('rightsConfirmed', 'true'); // must precede the file part
+        fd.append('file', picked);
+        drop.classList.add('sending');
+        await uploadForm(`/api/projects/${id}/source/upload`, fd, (f) => { drop.style.setProperty('--p', `${Math.round(f * 100)}%`); hint.textContent = `${t('uploading')} ${Math.round(f * 100)}%`; });
+      } else await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
+      await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
+      location.hash = `#/t/${id}`;
+    } catch (e) {
+      fail(e); go.disabled = false; drop.classList.remove('sending');
+      if (picked) take(picked);
+      if (id) api(`/api/projects/${id}`, { method: 'DELETE' }).catch(() => {}); // nothing started: leave no empty project behind
+    }
+  } });
+  const row = (p) => h('a', { class: 'tx-row', href: `#/t/${p.id}` }, h('b', { dir: 'auto', text: p.title }),
+    h('span', { class: 'muted small' }, p.duration ? h('span', { class: 'ltr', text: fmtTime(p.duration) }) : null, h('span', { text: fmtDate(p.created_at) })), statusBadge(p.status));
+  const list = h('div', { class: 'tx-list' }, first.projects.map(row));
+  let cursor = first.nextCursor;
+  show(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('txTitle') }), h('p', { text: t('txSub') }))),
+    allowance(),
+    h('div', { class: 'card tx-start' }, drop, file,
+      h('div', { class: 'stack' },
+        h('label', { class: 'field' }, h('span', { text: t('txOrLink') }), link),
+        h('label', { class: 'check', for: 'tx-rights' }, rights, h('span', { text: t('rightsConfirm') })), go)),
+    h('section', { class: 'home-block' }, h('div', { class: 'card-title' }, h('h2', { text: t('txMine') })),
+      first.projects.length ? h('div', {}, list, moreButton(async () => {
+        const next = await api(`/api/projects?limit=20&purpose=text&cursor=${encodeURIComponent(cursor)}`);
+        cursor = next.nextCursor; list.append(...next.projects.map(row)); return next.hasMore;
+      }, first.hasMore)) : h('p', { class: 'muted', text: t('txNone') })));
+}
+
+/** What is open on a transcript page; it stays as it is while the page refreshes itself. */
+let txView = { id: null };
+async function renderTranscript(id) {
+  const data = await api(`/api/projects/${id}/transcript`);
+  if (txView.id !== id) txView = { id, tab: 'words', from: null, to: null, q: '', lang: null, times: false };
+  const view = txView;
+  const { project, source, job, lines, outputs } = data;
+  const busy = IN_FLIGHT.includes(project.status);
+  const here = () => location.hash === `#/t/${id}`;
+  const base = `/api/projects/${id}/transcript`;
+  const notes = outputs.find((o) => o.kind === 'notes' && o.status === 'ready');
+  const notesRow = outputs.find((o) => o.kind === 'notes');
+  const done = outputs.filter((o) => o.kind === 'translation' && o.status === 'ready');
+  const waiting = outputs.find((o) => o.kind === 'translation' && ['queued', 'working'].includes(o.status));
+  if (!done.some((o) => o.language === view.lang)) view.lang = done[0]?.language ?? null;
+  const translated = () => (view.tab === 'translate' ? done.find((o) => o.language === view.lang)?.content.lines : null);
+  const textOf = (i) => translated()?.[i] ?? lines[i].text;
+  const canCut = source?.stored && source.hasVideo;
+
+  const post = async (path, body, message) => {
+    try { await api(`${base}/${path}`, { method: 'POST', body }); if (message) toast(message); renderTranscript(id).catch(fail); return true; } catch (e) { fail(e); return false; }
+  };
+  const makeReel = (from, to) => post('reel', { from, to }, t('txReelMade'));
+
+  // ---- the video or sound itself
+  const player = source?.stored ? h(source.hasVideo ? 'video' : 'audio', { class: 'tx-player', src: `/api/projects/${id}/source/preview`, controls: true, preload: 'metadata', playsinline: true }) : null;
+  const playAt = (s) => { if (!player) return; player.currentTime = s; player.play().catch(() => {}); };
+  const timeBtn = (s) => h(player ? 'button' : 'span', player ? { class: 'ed-time ltr', type: 'button', 'aria-label': `${t('edPlay')} ${fmtTime(s)}`, text: fmtTime(s), onclick: () => playAt(s) } : { class: 'ed-time ltr', text: fmtTime(s) });
+
+  // ---- the words
+  let rows = [], box = null, bar = null;
+  const marked = (text) => {
+    const q = view.q.trim().toLowerCase(), at = q ? text.toLowerCase().indexOf(q) : -1;
+    return at < 0 ? [text] : [text.slice(0, at), h('mark', { text: text.slice(at, at + q.length) }), text.slice(at + q.length)];
+  };
+  const pickLine = (i) => {
+    if (view.from == null) view.from = view.to = i;
+    else if (view.from === view.to && view.from === i) view.from = view.to = null;
+    else if (view.from === view.to) [view.from, view.to] = [Math.min(view.from, i), Math.max(view.from, i)];
+    else view.from = view.to = i;
+    paint();
+  };
+  const paint = () => {
+    const has = view.from != null;
+    rows.forEach((r, i) => { const on = has && i >= view.from && i <= view.to; r.classList.toggle('picked', on); r.lastChild.setAttribute?.('aria-pressed', String(on)); });
+    if (!bar) return;
+    bar.hidden = !has;
+    if (!has) return;
+    const length = lines[view.to].end - lines[view.from].start, one = view.from === view.to && view.tab === 'words';
+    bar.replaceChildren(...[
+      h('span', { class: 'tx-count' }, `${t('txPicked')}: `, h('b', { class: 'ltr', text: fmtTime(Math.round(length)) })),
+      canCut ? h('button', { class: 'btn sm', type: 'button', text: t('txMakeReel'), disabled: busy, onclick: async (ev) => { ev.currentTarget.disabled = true; if (await makeReel(view.from, view.to)) view.from = view.to = null; else paint(); } }) : null,
+      h('button', { class: 'btn secondary sm', type: 'button', text: t('copy'), onclick: () => copy(lines.slice(view.from, view.to + 1).map((_, k) => textOf(view.from + k)).join(' ')) }),
+      one && !busy ? h('button', { class: 'btn ghost sm', type: 'button', text: t('txFix'), onclick: () => correct(view.from) }) : null,
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('txClear'), text: '✕', onclick: () => { view.from = view.to = null; paint(); } })].filter(Boolean));
+  };
+  const correct = (i) => {
+    const area = h('textarea', { dir: 'auto', rows: '3', maxlength: '2000', 'aria-label': t('txFix') });
+    area.value = lines[i].text;
+    const old = rows[i].lastChild;
+    const close = () => { form.replaceWith(old); old.replaceChildren(...marked(lines[i].text)); paint(); };
+    const form = h('div', { class: 'tx-fix' }, area, h('div', { class: 'row' },
+      h('button', { class: 'btn sm', type: 'button', text: t('save'), onclick: async () => {
+        try { lines[i].text = (await api(`${base}/lines/${i}`, { method: 'PUT', body: { text: area.value } })).text; view.from = view.to = null; close(); toast(`✓ ${t('saved')}`); } catch (e) { fail(e); }
+      } }),
+      h('button', { class: 'btn ghost sm', type: 'button', text: t('cancel'), onclick: close })));
+    old.replaceWith(form); bar.hidden = true; area.focus();
+  };
+  const wordsPane = () => {
+    const found = h('span', { class: 'muted small', role: 'status' });
+    const search = h('input', { type: 'search', value: view.q, placeholder: t('txSearch'), 'aria-label': t('txSearch') });
+    const filter = () => {
+      const q = view.q.trim().toLowerCase();
+      let n = 0;
+      rows.forEach((r, i) => { const text = textOf(i), hit = !q || text.toLowerCase().includes(q); r.hidden = !hit; if (hit) n++; if (r.lastChild.classList.contains('tx-say')) r.lastChild.replaceChildren(...marked(text)); });
+      found.textContent = q ? t('txFound').replace('{n}', n) : '';
+    };
+    let timer;
+    search.addEventListener('input', () => { view.q = search.value; clearTimeout(timer); timer = setTimeout(filter, 150); });
+    rows = lines.map((l, i) => h('div', { class: 'tx-line' }, timeBtn(l.start), h('button', { class: 'tx-say', type: 'button', dir: 'auto', 'aria-pressed': 'false', text: textOf(i), onclick: () => pickLine(i) })));
+    box = h('div', { class: 'tx-lines' }, rows);
+    bar = h('div', { class: 'tx-bar', hidden: true });
+    if (view.q) filter();
+    return [h('div', { class: 'tx-find' }, search, found, h('button', { class: 'btn ghost sm', type: 'button', text: t('txCopyAll'), onclick: () => copy(lines.map((_, i) => textOf(i)).join('\n')) })),
+      h('p', { class: 'muted small', text: t('txPickHint') }), h('div', { class: 'tx-frame' }, box, bar)];
+  };
+  player?.addEventListener('timeupdate', () => {
+    if (!box?.isConnected) return;
+    let i = lines.findIndex((l) => player.currentTime < l.end); if (i < 0) i = lines.length - 1;
+    if (rows[i]?.classList.contains('now')) return;
+    box.querySelector('.now')?.classList.remove('now');
+    rows[i]?.classList.add('now');
+    if (!player.paused && view.from == null && rows[i] && !rows[i].hidden) box.scrollTo({ top: rows[i].offsetTop - box.clientHeight / 3, behavior: CALM.matches ? 'auto' : 'smooth' });
+  });
+
+  // ---- summary, chapters, quotes
+  const langSelect = (value) => h('select', { 'aria-label': t('captionLanguage') }, Object.entries(state.i18n.captionLanguages).map(([code, label]) => h('option', { value: code, text: label, selected: code === value })));
+  const waitLine = () => h('div', { class: 'tx-wait' }, h('span', { class: 'spinner' }), h('span', { text: t('txWriting') }), h('b', { class: 'ltr', id: 'tx-pct', text: `${job?.progress ?? 0}%` }));
+  const notesPane = () => {
+    const pick = langSelect(notesRow?.language ?? state.locale);
+    const ask = h('div', { class: 'tx-ask' }, h('p', { text: notesRow?.status === 'failed' ? t('txFailed') : t('txNotesAsk') }), h('div', { class: 'row' }, pick,
+      h('button', { class: `btn${notes ? ' secondary' : ''} sm`, type: 'button', disabled: busy, text: t('txWrite'), onclick: () => post('write', { kind: 'notes', language: pick.value }) })));
+    const pending = outputs.some((o) => o.kind === 'notes' && ['queued', 'working'].includes(o.status)) && busy;
+    if (!notes) return [pending ? waitLine() : ask];
+    const n = notes.content;
+    const part = (title, body, text) => h('section', { class: 'tx-part' }, h('div', { class: 'row between' }, h('h3', { text: title }), text ? h('button', { class: 'btn ghost sm', type: 'button', text: title === t('txChapters') ? t('txChaptersCopy') : t('copy'), onclick: () => copy(text) }) : null), body);
+    return [
+      pending ? waitLine() : null,
+      part(t('txSummary'), h('p', { dir: 'auto', text: n.summary }), n.summary),
+      n.points.length ? part(t('txPoints'), h('ul', { dir: 'auto' }, n.points.map((p) => h('li', { text: p }))), n.points.map((p) => `- ${p}`).join('\n')) : null,
+      n.chapters.length ? part(t('txChapters'), h('div', { class: 'tx-chapters' }, n.chapters.map((c) => h('div', {}, timeBtn(c.start), h('span', { dir: 'auto', text: c.title })))), n.chapters.map((c) => `${fmtTime(c.start)} ${c.title}`).join('\n')) : null,
+      n.quotes.length ? part(t('txQuotes'), h('div', { class: 'tx-quotes' }, n.quotes.map((q) => h('div', {}, h('blockquote', { dir: 'auto', text: q.text }), h('div', { class: 'row' }, timeBtn(q.start),
+        canCut && q.end - q.start >= 3 ? h('button', { class: 'btn secondary sm', type: 'button', disabled: busy, text: t('txMakeReel'), onclick: () => makeReel(q.from, q.to) }) : null,
+        h('button', { class: 'btn ghost sm', type: 'button', text: t('copy'), onclick: () => copy(q.text) })))))) : null,
+      n.titles.length ? part(t('txTitles'), h('ul', { dir: 'auto' }, n.titles.map((p) => h('li', { text: p }))), n.titles.join('\n')) : null,
+      n.post ? part(t('txPost'), h('p', { class: 'tx-post', dir: 'auto', text: n.post }), n.post) : null,
+      h('small', { class: 'faint', text: t('txAiNote') }), pending ? null : ask];
+  };
+  const translatePane = () => {
+    const pick = langSelect(view.lang ?? (state.locale === 'ar' ? 'en' : 'ar'));
+    const failed = outputs.some((o) => o.kind === 'translation' && o.status === 'failed');
+    return [
+      done.length ? h('div', { class: 'chips' }, done.map((o) => h('button', { type: 'button', class: `chip${o.language === view.lang ? ' on' : ''}`, 'aria-pressed': String(o.language === view.lang), text: state.i18n.captionLanguages[o.language], onclick: () => { view.lang = o.language; drawPane(); } }))) : null,
+      waiting && busy ? waitLine() : h('div', { class: 'tx-ask' }, h('p', { text: failed && !done.length ? t('txFailed') : t('txTranslateAsk') }), h('div', { class: 'row' }, pick,
+        h('button', { class: 'btn sm', type: 'button', disabled: busy, text: t('txDoTranslate'), onclick: () => post('write', { kind: 'translation', language: pick.value }) }))),
+      ...(view.lang ? wordsPane() : [])];
+  };
+  const pane = h('div', { class: 'tx-pane' });
+  const tabs = h('div', { class: 'segmented', role: 'group' });
+  const drawPane = () => {
+    rows = []; box = bar = null;
+    tabs.replaceChildren(...[['words', 'txWords'], ['notes', 'txSummary'], ['translate', 'txTranslate']].map(([k, label]) =>
+      h('button', { type: 'button', class: view.tab === k ? 'on' : '', 'aria-pressed': String(view.tab === k), text: t(label), onclick: () => { view.tab = k; view.from = view.to = null; drawPane(); } })));
+    pane.replaceChildren(...(view.tab === 'words' ? wordsPane() : view.tab === 'notes' ? notesPane() : translatePane()).filter(Boolean));
+    paint();
+  };
+
+  const times = h('input', { type: 'checkbox', id: 'tx-times', checked: view.times, onchange: () => { view.times = times.checked; } });
+  const fileBtn = (format, label) => h('button', { class: 'btn secondary sm', type: 'button', text: label, onclick: () =>
+    fetchFile(`${base}/file?format=${format}&times=${view.times ? 1 : 0}${view.tab === 'translate' && view.lang ? `&language=${view.lang}` : ''}`) });
+  const side = h('aside', { class: 'tx-side' },
+    player ?? h('p', { class: 'muted small', text: t('txGone') }),
+    h('div', { class: 'tx-files' }, h('h3', { text: t('txDownload') }), h('div', { class: 'tx-file-grid' }, fileBtn('docx', 'Word'), fileBtn('txt', 'TXT'), fileBtn('srt', 'SRT'), fileBtn('vtt', 'VTT')),
+      h('label', { class: 'check', for: 'tx-times' }, times, h('span', { text: t('txTimes') }))),
+    data.reels ? h('a', { class: 'btn secondary', href: `#/p/${id}`, text: t('txReels').replace('{n}', data.reels) }) : null,
+    canCut && !data.reels ? h('button', { class: 'btn', type: 'button', disabled: busy, text: t('txBest'), onclick: () => post('best-reels', {}, t('processingStarted')) }) : null);
+
+  const failedJob = project.status === 'failed' && job?.error_code;
+  show(h('div', { class: 'tx-page' },
+    h('div', { class: 'page-head slim' }, h('h1', { dir: 'auto', text: project.title }), h('div', { class: 'row' }, statusBadge(project.status),
+      h('a', { href: '#/text', class: 'btn ghost sm', text: `→ ${t('back')}` }),
+      h('button', { class: 'btn danger sm', type: 'button', text: t('deleteProject'), onclick: async () => { if (!confirm(t('confirmDelete'))) return; try { await api(`/api/projects/${id}`, { method: 'DELETE' }); location.hash = '#/text'; } catch (e) { fail(e); } } }))),
+    lines.length ? h('div', { class: 'tx-grid' }, side, h('div', { class: 'card tx-main' }, tabs, pane))
+      : h('div', { class: 'card tx-empty' }, failedJob
+        ? [h('p', { text: errorText(job.error_code) }), h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', text: t('retry'), onclick: async (ev) => { ev.currentTarget.disabled = true; try { await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } }); renderTranscript(id).catch(fail); } catch (e) { fail(e); } } }), h('a', { class: 'btn ghost', href: '#/text', text: t('uploadInstead') }))]
+        : busy ? [h('div', { class: 'tx-wait' }, h('span', { class: 'spinner' }), h('b', { id: 'tx-stage', text: t(`status_${project.status}`) }), h('b', { class: 'ltr', id: 'tx-pct', text: `${job?.progress ?? 0}%` })), h('p', { class: 'muted', text: t('txWorking') })]
+        : h('p', { text: t('err_TRANSCRIPT_MISSING') }))));
+  if (lines.length) drawPane();
+
+  // While work goes on only the numbers change; the page is drawn again when something new is ready.
+  const mark = (d) => JSON.stringify([IN_FLIGHT.includes(d.project.status), d.lines.length, d.reels, d.outputs.map((o) => [o.kind, o.language, o.status === 'ready', o.status === 'failed'])]);
+  const seen = mark(data);
+  const watch = async () => {
+    if (!here()) return;
+    const d = await api(base).catch(() => null);
+    if (!here()) return;
+    if (d && mark(d) !== seen && !document.querySelector('.tx-fix') && (!player || player.paused)) return renderTranscript(id).catch(fail);
+    if (d) { const pct = document.getElementById('tx-pct'), stage = document.getElementById('tx-stage'); if (pct) pct.textContent = `${d.job?.progress ?? 0}%`; if (stage) stage.textContent = t(`status_${d.project.status}`); }
+    state.pollTimer = setTimeout(watch, 4000);
+  };
+  clearTimeout(state.pollTimer);
+  state.pollTimer = busy && here() ? setTimeout(watch, 4000) : null;
 }
 
 // ---------------- reel editor ----------------
@@ -2478,6 +2721,9 @@ async function showRoute() {
     if (camp) return await (camp[2] ? renderCampaignEditor(camp[1]) : renderCampaignDetail(camp[1]));
     if (hash === '#/projects') return await renderProjectList();
     if (hash.startsWith('#/projects?')) return await renderProjectList(projectQuery());
+    if (hash === '#/text') return await renderTexts();
+    const tx = hash.match(/^#\/t\/([0-9a-f-]{36})$/i);
+    if (tx) return await renderTranscript(tx[1]);
     if (hash === '#/clips') return await renderAllClips();
     if (hash === '#/assistant') return renderAssistantPage();
     if (hash === '#/settings') return renderSettings();

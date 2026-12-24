@@ -21,17 +21,21 @@ import { cutFilters, cutTotal, findPauses, planCuts, shiftCues, type Cut } from 
 import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
 import { CAPTION_FONTS, CAPTION_STYLES, buildAssSubtitles, buildCaptionCues, mapCue, withText, type CaptionCue } from './captions';
 import type { CaptionTranslator } from './captionTranslator';
+import { writeNotes, writeTranslation, type TranscriptWriter } from './transcriptWriter';
 import { transcribeMedia, type Transcriber } from './transcriber';
 
 export interface MediaJobData {
   jobId: string;
   projectId: string;
-  jobType: 'ingest' | 'analyze' | 'render' | 'render_batch';
+  jobType: 'ingest' | 'analyze' | 'render' | 'render_batch' | 'write';
   clipId?: string;
   aspectRatio?: '9:16' | '16:9' | '1:1' | '4:5';
   /** analyze: 'more' keeps the project's reels and adds new ones from moments not used before. */
   mode?: 'more';
   count?: number;
+  /** write: what to write from the transcript, and in which language. */
+  kind?: 'notes' | 'translation';
+  language?: string;
 }
 
 export interface WorkerDeps {
@@ -44,6 +48,8 @@ export interface WorkerDeps {
   transcriber: Transcriber;
   scorer: ClipScoringProvider;
   captionTranslator?: CaptionTranslator;
+  /** Summary, chapters, quotes and translations of a whole transcript. */
+  transcriptWriter?: TranscriptWriter;
   /** Returns the downloaded file, and what is known of who published it (older callers return the path only). */
   downloadRemote(rawUrl: string, workDir: string): Promise<string | DownloadedSource>;
   maxSourceMinutes: number;
@@ -206,7 +212,7 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     await setProjectStatus(db, data.projectId, 'validating');
     let probe;
     try {
-      probe = await probeMediaFile(localPath);
+      probe = await probeMediaFile(localPath, project.settings_json?.purpose === 'text');
     } catch {
       throw new PermanentJobError('INVALID_OR_CORRUPT_VIDEO');
     }
@@ -268,9 +274,21 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
        ON CONFLICT (project_id) DO UPDATE SET language = EXCLUDED.language, segments = EXCLUDED.segments`,
       [data.projectId, transcript.language, JSON.stringify(transcript.segments)]
     );
+    await db.query(`DELETE FROM transcript_outputs WHERE project_id = $1`, [data.projectId]);
   });
 
   await setJob(db, data.jobId, { progress: 100 });
+
+  // The transcript tool stops at the text, and has its summary written.
+  if (project.settings_json?.purpose === 'text') {
+    const language = project.settings_json.outputLanguage ?? project.preferred_locale ?? 'ar';
+    await db.query(`INSERT INTO transcript_outputs (project_id, kind, language) VALUES ($1, 'notes', $2) ON CONFLICT (project_id, kind, language) DO UPDATE SET status = 'queued'`, [data.projectId, language]);
+    await enqueueProjectJob(db, deps.queue, {
+      projectId: data.projectId, actorUserId: project.owner_user_id, actorRole: 'user', jobType: 'write',
+      idempotencyKey: `auto-notes:${data.jobId}`, payload: { kind: 'notes', language },
+    });
+    return;
+  }
 
   // Chain straight into analysis. Deterministic key: a retried ingest never double-enqueues.
   await enqueueProjectJob(db, deps.queue, {
@@ -280,6 +298,25 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     jobType: 'analyze',
     idempotencyKey: `auto-analyze:${data.jobId}`,
   });
+}
+
+/** Writes the notes or a translation of the whole transcript. Finished slices are kept, so a retry carries on. */
+export async function processWrite(deps: WorkerDeps, data: MediaJobData): Promise<void> {
+  const { db } = deps;
+  const { kind, language } = data;
+  if (!kind || !language) throw new PermanentJobError('UNKNOWN_JOB_TYPE');
+  if (!deps.transcriptWriter) throw new PermanentJobError('LLM_NOT_CONFIGURED');
+  await setProjectStatus(db, data.projectId, 'analyzing');
+  const segments: TranscriptSegment[] = (await db.query(`SELECT segments FROM transcripts WHERE project_id = $1`, [data.projectId])).rows[0]?.segments ?? [];
+  if (!segments.length) throw new PermanentJobError('TRANSCRIPT_MISSING');
+  const had = (await db.query(`SELECT content FROM transcript_outputs WHERE project_id = $1 AND kind = $2 AND language = $3`, [data.projectId, kind, language])).rows[0]?.content ?? {};
+  const save = (status: 'working' | 'ready', content: unknown) => db.query(
+    `INSERT INTO transcript_outputs (project_id, kind, language, status, content) VALUES ($1, $2, $3, $4, $5::jsonb)
+     ON CONFLICT (project_id, kind, language) DO UPDATE SET status = EXCLUDED.status, content = EXCLUDED.content, updated_at = NOW()`,
+    [data.projectId, kind, language, status, JSON.stringify(content)]);
+  const step = async (content: unknown, done: number) => { await save('working', content); await setJob(db, data.jobId, { progress: Math.min(98, 3 + Math.round(done * 95)) }); };
+  if (kind === 'notes') await save('ready', await writeNotes(deps.transcriptWriter, segments, language, had.parts ?? [], (parts, done) => step({ parts }, done)));
+  else await save('ready', { lines: await writeTranslation(deps.transcriptWriter, segments, language, had.lines ?? [], (lines, done) => step({ lines }, done)) });
 }
 
 /** Ranks clip candidates from the stored transcript with the LLM. */
@@ -623,6 +660,7 @@ export async function runJob(
     else if (data.jobType === 'analyze') chained = await processAnalyze(deps, data);
     else if (data.jobType === 'render') await processRender(deps, data);
     else if (data.jobType === 'render_batch') await processRenderBatch(deps, data);
+    else if (data.jobType === 'write') await processWrite(deps, data);
     else throw new PermanentJobError('UNKNOWN_JOB_TYPE');
 
     await setJob(db, data.jobId, { status: 'completed', progress: 100 });
@@ -645,7 +683,8 @@ export async function runJob(
     if (permanent || attempt.isFinal) {
       await setJob(db, data.jobId, { status: 'failed', errorCode: code });
       // A failed render leaves the analysed project usable; other failures mark the project failed.
-      await setProjectStatus(db, data.projectId, data.jobType === 'render' || data.jobType === 'render_batch' ? 'completed' : 'failed');
+      await setProjectStatus(db, data.projectId, ['render', 'render_batch', 'write'].includes(data.jobType) ? 'completed' : 'failed');
+      if (data.jobType === 'write') await db.query(`UPDATE transcript_outputs SET status = 'failed' WHERE project_id = $1 AND kind = $2 AND language = $3`, [data.projectId, data.kind, data.language]);
       if (permanent) return;
     } else {
       await setJob(db, data.jobId, { status: 'queued', errorCode: code });

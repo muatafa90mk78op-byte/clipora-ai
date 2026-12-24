@@ -52,7 +52,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 
 ## Launch pages and plans
 - The site is for people cutting clips for campaigns that pay per 1000 views. Public copy lives in `packages/i18n/launchLocales.ts` (all six languages); the product name in `packages/i18n/brand.ts`.
-- Plan limits and prices live in `packages/server-common/plans.ts` (six paid plans, the prices the owner chose, monthly). Never promise something on the plans page that is not enforced there.
+- Plan limits and prices live in `packages/server-common/plans.ts` (six paid plans, each priced a little under a known rival, monthly). Never promise something on the plans page that is not enforced there.
 - What Google and AI assistants read is in `apps/api/publicPages.ts` (first page words, guides, robots.txt, sitemap.xml, llms.txt). Prices everywhere come from `PLAN_PRICES`.
 - The owner let Claude choose the name: قصريل in Arabic, Qasreel elsewhere. Internal ids (`clipora_*` cookies, storage, database, repo, live URL) keep the old name on purpose.
 - The mark is `apps/web/public/favicon.svg` (a play sign cut in two; the gold piece is the reel; the owner approved it as number 4), the Arabic lettering `wordmark.svg`; after changing it or the name, run `node scripts/brand/make.cjs`.
@@ -66,3 +66,8 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 ## Captions and the reel editor
 - Caption times are kept in the original video's seconds until the end of `renderClipAsset`; `clip_candidates.caption_cues` holds what was shown or corrected, `rendered_assets.captions` holds the lines as timed in the exported file (SRT / VTT).
 - ASS styles use Encoding `-1` and Arabic lines start with U+200F. Without them libass swaps the order of coloured Arabic words. Look at a rendered frame in Arabic after any change there.
+
+## Transcripts (`#/text`, `#/t/:id`)
+- `settings.purpose: 'text'` projects stop at the transcript; the `write` job adds a summary or a translation (`transcript_outputs`). A failed write never fails the project.
+- Times and quotes always come from the transcript, never from the model. Texts live in `packages/i18n/toolLocales.ts` (merged last).
+- Reels cut by hand have `hand_picked` and no score: every place that shows a score must accept `null`.

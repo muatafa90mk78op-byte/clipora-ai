@@ -1,5 +1,5 @@
 export type ActorRole = 'user' | 'support' | 'moderator' | 'admin';
-export type JobType = 'ingest' | 'analyze' | 'render' | 'render_batch';
+export type JobType = 'ingest' | 'analyze' | 'render' | 'render_batch' | 'write';
 
 export interface CreateJobInput {
   projectId: string;

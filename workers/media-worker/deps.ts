@@ -6,6 +6,7 @@ import { downloadToFile, uploadStream } from '../../packages/server-common/stora
 import { ClaudeClipScorer } from './claudeScorer';
 import { GroqClipScorer } from './groqScorer';
 import { GroqCaptionTranslator } from './captionTranslator';
+import { groqTranscriptWriter } from './transcriptWriter';
 import { HttpWhisperTranscriber } from './transcriber';
 import { downloadRemoteSource } from './sourceDownloader';
 import { YOUTUBE_COOKIES_SECRET, loadSecret } from '../../packages/server-common/secrets';
@@ -42,6 +43,7 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
         youtubeCookies: await loadSecret(getPool(), cfg.COOKIE_SECRET, YOUTUBE_COOKIES_SECRET),
       }),
     captionTranslator: new GroqCaptionTranslator({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
+    transcriptWriter: groqTranscriptWriter({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
     notifyOwner: createOwnerNotifier(cfg.NTFY_TOPIC),
     maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
     ffmpegPreset: cfg.FFMPEG_PRESET,

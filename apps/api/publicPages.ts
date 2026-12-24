@@ -222,7 +222,7 @@ export const GUIDES: Guide[] = [
         ['h', 'What does it do?'],
         ['ul', ['Analyses the whole video and picks the moments that open strongest.', 'Writes captions on the video, in Arabic and other languages.', 'Checks a clip against campaign rules: source, length and banned words.', 'Exports MP4 without a watermark.']],
         ['h', 'What does it cost?'],
-        ['p', 'The first 3 days are free, then one free video every 24 hours. Paid plans start at $15 a month.'],
+        ['p', 'The first 3 days are free, then one free video every 24 hours. Paid plans start at $9 a month.'],
       ],
     },
   },
@@ -306,6 +306,7 @@ Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد
 - ${en('step1b')}
 - ${en('step2b')}
 - ${en('clipBb')}
+- Transcripts: ${en('txSub')}
 - Campaign rules: ${en('clipCb')}
 - ${en('landingF3b')}
 - ${en('landingF4b')} No watermark.

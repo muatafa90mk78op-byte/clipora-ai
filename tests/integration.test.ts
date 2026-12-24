@@ -587,7 +587,7 @@ suite('integration: API + media pipeline', () => {
     const robots = (await get('/robots.txt')).body;
     expect(robots).toContain('Disallow: /api/');
     expect(robots).toContain('/sitemap.xml');
-    expect((await get('/llms.txt')).body).toContain('$20 a month');
+    expect((await get('/llms.txt')).body).toContain('$14 a month');
     // Google Search Console checks this file again from time to time; removing it loses the ownership.
     expect((await get('/google54ab0db733d5cbcd.html')).body).toBe('google-site-verification: google54ab0db733d5cbcd.html');
   });
@@ -790,20 +790,20 @@ suite('integration: API + media pipeline', () => {
     await pool.query(`UPDATE analysis_jobs SET status = 'completed' WHERE project_id IN (SELECT id FROM projects WHERE title = 'limit')`);
     await pool.query(`INSERT INTO usage_ledger (user_id, idempotency_key, metric_type, quantity) SELECT id, 'test-minutes-' || id, 'analysis_minutes', 900 FROM users WHERE email LIKE 'limits%'`);
     expect((await start(await newProject())).json().error).toBe('PLAN_MINUTES_REACHED');
-    // Moving to a larger plan keeps the value of the days left: 30 days of $20 are 20 days of $30.
+    // Moving to a larger plan keeps the value of the days left: 30 days of $14 are about 15.6 days of $27.
     const payer = (await pool.query(`SELECT id FROM users WHERE email LIKE 'limits%'`)).rows[0].id;
     const boss = { ...(await login('owner@clipora.local')), origin: ORIGIN };
     const buy = async (tier: string, days: number) => app.inject({ method: 'PATCH', url: `/api/admin/users/${payer}`, headers: boss, payload: { action: 'subscribe', tier, days } });
     const daysLeft = async () => (new Date((await pool.query('SELECT access_until FROM users WHERE id = $1', [payer])).rows[0].access_until).getTime() - Date.now()) / 86_400_000;
     expect((await buy('business', 30)).statusCode).toBe(200);
-    expect(await daysLeft()).toBeCloseTo(50, 1);
+    expect(await daysLeft()).toBeCloseTo(45.56, 1);
     await buy('business', 365);
-    expect(await daysLeft()).toBeCloseTo(415, 1);
+    expect(await daysLeft()).toBeCloseTo(410.56, 1);
     expect((await buy('agency', 30)).statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/api/me', headers: trial })).json().user.limits).toMatchObject({ plan: 'agency', monthlyMinutes: 4800 });
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: trial })).json().user.limits).toMatchObject({ plan: 'agency', monthlyMinutes: 3600 });
     expect((await buy('gold', 30)).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: '/api/subscription-requests', headers: trial, payload: { plan: 'starter' } })).statusCode).toBe(201);
-    expect((await pool.query(`SELECT message FROM support_reports WHERE user_id = $1`, [payer])).rows[0].message).toContain('15$');
+    expect((await pool.query(`SELECT message FROM support_reports WHERE user_id = $1`, [payer])).rows[0].message).toContain('9$');
     await pool.query(`UPDATE users SET access_until = NOW() + INTERVAL '30 days' WHERE id = $1`, [payer]);
     await pool.query(`UPDATE users SET plan_tier = NULL WHERE email LIKE 'limits%'`);
 
@@ -1136,6 +1136,97 @@ suite('integration: API + media pipeline', () => {
     expect(detail.project.status).toBe('completed');
     expect(detail.clips).toHaveLength(4);
     expect(detail.jobs[0]).toMatchObject({ status: 'completed', error_code: 'NO_NEW_CLIPS' });
+  });
+
+  it('writes down a whole video, corrects it, translates it, and cuts a reel out of the text', async () => {
+    const eve = { ...(await login('eve-text@example.com')), origin: ORIGIN };
+    const other = { ...(await login('mallory-text@example.com')), origin: ORIGIN };
+    const { runJob } = await import('../workers/media-worker/processors');
+    let writerFails = false;
+    const deps = {
+      db: pool, queue,
+      storage: { downloadToFile: (key: string, file: string) => fs.copyFile(path.join(storageDir, key), file), uploadFile: (key: string, file: string) => storage.uploadStream(key, createReadStream(file)) },
+      transcriber: { transcribe: async () => ({ language: 'arabic', segments: Array.from({ length: 6 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: `جملة رقم ${i}.`, words: [{ start: i * 5, end: i * 5 + 1, word: 'جملة' }] })) }) },
+      scorer: { scoreAndEnrich: async () => [] },
+      transcriptWriter: {
+        readPart: async () => ({ gist: 'g', points: ['نقطة'], chapters: [{ line: 0, title: 'البداية' }], quotes: [{ from: 1, to: 2 }] }),
+        sumUp: async () => ({ summary: 'ملخص', points: ['نقطة'], titles: ['عنوان'], post: 'منشور' }),
+        translate: async (lines: string[]) => { if (writerFails) throw new Error('LLM_HTTP_500'); return lines.map((l) => `EN ${l}`); },
+      },
+      downloadRemote: async () => { throw new Error('not used'); }, maxSourceMinutes: 60, ffmpegPreset: 'ultrafast', renderMaxSide: 640,
+    } as any;
+    const make = async (name: string, type: string, args: string[], purpose: string) => {
+      const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: eve, payload: { title: 'حلقة', settings: { purpose, outputLanguage: 'ar', captions: false } } })).json().project.id;
+      const file = path.join(storageDir, name);
+      execFileSync('ffmpeg', ['-y', '-v', 'error', ...args, file]);
+      const body = Buffer.concat([Buffer.from(`--b\r\nContent-Disposition: form-data; name="rightsConfirmed"\r\n\r\ntrue\r\n--b\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`), await fs.readFile(file), Buffer.from('\r\n--b--\r\n')]);
+      const up = await app.inject({ method: 'POST', url: `/api/projects/${id}/source/upload`, payload: body, headers: { ...eve, 'content-type': 'multipart/form-data; boundary=b' } });
+      return { id, up };
+    };
+    const run = async (id: string, name: string, isFinal = false) => runJob(deps, [...queued].reverse().find((q) => q.name === name && q.data.projectId === id)!.data, { isFinal });
+    const sound = ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=30'];
+
+    // Sound alone is refused for reels, welcome for text; but no reel can come out of it.
+    expect((await make('a.mp3', 'audio/mpeg', sound, 'reels')).up.statusCode).toBe(415);
+    const audio = await make('b.mp3', 'audio/mpeg', sound, 'text');
+    expect(audio.up.statusCode, audio.up.body).toBe(200);
+    expect((await app.inject({ method: 'POST', url: `/api/projects/${audio.id}/process`, headers: eve })).statusCode).toBe(202);
+    await run(audio.id, 'ingest');
+    await run(audio.id, 'write');
+    expect((await app.inject({ method: 'POST', url: `/api/projects/${audio.id}/transcript/reel`, headers: eve, payload: { from: 0, to: 1 } })).json().error).toBe('NO_VIDEO_TRACK');
+
+    const { id } = await make('c.mp4', 'video/mp4', ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=10:duration=30', ...sound, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest'], 'text');
+    await app.inject({ method: 'POST', url: `/api/projects/${id}/process`, headers: eve });
+    await run(id, 'ingest');
+    expect(queued.some((q) => q.name === 'analyze' && q.data.projectId === id)).toBe(false); // only the text was asked for
+    const url = `/api/projects/${id}/transcript`;
+    const get = async () => (await app.inject({ method: 'GET', url, headers: eve })).json();
+    expect((await get()).lines.length).toBe(6); // readable while the summary is still being written
+    await run(id, 'write');
+    let page = await get();
+    expect(page.project).toMatchObject({ status: 'completed', purpose: 'text' });
+    expect(page.outputs[0]).toMatchObject({ kind: 'notes', status: 'ready', content: { summary: 'ملخص', chapters: [{ start: 0, title: 'البداية' }], quotes: [{ from: 1, to: 2, text: 'جملة رقم 1. جملة رقم 2.' }] } });
+
+    // Nobody else can read, change or download it.
+    for (const [method, path_, payload] of [['GET', url], ['GET', `${url}/file`], ['PUT', `${url}/lines/0`, { text: 'x' }], ['POST', `${url}/write`, { kind: 'notes', language: 'ar' }], ['POST', `${url}/reel`, { from: 0, to: 1 }], ['POST', `${url}/best-reels`, {}]] as const)
+      expect((await app.inject({ method, url: path_, headers: other, ...(payload ? { payload } : {}) })).statusCode).toBe(404);
+
+    expect((await app.inject({ method: 'PUT', url: `${url}/lines/1`, headers: eve, payload: { text: "  جملة '\"مصححة  " } })).json().text).toBe("جملة '\"مصححة");
+    expect((await app.inject({ method: 'PUT', url: `${url}/lines/99`, headers: eve, payload: { text: 'x' } })).statusCode).toBe(404);
+    expect((await pool.query('SELECT segments->1 AS s FROM transcripts WHERE project_id = $1', [id])).rows[0].s).toEqual({ start: 5, end: 10, text: "جملة '\"مصححة" });
+
+    // A translation that fails leaves the text usable and can be asked for again.
+    const ask = () => app.inject({ method: 'POST', url: `${url}/write`, headers: eve, payload: { kind: 'translation', language: 'en' } });
+    expect((await ask()).statusCode).toBe(202);
+    expect((await ask()).statusCode).toBe(409);
+    writerFails = true;
+    await run(id, 'write', true).catch(() => {});
+    page = await get();
+    expect([page.project.status, page.outputs.find((o: any) => o.kind === 'translation').status]).toEqual(['completed', 'failed']);
+    writerFails = false;
+    await ask();
+    await run(id, 'write');
+    const file = async (q: string) => app.inject({ method: 'GET', url: `${url}/file?${q}`, headers: eve });
+    expect((await file('format=srt&language=en')).body).toContain('EN جملة رقم 0.');
+    expect((await file('format=txt&times=1')).body).toContain('[00:00] ');
+    expect((await file('format=docx')).rawPayload.subarray(0, 2).toString()).toBe('PK');
+    expect((await file('format=txt&language=fr')).statusCode).toBe(404);
+
+    // Lines 1 to 2 become a real exported reel.
+    expect((await app.inject({ method: 'POST', url: `${url}/reel`, headers: eve, payload: { from: 2, to: 1 } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: `${url}/reel`, headers: eve, payload: { from: 1, to: 2 } })).statusCode).toBe(202);
+    await run(id, 'render');
+    const detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: eve })).json();
+    expect(detail.hasTranscript).toBe(true);
+    expect(detail.clips[0]).toMatchObject({ score: null, rank: 1, renders: [expect.objectContaining({ aspectRatio: '9:16' })] });
+    expect([Number(detail.clips[0].start_time), Number(detail.clips[0].end_time)]).toEqual([5, 15]);
+    const list = (await app.inject({ method: 'GET', url: '/api/projects?purpose=text', headers: eve })).json();
+    expect(list.projects.map((p: any) => p.purpose)).toEqual(['text', 'text']);
+    expect(list.total).toBe(2);
+    // Free accounts keep their number of reels per video.
+    await pool.query(`UPDATE users SET access_until = NOW() - INTERVAL '1 day' WHERE email = 'eve-text@example.com'`);
+    await pool.query(`INSERT INTO clip_candidates (project_id, start_time, end_time, rank) VALUES ($1, 0, 5, 2), ($1, 5, 10, 3)`, [id]);
+    expect((await app.inject({ method: 'POST', url: `${url}/reel`, headers: eve, payload: { from: 0, to: 1 } })).json().error).toBe('REELS_LIMIT');
   });
 
   it('marks the project failed with a clear code on a corrupt upload', async () => {

@@ -1,6 +1,7 @@
 import { CAMPAIGN_DICTIONARY, CAPTION_DICTIONARY } from './campaignLocales';
 import { SIMPLE_DICTIONARY } from './simpleLocales';
 import { LAUNCH_DICTIONARY } from './launchLocales';
+import { TOOL_DICTIONARY } from './toolLocales';
 
 export type SupportedLocale = 'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr';
 
@@ -920,5 +921,5 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
 
 /** The interface texts; Campaign Mode texts are kept in their own file and merged in. */
 export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = Object.fromEntries(
-  (Object.keys(BASE_DICTIONARY) as SupportedLocale[]).map((l) => [l, { ...BASE_DICTIONARY[l], ...CAMPAIGN_DICTIONARY[l], ...CAPTION_DICTIONARY[l], ...SIMPLE_DICTIONARY[l], ...(LAUNCH_DICTIONARY[l] as Record<string, string>) }])
+  (Object.keys(BASE_DICTIONARY) as SupportedLocale[]).map((l) => [l, { ...BASE_DICTIONARY[l], ...CAMPAIGN_DICTIONARY[l], ...CAPTION_DICTIONARY[l], ...SIMPLE_DICTIONARY[l], ...(LAUNCH_DICTIONARY[l] as Record<string, string>), ...(TOOL_DICTIONARY[l] as Record<string, string>) }])
 ) as Record<SupportedLocale, Record<string, string>>;

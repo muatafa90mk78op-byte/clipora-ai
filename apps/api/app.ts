@@ -19,6 +19,7 @@ import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } f
 import { registerCaptionRoutes } from './routes/captions';
 import { registerEditorRoutes } from './routes/editor';
 import { registerLogoRoutes } from './routes/logo';
+import { registerTranscriptRoutes } from './routes/transcript';
 import type { CaptionWriter } from '../../workers/media-worker/captionWriter';
 import type { CampaignAnalyzer } from '../../workers/media-worker/campaignAnalyzer';
 import { isCampaignId, loadCampaign } from '../../packages/server-common/campaignStore';
@@ -90,6 +91,9 @@ const ASPECT_RATIOS = ['9:16', '16:9', '1:1', '4:5'] as const;
 const IN_FLIGHT = new Set(['queued', 'validating', 'importing', 'transcribing', 'analyzing', 'rendering', 'quality_checking']);
 const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/x-msvideo', 'video/mpeg']);
 
+/** Sound files are fine where only the words are wanted. */
+const ALLOWED_AUDIO_TYPES = new Set(['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/x-flac']);
+
 const SettingsSchema = z
   .object({
     minDuration: z.number().int().min(5).max(180).default(20),
@@ -115,6 +119,8 @@ const SettingsSchema = z
     tighten: z.boolean().default(false),
     // The user's own logo on the reel (never ours): off, or the top corner it sits in.
     logo: z.enum(['off', 'tr', 'tl']).default('off'),
+    // 'text': only write down what is said (the transcript tool); 'reels': the usual.
+    purpose: z.enum(['reels', 'text']).default('reels'),
   })
   .strict()
   .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });
@@ -870,9 +876,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.get('/api/projects', async (req) => {
     const user = requireUser(req);
     const page = pageOf(req);
-    const q = z.object({ status: z.enum(['all', 'busy', 'completed', 'failed', 'draft']).default('all'), q: z.string().trim().max(100).default('') })
+    const q = z.object({ status: z.enum(['all', 'busy', 'completed', 'failed', 'draft']).default('all'), q: z.string().trim().max(100).default(''), purpose: z.enum(['', 'text']).default('') })
       .safeParse(req.query ?? {});
-    const { status, q: search } = q.success ? q.data : { status: 'all' as const, q: '' };
+    const { status, q: search, purpose } = q.success ? q.data : { status: 'all' as const, q: '', purpose: '' as const };
     // Keyset cursor ("after this project"): stays fast however far the list is scrolled.
     const cur = z.object({ cursor: z.string().max(200).optional() }).safeParse(req.query ?? {});
     let after: [string, string] | null = null;
@@ -880,11 +886,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       const [ts, cid] = Buffer.from(cur.data.cursor, 'base64url').toString('utf8').split('|');
       if (!Number.isNaN(Date.parse(ts ?? '')) && /^[0-9a-f-]{36}$/i.test(cid ?? '')) after = [ts, cid];
     }
-    const where = `p.owner_user_id = $1 AND p.deleted_at IS NULL AND ${PROJECT_GROUPS[status]} AND ($2 = '' OR p.title ILIKE '%' || $2 || '%')`;
+    const where = `p.owner_user_id = $1 AND p.deleted_at IS NULL AND ${PROJECT_GROUPS[status]} AND ($2 = '' OR p.title ILIKE '%' || $2 || '%')${purpose ? ` AND p.settings_json->>'purpose' = 'text'` : ''}`;
     const like = search.replace(/[\\%_]/g, (c) => `\\${c}`);
     const [rows, counts] = await Promise.all([
       db.query(
-        `SELECT p.id, p.title, p.status, p.created_at, p.updated_at,
+        `SELECT p.id, p.title, p.status, p.created_at, p.updated_at, COALESCE(p.settings_json->>'purpose', 'reels') AS purpose,
+                (SELECT s.duration_seconds::float FROM source_media s WHERE s.project_id = p.id) AS duration,
                 (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count,
                 (SELECT json_build_object('clipId', c.id, 'aspectRatio', a.aspect_ratio)
                    FROM clip_candidates c JOIN rendered_assets a ON a.clip_id = c.id AND a.cover_key IS NOT NULL
@@ -900,7 +907,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
                 COUNT(*) FILTER (WHERE ${PROJECT_GROUPS.completed})::int AS completed,
                 COUNT(*) FILTER (WHERE ${PROJECT_GROUPS.failed})::int AS failed,
                 COUNT(*) FILTER (WHERE ${PROJECT_GROUPS.draft})::int AS draft,
-                COUNT(*) FILTER (WHERE ${PROJECT_GROUPS[status]} AND ($2 = '' OR p.title ILIKE '%' || $2 || '%'))::int AS matching,
+                COUNT(*) FILTER (WHERE ${PROJECT_GROUPS[status]} AND ($2 = '' OR p.title ILIKE '%' || $2 || '%')${purpose ? ` AND p.settings_json->>'purpose' = 'text'` : ''})::int AS matching,
                 (SELECT COUNT(*)::int FROM clip_candidates c JOIN projects pp ON pp.id = c.project_id
                   WHERE pp.owner_user_id = $1 AND pp.deleted_at IS NULL) AS clips
            FROM projects p WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL`,
@@ -947,7 +954,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
               (SELECT a.aspect_ratio FROM rendered_assets a WHERE a.clip_id = c.id AND a.cover_key IS NOT NULL ORDER BY (a.aspect_ratio = '9:16') DESC LIMIT 1) AS cover_aspect
          FROM clip_candidates c JOIN projects p ON p.id = c.project_id
         WHERE p.owner_user_id = $1 AND p.deleted_at IS NULL
-        ORDER BY (c.score_breakdown->>'hook')::numeric DESC NULLS LAST, c.score DESC, c.id LIMIT 1`,
+        ORDER BY (c.score_breakdown->>'hook')::numeric DESC NULLS LAST, c.score DESC NULLS LAST, c.id LIMIT 1`,
       [user.id]
     )).rows[0] ?? null;
     return { clips: res.rows, best, ready: totals.ready, ...pageResult(res.rows, totals.total, page) };
@@ -1013,7 +1020,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           )
         ).rows[0]
       : null;
-    return { project: publicProject, source: source.rows[0] ?? null, jobs: jobs.rows, clips: clipRows, campaign: campaignInfo, queue };
+    const hasTranscript = (await db.query(`SELECT 1 FROM transcripts WHERE project_id = $1`, [project.id])).rows.length > 0;
+    return { hasTranscript, project: publicProject, source: source.rows[0] ?? null, jobs: jobs.rows, clips: clipRows, campaign: campaignInfo, queue };
   });
 
   app.patch<{ Params: { id: string } }>('/api/projects/:id', async (req) => {
@@ -1117,7 +1125,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         file.file.resume();
         throw new HttpError(400, 'RIGHTS_CONFIRMATION_REQUIRED');
       }
-      if (!ALLOWED_VIDEO_TYPES.has(file.mimetype)) {
+      if (!ALLOWED_VIDEO_TYPES.has(file.mimetype) && !(project.settings_json?.purpose === 'text' && ALLOWED_AUDIO_TYPES.has(file.mimetype))) {
         file.file.resume();
         throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE');
       }
@@ -1343,6 +1351,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerCampaignRoutes(app, { db, requireUser, aiAllowed, analyzer: deps.campaignAnalyzer });
   registerCaptionRoutes(app, { db, requireUser, aiAllowed, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
   registerLogoRoutes(app, { db, requireUser });
+  registerTranscriptRoutes(app, { db, queue: deps.queue, requireUser, assertEditable, assertJobAllowed, inTurn, aiAllowed, maxReels: (user) => limitsFor(user, isOwner(user), config).maxReels });
   registerEditorRoutes(app, { db, requireUser, assertEditable, presignDownload: deps.storage.presignDownload });
   registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
 
