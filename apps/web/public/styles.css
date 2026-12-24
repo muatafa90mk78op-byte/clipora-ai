@@ -2069,7 +2069,7 @@ body.app-mode .best-hook:hover .card-open { background: #ffd28a; color: #2b1600;
 /* ==========================================================================
    Launch: the mark, who the site is for, the sign-in page, the daily allowance
    ========================================================================== */
-/* the mark: the letter qaf; its head is a play button and its two dots are the pieces cut out of the video */
+/* the mark */
 .logo svg { width: 34px; height: 34px; }
 /* first words in the page for readers without the app; the app replaces them, so they only show if it is slow to start */
 .prerender { max-width: 760px; margin: 0 auto; padding: 72px 0; animation: words-in .4s 1.6s backwards; } .prerender ul { padding-inline-start: 20px; } .prerender h2 { margin-top: 40px; }
@@ -2162,3 +2162,6 @@ html:not([lang^="ar"]) .wm-ar { display: none; } html:not([lang^="ar"]) .wm-lati
 .logo-card .sr-only:focus-visible + .btn { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 560px) { .logo-card { flex-direction: column; align-items: flex-start; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the mark: a play sign cut in two (favicon.svg carries its own dark tile) */
+.logo { background: none; box-shadow: none; } .logo img { width: 100%; height: 100%; display: block; border-radius: inherit; }

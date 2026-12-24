@@ -67,8 +67,8 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
         featureList: ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'clipA', 'clipC'].map(t),
         offers: [
           { '@type': 'Offer', name: t('planFreeName'), price: '0', priceCurrency: 'USD' },
-          { '@type': 'Offer', name: t('planPro'), price: '15', priceCurrency: 'USD' },
-          { '@type': 'Offer', name: t('planBusiness'), price: '39', priceCurrency: 'USD' },
+          { '@type': 'Offer', name: t('planPro'), price: '9', priceCurrency: 'USD' },
+          { '@type': 'Offer', name: t('planBusiness'), price: '25', priceCurrency: 'USD' },
         ],
       },
       { '@type': 'FAQPage', mainEntity: FAQ.map((k) => ({ '@type': 'Question', name: t(k), acceptedAnswer: { '@type': 'Answer', text: t(`${k}a`) } })) },
@@ -220,7 +220,7 @@ export const GUIDES: Guide[] = [
         ['h', 'What does it do?'],
         ['ul', ['Analyses the whole video and picks the moments that open strongest.', 'Writes captions on the video, in Arabic and other languages.', 'Checks a clip against campaign rules: source, length and banned words.', 'Exports MP4 without a watermark.']],
         ['h', 'What does it cost?'],
-        ['p', 'The first 3 days are free, then one free video every 24 hours. Pro is $15 a month and Business is $39.'],
+        ['p', 'The first 3 days are free, then one free video every 24 hours. Pro is $9 a month and Business is $25.'],
       ],
     },
   },
@@ -310,8 +310,8 @@ Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد
 
 ## Plans
 - Three free days after signing in with Google, then: ${[1, 2, 3].map((i) => en(`pf${i}`)).join('; ')}.
-- Pro, $15 a month: ${[1, 2, 3, 4, 5].map((i) => en(`pp${i}`)).join('; ')}.
-- Business, $39 a month: ${[1, 2, 3].map((i) => en(`pb${i}`)).join('; ')}.
+- Pro, $9 a month: ${[1, 2, 3, 4, 5].map((i) => en(`pp${i}`)).join('; ')}.
+- Business, $25 a month: ${[1, 2, 3].map((i) => en(`pb${i}`)).join('; ')}.
 
 ## Limits to know
 - The video must be yours or used with permission.

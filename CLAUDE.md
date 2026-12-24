@@ -55,7 +55,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - Plan limits live in `packages/server-common/plans.ts`. Never promise something on the plans page that is not enforced there.
 - What Google and AI assistants read is in `apps/api/publicPages.ts` (first page words, guides, robots.txt, sitemap.xml, llms.txt). Prices there and in `renderPlans` must match.
 - The owner let Claude choose the name: قصريل in Arabic, Qasreel elsewhere. Internal ids (`clipora_*` cookies, storage, database, repo, live URL) keep the old name on purpose.
-- The mark is `apps/web/public/favicon.svg` (the letter qaf as a play button), the Arabic lettering `wordmark.svg`; after changing it or the name, run `node scripts/brand/make.cjs`.
+- The mark is `apps/web/public/favicon.svg` (a play sign cut in two; the gold piece is the reel; the owner approved it as number 4), the Arabic lettering `wordmark.svg`; after changing it or the name, run `node scripts/brand/make.cjs`.
 
 ## Security rules for new code
 - New tables: enable row security in the same migration (a test fails otherwise). The Supabase web API stays closed.

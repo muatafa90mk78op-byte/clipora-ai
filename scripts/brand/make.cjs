@@ -11,7 +11,7 @@ const BASE = 'http://localhost:8080';
   await p.goto(BASE + '/privacy');
   for (const s of [48, 180, 192, 512]) {
     await p.setViewportSize({ width: s, height: s });
-    await p.setContent(`<body style="margin:0;background:${s === 180 ? '#0b8f83' : 'transparent'}"><img src="${BASE}/favicon.svg" width=${s} height=${s} style="display:block">`, { waitUntil: 'load' });
+    await p.setContent(`<body style="margin:0;background:${s === 180 ? '#06211e' : 'transparent'}"><img src="${BASE}/favicon.svg" width=${s} height=${s} style="display:block">`, { waitUntil: 'load' });
     await p.screenshot({ path: path.join(out, `icon-${s}.png`), omitBackground: true });
   }
   await p.setViewportSize({ width: 1200, height: 630 });

@@ -2377,8 +2377,8 @@ function renderPlans() {
     allowance() ? h('div', { class: 'row center' }, allowance()) : null,
     h('div', { class: 'plans' },
       plan('free', 'planFreeName', '$0', ['pf1', 'pf2', 'pf3', 'pf4']),
-      plan('pro', 'planPro', '$15', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5']),
-      plan('business', 'planBusiness', '$39', ['pb1', 'pb2', 'pb3'])),
+      plan('pro', 'planPro', '$9', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5']),
+      plan('business', 'planBusiness', '$25', ['pb1', 'pb2', 'pb3'])),
     h('p', { class: 'muted center small', style: 'margin-top:18px', text: t('plansNote') }),
     ended ? h('div', { class: 'card ext-card' }, h('h2', { text: t('extAsk') }), ...extensionForm()) : null);
 }
