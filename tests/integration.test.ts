@@ -1233,6 +1233,72 @@ suite('integration: API + media pipeline', () => {
     expect((await app.inject({ method: 'POST', url: `${url}/reel`, headers: eve, payload: { from: 0, to: 1 } })).json().error).toBe('REELS_LIMIT');
   });
 
+  describe('trying it without signing in', () => {
+    const start = async (from = '10.1.1.1') => {
+      const res = await app.inject({ method: 'POST', url: '/api/try', remoteAddress: from, headers: { origin: ORIGIN }, payload: { locale: 'ar' } });
+      const cookie = res.cookies.find((c) => c.name === 'clipora_session');
+      return { status: res.statusCode, body: res.json(), cookie, h: { cookie: `clipora_session=${cookie?.value}`, origin: ORIGIN } };
+    };
+    const addLink = (id: string, h: any) => app.inject({ method: 'POST', url: `/api/projects/${id}/source/url`, headers: h, payload: { url: 'https://youtu.be/AAAAAAAAAAA', rightsConfirmed: true } });
+
+    it('gives one video, only the listed routes, and hands the project over on sign-in', async () => {
+      const g = await start();
+      expect(g.status).toBe(201);
+      expect(g.cookie!.maxAge).toBe(24 * 3600);
+      const id = g.body.projectId;
+      // Asking again keeps the same one.
+      expect((await app.inject({ method: 'POST', url: '/api/try', headers: g.h, payload: {} })).json().projectId).toBe(id);
+      const me = (await app.inject({ method: 'GET', url: '/api/me', headers: g.h })).json().user;
+      expect(me).toMatchObject({ guest: true, isOwner: false, limits: { plan: 'guest', dailyProcessing: 1, maxUploadMb: 300 } });
+
+      const refused: [string, string][] = [
+        ['GET', '/api/projects'], ['POST', '/api/projects'], ['PATCH', `/api/projects/${id}`], ['DELETE', `/api/projects/${id}`],
+        ['POST', `/api/projects/${id}/more`], ['POST', `/api/projects/${id}/render-all`], ['GET', '/api/campaigns'], ['GET', '/api/admin/users'],
+        ['POST', '/api/subscription-requests'], ['POST', '/api/support/reports'], ['POST', '/api/extension-requests'], ['POST', '/api/feedback/trial'], ['PATCH', '/api/me'],
+      ];
+      for (const [method, url] of refused) {
+        const r = await app.inject({ method: method as any, url, headers: g.h, ...(method === 'GET' || method === 'DELETE' ? {} : { payload: {} }) });
+        expect([url, r.statusCode, r.json().error]).toEqual([url, 403, 'SIGN_IN_NEEDED']);
+      }
+      // Somebody else's project stays invisible, in both directions.
+      const alice = await login('alice@example.com');
+      const hers = (await app.inject({ method: 'POST', url: '/api/projects', headers: alice, payload: { title: 'hers' } })).json().project.id;
+      expect((await app.inject({ method: 'GET', url: `/api/projects/${hers}`, headers: g.h })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).statusCode).toBe(404);
+
+      expect((await addLink(id, g.h)).statusCode).toBe(200);
+      expect((await app.inject({ method: 'POST', url: `/api/projects/${id}/process`, headers: { ...g.h, 'idempotency-key': 'process-try-1' } })).statusCode).toBe(202);
+      await pool.query(`UPDATE analysis_jobs SET status = 'completed' WHERE project_id = $1`, [id]);
+      await pool.query(`UPDATE projects SET status = 'completed' WHERE id = $1`, [id]);
+      const second = await app.inject({ method: 'POST', url: `/api/projects/${id}/process`, headers: { ...g.h, 'idempotency-key': 'process-try-2' } });
+      expect([second.statusCode, second.json().error]).toEqual([429, 'DAILY_LIMIT_REACHED']);
+
+      // Signing in with Google from the same browser keeps the result and ends the guest session.
+      const cfg = await app.inject({ method: 'GET', url: '/api/auth/config', headers: g.h });
+      const nonce = cfg.cookies.find((c) => c.name === 'clipora_g_nonce')!.value;
+      const signed = await app.inject({ method: 'POST', url: '/api/auth/google', headers: { origin: ORIGIN, cookie: `${g.h.cookie}; clipora_g_nonce=${nonce}` }, payload: { credential: 'google-keeper-token-xxxxxxxx' } });
+      expect(signed.statusCode).toBe(200);
+      const keeper = { cookie: `clipora_session=${signed.cookies.find((c) => c.name === 'clipora_session')!.value}` };
+      expect((await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: keeper })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'GET', url: '/api/me', headers: g.h })).statusCode).toBe(401);
+      expect((await app.inject({ method: 'POST', url: '/api/try', headers: { ...keeper, origin: ORIGIN }, payload: {} })).json().error).toBe('ALREADY_SIGNED_IN');
+    });
+
+    it('never gives out more places than the day has, however fast they arrive', async () => {
+      await pool.query(`INSERT INTO users (display_name, email, is_guest, guest_started_at) SELECT 'g', 'cap' || n || '@guest.clipora.local', TRUE, NOW() FROM generate_series(1, 5) n`);
+      const guests = [await start('10.1.1.2'), await start('10.1.1.3'), await start('10.1.1.4'), await start('10.1.1.5')]; // one place already used above, five here: two left
+      expect(guests.map((g) => g.status)).toEqual([201, 201, 201, 201]);
+      const codes = (await Promise.all(guests.map((g) => addLink(g.body.projectId, g.h)))).map((r) => r.statusCode).sort();
+      expect(codes).toEqual([200, 200, 429, 429]);
+      expect((await app.inject({ method: 'GET', url: '/api/try' })).json().open).toBe(false);
+      expect((await start('10.1.1.6')).body.error).toBe('TRY_FULL');
+      // One address can only ask a few times a day.
+      const asked = [];
+      for (let i = 0; i < 6; i++) asked.push((await start('10.1.1.7')).body.error);
+      expect(asked.at(-1)).not.toBe('TRY_FULL');
+    });
+  });
+
   it('marks the project failed with a clear code on a corrupt upload', async () => {
     const alice = await login('alice@example.com');
     const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: alice, payload: { title: 'bad' } })).json().project.id;

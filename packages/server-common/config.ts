@@ -52,6 +52,9 @@ const EnvSchema = z.object({
   MAX_UPLOAD_MB: z.coerce.number().int().positive().default(2048),
   // Fair use per plan (see apps/api/usageLimits.ts). The owner has no limits.
   TRIAL_MAX_UPLOAD_MB: z.coerce.number().int().positive().default(1024),
+  // Trying the site without signing in: how many visitors a day may process a video (0 switches it off), and the largest file.
+  GUEST_DAILY_PLACES: z.coerce.number().int().min(0).default(8),
+  GUEST_MAX_UPLOAD_MB: z.coerce.number().int().positive().default(300),
   TRIAL_DAILY_PROCESSING: z.coerce.number().int().min(0).default(3),
   FULL_DAILY_PROCESSING: z.coerce.number().int().min(0).default(15),
   MAX_ACTIVE_JOBS_PER_USER: z.coerce.number().int().min(1).default(2),

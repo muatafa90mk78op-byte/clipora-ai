@@ -47,6 +47,25 @@ suite('automatic clean-up', () => {
   });
   afterAll(async () => pool?.end());
 
+  it('removes a day-old guest with the files, keeps today\'s and a busy one', async () => {
+    const mine = userId;
+    const guest = async (hours: number) => (await pool.query(`INSERT INTO users (display_name, email, is_guest, created_at) VALUES ('g', $1, TRUE, NOW() - make_interval(hours => $2)) RETURNING id`, [`g-${crypto.randomUUID()}@guest.clipora.local`, hours])).rows[0].id;
+    const old = (userId = await guest(25));
+    await render(await project({ key: 'src-guest' }), 'reel-guest', 0);
+    const busy = (userId = await guest(25));
+    await project({ key: 'src-guest-busy', status: 'analyzing' });
+    const today = (userId = await guest(2));
+    await project({ key: 'src-guest-today' });
+    userId = mine;
+    await runCleanup(deps());
+    expect(removed).toEqual(expect.arrayContaining(['src-guest', 'reel-guest']));
+    expect(removed).not.toContain('src-guest-busy');
+    expect(removed).not.toContain('src-guest-today');
+    const left = (await pool.query(`SELECT id FROM users WHERE id = ANY($1::uuid[])`, [[old, busy, today]])).rows.map((r) => r.id).sort();
+    expect(left).toEqual([busy, today].sort());
+    removed.length = 0;
+  });
+
   it('deletes old videos and reel files, keeps fresh and busy ones, purges deleted projects', async () => {
     const old = await project({ ageDays: 10, key: 'src-old' });
     await render(old, 'reel-old', 40);

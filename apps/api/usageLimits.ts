@@ -12,6 +12,7 @@ import { PLAN_RULES, planOf, type Plan } from '../../packages/server-common/plan
 export interface LimitsConfig {
   MAX_UPLOAD_MB: number;
   TRIAL_MAX_UPLOAD_MB: number;
+  GUEST_MAX_UPLOAD_MB: number;
   TRIAL_DAILY_PROCESSING: number;
   FULL_DAILY_PROCESSING: number;
   MAX_ACTIVE_JOBS_PER_USER: number;
@@ -31,6 +32,7 @@ export function limitsFor(user: SessionUser, owner: boolean, config: LimitsConfi
   const plan = planOf(user, owner);
   const rules = PLAN_RULES[plan];
   if (plan === 'owner') return { plan, ...rules, maxUploadMb: config.MAX_UPLOAD_MB, maxActiveJobs: null };
+  if (plan === 'guest') return { plan, ...rules, maxUploadMb: Math.min(config.GUEST_MAX_UPLOAD_MB, config.MAX_UPLOAD_MB), maxActiveJobs: 1 };
   const small = plan === 'trial' || plan === 'free';
   return {
     plan,

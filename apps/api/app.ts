@@ -11,6 +11,7 @@ import { Transform, type Readable } from 'node:stream';
 import { z } from 'zod';
 import { captureError, scrubText } from '../../packages/server-common/monitoring';
 import { checkJobAllowed, dailyCounter, limitsFor, minutesUsed, usageOf } from './usageLimits';
+import { GUEST_HOURS, adoptGuest, createGuest, guestMay, guestProject, placesLeft, takePlace } from './guestTry';
 import { registerPublicPages, renderIndex } from './publicPages';
 import { planOf, PAID_TIERS, PLAN_PRICES, PLAN_RULES } from '../../packages/server-common/plans';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
@@ -190,7 +191,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   // After the rate limit, and only for the API: a flood of page requests or refused calls never reaches the database.
   app.addHook('preParsing', async (req) => {
-    if (req.url.startsWith('/api/')) req.user = await resolveSession(db, req.cookies[SESSION_COOKIE]);
+    if (req.url.startsWith('/api/')) {
+      req.user = await resolveSession(db, req.cookies[SESSION_COOKIE]);
+      if (req.user?.guest && !guestMay(req.method, req.routeOptions.url)) throw new HttpError(403, 'SIGN_IN_NEEDED');
+    }
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number; code?: string }, req, reply) => {
@@ -222,13 +226,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return user;
   };
 
-  const setSessionCookie = (reply: FastifyReply, token: string) =>
+  const setSessionCookie = (reply: FastifyReply, token: string, hours = config.SESSION_TTL_HOURS) =>
     reply.setCookie(SESSION_COOKIE, token, {
       httpOnly: true,
       secure: secureCookies,
       sameSite: 'lax',
       path: '/',
-      maxAge: config.SESSION_TTL_HOURS * 3600,
+      maxAge: hours * 3600,
     });
 
   // ---------- public ----------
@@ -292,6 +296,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       throw e;
     }
     await startTrialIfNew(db, userId, config.OWNER_EMAIL);
+    if (req.user?.guest) await adoptGuest(db, req.user.id, userId);
     setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
     await db.query(`INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'LOGIN', 'user', $1)`, [userId]);
     return { ok: true };
@@ -330,6 +335,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const { code } = z.object({ code: z.string().min(4).max(64) }).parse(req.body);
     const userId = await redeemAccessCode(db, code);
     if (!userId) throw new HttpError(401, 'INVALID_ACCESS_CODE');
+    if (req.user?.guest) await adoptGuest(db, req.user.id, userId);
     setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
     await db.query(`INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'LOGIN', 'user', $1)`, [userId]);
     return { ok: true };
@@ -397,6 +403,30 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return mine;
   };
   const aiAllowed = dailyCounter();
+
+  // ---------- trying the site without signing in ----------
+  const tryRules = () => ({ minutes: PLAN_RULES.guest.maxSourceMinutes, reels: PLAN_RULES.guest.maxReels, maxUploadMb: Math.min(config.GUEST_MAX_UPLOAD_MB, config.MAX_UPLOAD_MB), hours: GUEST_HOURS });
+  app.get('/api/try', async (req) => ({
+    ...tryRules(),
+    projectId: req.user?.guest ? await guestProject(db, req.user.id) : null,
+    open: (await placesLeft(db, config.GUEST_DAILY_PLACES)) > 0,
+  }));
+  app.post('/api/try', { config: { rateLimit: { max: 5, timeWindow: '24 hours' } } }, async (req, reply) => {
+    const { locale } = z.object({ locale: z.enum(LOCALES).default('ar') }).parse(req.body ?? {});
+    if (req.user) {
+      if (!req.user.guest) throw new HttpError(409, 'ALREADY_SIGNED_IN');
+      return { projectId: await guestProject(db, req.user.id) };
+    }
+    if ((await placesLeft(db, config.GUEST_DAILY_PLACES)) <= 0) throw new HttpError(429, 'TRY_FULL');
+    const id = await createGuest(db, locale);
+    if (!id) throw new HttpError(429, 'TRY_FULL');
+    setSessionCookie(reply, await createSession(db, id, GUEST_HOURS), GUEST_HOURS);
+    return reply.code(201).send({ projectId: await guestProject(db, id) });
+  });
+  /** A guest adding their video takes one of the day's places first; everyone else passes. */
+  const assertPlace = async (user: SessionUser) => {
+    if (user.guest && !(await inTurn('guest-places', () => takePlace(db, user.id, config.GUEST_DAILY_PLACES)))) throw new HttpError(429, 'TRY_FULL');
+  };
 
   const FEEDBACK_AFTER_VIDEOS = 3;
   app.get('/api/me', async (req) => {
@@ -855,8 +885,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.get('/api/admin/overview', async (req) => {
     requireOwner(req);
     const res = await db.query(
-      `SELECT (SELECT COUNT(*)::int FROM users) AS users,
-              (SELECT COUNT(*)::int FROM users WHERE access_until IS NOT NULL AND access_until > NOW()) AS trial_users,
+      `SELECT (SELECT COUNT(*)::int FROM users WHERE NOT is_guest) AS users,
+              (SELECT COUNT(*)::int FROM users WHERE is_guest AND guest_started_at IS NOT NULL) AS guests_today,
+              (SELECT COUNT(*)::int FROM users WHERE NOT is_guest AND access_until IS NOT NULL AND access_until > NOW()) AS trial_users,
               (SELECT COUNT(*)::int FROM access_codes WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())) AS active_codes,
               (SELECT COUNT(*)::int FROM projects WHERE deleted_at IS NULL) AS projects,
               (SELECT COUNT(*)::int FROM analysis_jobs WHERE status IN ('queued','running')) AS active_jobs,
@@ -1076,6 +1107,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : 'INVALID_URL');
     }
+    await assertPlace(user);
     const oldKey = await previousSourceKey(project.id);
     await db.query(
       `INSERT INTO source_media (project_id, provider, provider_video_id, source_url, rights_confirmed, rights_confirmed_at)
@@ -1118,9 +1150,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           `SELECT COUNT(*)::int AS n FROM audit_events WHERE actor_id = $1 AND action = 'RIGHTS_CONFIRMED' AND redacted_metadata->>'provider' = 'upload' AND created_at > NOW() - INTERVAL '24 hours'`,
           [user.id]
         )).rows[0].n;
-        if (uploads >= Math.max(5, limits.dailyProcessing * 3)) throw new HttpError(429, 'UPLOADS_LIMIT');
+        if (uploads >= (user.guest ? 3 : Math.max(5, limits.dailyProcessing * 3))) throw new HttpError(429, 'UPLOADS_LIMIT');
       }
       if (Number(req.headers['content-length'] ?? 0) > maxBytes + 64 * 1024) throw new HttpError(413, 'FILE_TOO_LARGE');
+      await assertPlace(user);
       const file = await req.file({ limits: { fileSize: maxBytes } });
       if (!file) throw new HttpError(400, 'FILE_REQUIRED');
       const rightsField = file.fields.rightsConfirmed as { value?: unknown } | undefined;

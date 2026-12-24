@@ -50,6 +50,7 @@ export function systemPrompt(ctx: AssistantContext): string {
     `- Each clip gets a score from 100 with a breakdown (hook, completeness, clarity, standalone value) and a reason.`,
     `- Export MP4 in 9:16, 16:9, 1:1 or 4:5, with burned-in captions in the spoken language or translated (e.g. Arabic ↔ English). Captions and settings are in the project's Settings card.`,
     `- Sign-in is with a Google account (some people have an access code from the developer instead).`,
+    `- Visitors can try it without signing in from the first page: one video up to ${PLAN_RULES.guest.maxSourceMinutes} minutes, up to ${PLAN_RULES.guest.maxReels} reels, deleted after about a day unless they sign in; the number of try-outs a day is limited.`,
     `- Free: the first ${TRIAL_DAYS} days, then one video every 24 hours. Paid plans: ${PAID_TIERS.map((p) => `${p} $${PLAN_PRICES[p]} a month (${PLAN_RULES[p].monthlyMinutes! / 60} hours of video)`).join(', ')}. To subscribe, the user opens the Plans page and contacts the developer.`,
     ``,
     `- Captions can be translated into 40 languages (caption language, in the project's settings). The voice itself is not dubbed.`,

@@ -72,6 +72,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - The mark is `apps/web/public/favicon.svg` (a play sign cut in two; the gold piece is the reel; the owner approved it as number 4), the Arabic lettering `wordmark.svg`; after changing it or the name, run `node scripts/brand/make.cjs`.
 
 ## Security rules for new code
+- Trying without signing in (`apps/api/guestTry.ts`, page `#/try`): a visitor gets a throw-away account (`users.is_guest`) with one server-made project. Guests may call only the routes in `GUEST_ROUTES`; a new route is closed to them unless added there. `GUEST_DAILY_PLACES` (default 8, 0 = off) caps the whole site per day; signing in moves the project to the real account; `cleanup.ts` deletes guests and their files after 24 hours. In the app use `member()`, not `state.user`, to mean "signed in".
 - New tables: enable row security in the same migration (a test fails otherwise). The Supabase web API stays closed.
 - Any program started from the app gets `env: childEnv()`, never the full environment. ffmpeg inputs go through `safeInput`.
 - Anything a user can repeat (uploads, AI calls, messages) needs a per-person limit. Starting jobs goes through `inTurn`.

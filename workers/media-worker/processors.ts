@@ -139,7 +139,7 @@ async function withWorkDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 
 async function loadProject(db: Queryable, projectId: string) {
   const res = await db.query(
-    `SELECT p.id, p.owner_user_id, p.settings_json, u.preferred_locale, u.access_until, u.plan_tier,
+    `SELECT p.id, p.owner_user_id, p.settings_json, u.preferred_locale, u.access_until, u.plan_tier, u.is_guest,
             s.provider, s.storage_key, s.source_url, s.rights_confirmed, s.duration_seconds
        FROM projects p
        JOIN users u ON u.id = p.owner_user_id
@@ -218,9 +218,9 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     }
     if (!probe.hasAudio) throw new PermanentJobError('NO_AUDIO_TRACK');
     if (probe.durationSeconds > deps.maxSourceMinutes * 60) throw new PermanentJobError('SOURCE_TOO_LONG');
-    const rules = PLAN_RULES[planOf({ accessUntil: project.access_until, planTier: project.plan_tier })];
+    const rules = PLAN_RULES[planOf({ accessUntil: project.access_until, planTier: project.plan_tier, guest: project.is_guest })];
     const minutes = probe.durationSeconds / 60;
-    if (rules.maxSourceMinutes != null && minutes > rules.maxSourceMinutes) throw new PermanentJobError('SOURCE_TOO_LONG_FREE');
+    if (rules.maxSourceMinutes != null && minutes > rules.maxSourceMinutes) throw new PermanentJobError(project.is_guest ? 'SOURCE_TOO_LONG_TRY' : 'SOURCE_TOO_LONG_FREE');
     // The same video of the same project counts once, however many times it is processed.
     const meterKey = `analysis:${data.projectId}:${storageKey}:${Math.round(probe.durationSeconds)}`;
     if (rules.monthlyMinutes != null) {
@@ -343,7 +343,7 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   const forbidden: string[] = campaign?.forbidden_words ?? [];
   let rejected = 0;
   const more = data.mode === 'more';
-  const targetCount = clamp(Number((more ? data.count : undefined) ?? settings.targetCount ?? 5), 1, PLAN_RULES[planOf({ accessUntil: project.access_until, planTier: project.plan_tier })].maxReels ?? 20);
+  const targetCount = clamp(Number((more ? data.count : undefined) ?? settings.targetCount ?? 5), 1, PLAN_RULES[planOf({ accessUntil: project.access_until, planTier: project.plan_tier, guest: project.is_guest })].maxReels ?? 20);
   // "More reels": every moment already made into a reel is off-limits, so each request brings new ones.
   const existing = more
     ? (await db.query(`SELECT start_time, end_time, rank FROM clip_candidates WHERE project_id = $1`, [data.projectId])).rows

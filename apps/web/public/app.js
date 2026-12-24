@@ -11,7 +11,7 @@ const untilNext = () => {
   const [n, unit] = min >= 60 ? [Math.round(min / 60), 'hour'] : [min, 'minute'];
   return new Intl.NumberFormat(state.locale === 'ar' ? 'ar-u-nu-latn' : state.locale, { style: 'unit', unit, unitDisplay: 'long' }).format(n);
 };
-const withLimits = (text) => text.replace('{h}', untilNext).replace('{n}', state.user?.limits?.dailyProcessing ?? '').replace('{mb}', state.user?.limits?.maxUploadMb ?? '');
+const withLimits = (text) => text.replace('{h}', untilNext).replace('{n}', state.user?.limits?.dailyProcessing ?? '').replace('{mb}', state.user?.limits?.maxUploadMb ?? state.trial?.maxUploadMb ?? '');
 const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? code : withLimits(v); };
 
 // Line icons (24px grid, one stroke weight) used in place of emoji. Built with createElementNS: no innerHTML.
@@ -271,8 +271,11 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const PAID_PLANS = { starter: 'planStarter', pro: 'planPro', business: 'planBusiness', agency: 'planAgency', company: 'planCompany', max: 'planMax' };
 const planName = (plan = state.user?.limits?.plan) => t({ owner: 'planOwner', trial: 'planTrialNow', free: 'planFreeName', ...PAID_PLANS }[plan] ?? 'trialUnlimited');
 
+/** Signed in for real: a visitor trying the site has a session too, but sees the public pages. */
+const member = () => !!state.user && !state.user.guest;
+
 function renderNav() {
-  const signedIn = !!state.user;
+  const signedIn = member();
   const light = document.getElementById('app-silk');
   if (signedIn && light.hidden) { light.hidden = false; if (!light.dataset.on) { light.dataset.on = '1'; lightUp(light, { still: true, onframe: keepCloth }); } } else if (!signedIn) light.hidden = true;
   document.body.classList.toggle('app-mode', signedIn);
@@ -546,7 +549,7 @@ async function renderLogin() {
 }
 
 async function renderLanding() {
-  const signin = await signinCard();
+  const [signin] = await Promise.all([signinCard(), loadTrial()]);
   const features = ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'landingF5', 'landingF6'];
   const faqs = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'];
 
@@ -556,8 +559,9 @@ async function renderLanding() {
       h('div', { class: 'hero-copy' },
         markedHeading(t('tagline'), t('taglineMark')),
         h('p', { class: 'lead', text: t('landingLead') }),
+        tryBar(),
         h('div', { class: 'hero-cta' },
-          h('button', { class: 'btn lg glow', onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })),
+          h('button', { class: `btn lg ${state.trial?.open || state.trial?.projectId ? 'secondary' : 'glow'}`, onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })),
           h('button', { class: 'btn secondary lg', onclick: () => scrollToId('watch') }, icon('play'), h('span', { text: t('howItWorks') }))),
         h('ul', { class: 'hero-points' }, [['film', 'note1', 'c3'], ['shield', 'note2', 'pink'], ['globe', 'note3', 'blue'], ['message', 'heroPill', 'c2']]
           .map(([i, k, c]) => h('li', { style: `--k:var(--${c})` }, h('span', { class: 'pt-ico' }, icon(i)), h('span', { text: t(k) }))))),
@@ -587,6 +591,112 @@ async function renderLanding() {
   ));
   landingDetails($app.querySelector('.landing'));
   revealOnScroll($app.querySelector('.landing'));
+}
+
+// ---- Trying the site without signing in: one real video, up to two reels ----
+async function loadTrial() { state.trial = await api('/api/try').catch(() => null); }
+const trialText = (k) => t(k).replace('{m}', state.trial?.minutes).replace('{r}', state.trial?.reels).replace('{h}', state.trial?.hours);
+
+/** The headline says "paste a link", so the first page has the place to paste it. */
+function tryBar() {
+  if (state.trial?.projectId) return h('div', { class: 'try-bar open' }, h('a', { class: 'btn lg glow', href: '#/try' }, icon('play'), h('span', { text: t('tryOpen') })));
+  if (!state.trial?.open) return null;
+  const link = h('input', { type: 'url', class: 'ltr', inputmode: 'url', placeholder: 'https://youtu.be/…', 'aria-label': t('tryLink'), autocomplete: 'off' });
+  return h('form', { class: 'try-bar', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); state.tryLink = link.value.trim(); location.hash = '#/try'; } },
+    h('div', { class: 'try-field' }, icon('link'), link, h('button', { class: 'btn lg glow', type: 'submit', text: t('tryBtn') })),
+    h('p', { class: 'try-note' }, h('span', { text: trialText('tryNote') }), ' ', h('a', { href: '#/try', text: t('tryUpload') })));
+}
+
+async function renderTry() {
+  await loadTrial();
+  const id = state.trial?.projectId;
+  const data = id ? await api(`/api/projects/${id}`).catch((e) => { if (e.status === 404) return null; throw e; }) : null;
+  if (location.hash !== '#/try') return;
+  const status = data?.project.status ?? 'draft';
+  const busy = IN_FLIGHT.includes(status);
+  const reels = data?.clips ?? [];
+  const failed = data?.jobs[0]?.status === 'failed' ? data.jobs[0].error_code : null;
+  const made = status === 'completed' || reels.some((c) => c.renders.length);
+
+  const save = h('aside', { class: 'try-save' },
+    h('div', {}, h('h2', { text: t('trySave') }), h('p', { text: t('trySaveSub') })),
+    h('a', { class: 'btn lg glow', href: '#/login', text: t('trySaveBtn') }));
+  const head = (title, sub) => h('header', { class: 'try-head' }, h('h1', { text: title }), h('p', { class: 'lead', text: sub }));
+  let body;
+  if (busy && !reels.some((c) => c.renders.length)) {
+    body = [head(t('tryWork'), t('tryBack')), h('div', { class: 'try-pane' }, stepper(status, data.jobs[0]?.progress, data.queue))];
+  } else if (made) {
+    const url = (c, a, end) => `/api/projects/${id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(a)}${end}`;
+    body = [head(t('tryReady'), reels.length ? t('disclaimer') : t('tryNoReels')),
+      busy ? h('div', { class: 'try-pane' }, stepper(status, data.jobs[0]?.progress, data.queue)) : null,
+      h('div', { class: 'try-reels' }, reels.map((c) => {
+        const r = c.renders[0];
+        return h('article', { class: 'try-reel' },
+          h('div', { class: 'reel-media r-9x16' }, r ? h('video', { src: url(c, r.aspectRatio, '&inline=1'), controls: true, playsinline: true, preload: 'metadata', poster: r.cover ? coverUrl(id, c.id, r.aspectRatio) : null })
+            : h('div', { class: 'ph-state' }, h('span', { class: 'spinner' }), h('span', { text: t('reelPreparing') }))),
+          h('div', { class: 'try-info' }, scoreRing(c.score), h('h2', { text: c.hook_text || c.title || '' }),
+            c.rationale ? h('p', { class: 'muted', text: c.rationale }) : null,
+            c.score_breakdown ? scoreBars(c.score_breakdown) : null,
+            r ? h('a', { class: 'btn', href: url(c, r.aspectRatio, ''), text: `⬇ ${t('downloadReel')}` }) : null));
+      })), save];
+  } else if (!id && !state.trial?.open) {
+    body = [head(t('tryTitle'), errorText('TRY_FULL')), save];
+  } else {
+    body = [head(t('tryTitle'), t('trySub')), failed ? h('div', { class: 'alert soft-fail', role: 'alert' }, icon('info'), h('span', { text: errorText(failed) })) : null, tryForm(data?.source)];
+  }
+  const watching = [...$app.querySelectorAll('video')].some((v) => !v.paused);
+  if (!(watching && state.pollTimer)) {
+    // The moving cloth is kept between refreshes, so it never blinks.
+    const cloth = $app.querySelector('.try-silk') ?? h('div', { class: 'try-silk', 'aria-hidden': 'true' }, silkCanvas());
+    show(h('div', { class: 'landing lux try' }, cloth, body));
+  }
+  clearTimeout(state.pollTimer);
+  state.pollTimer = busy ? setTimeout(() => location.hash === '#/try' && renderTry().catch(fail), 4000) : null;
+}
+
+function tryForm(source) {
+  const link = h('input', { id: 'try-link', class: 'ltr', type: 'url', inputmode: 'url', placeholder: 'https://youtu.be/…', value: state.tryLink || source?.source_url || '' });
+  state.tryLink = '';
+  const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1' });
+  const rights = h('input', { type: 'checkbox', id: 'try-rights' });
+  const hint = h('small', { text: t('txDropHint') });
+  let picked = null;
+  const take = (f) => { if (!f) return; picked = f; hint.textContent = `${f.name} · ${Math.max(1, Math.round(f.size / 1048576))} MB`; drop.classList.add('picked'); link.value = ''; };
+  const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
+    h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
+    h('strong', { class: 'drop-idle', text: t('dropTitle') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), hint,
+    h('div', { class: 'drop-bar', 'aria-hidden': 'true' }, h('b')));
+  file.addEventListener('change', () => take(file.files[0]));
+  drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('drag'); });
+  drop.addEventListener('dragleave', (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); });
+  drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); take(ev.dataTransfer.files[0]); });
+  link.addEventListener('input', () => { if (link.value) { picked = null; file.value = ''; drop.classList.remove('picked'); hint.textContent = t('txDropHint'); } });
+  const note = h('p', { class: 'try-note', role: 'status', text: trialText('tryNote') });
+  const go = h('button', { class: 'btn lg glow', type: 'submit', text: t('tryGo') });
+  return h('form', { class: 'try-pane', novalidate: true, onsubmit: async (ev) => {
+    ev.preventDefault();
+    const url = link.value.trim();
+    if (!picked && !url) return toast(t('txNeedSource'), true);
+    if (!rights.checked) { rights.focus(); return toast(t('rightsConfirm'), true); }
+    if (picked && picked.size > state.trial.maxUploadMb * 1048576) return toast(errorText('FILE_TOO_LARGE'), true);
+    go.disabled = true;
+    try {
+      const { projectId } = await api('/api/try', { method: 'POST', body: { locale: state.locale } });
+      if (!state.user) state.user = (await api('/api/me')).user;
+      if (picked) {
+        const fd = new FormData();
+        fd.append('rightsConfirmed', 'true'); // must precede the file part
+        fd.append('file', picked);
+        await uploadForm(`/api/projects/${projectId}/source/upload`, fd, (f, left) => { drop.classList.add('sending'); drop.style.setProperty('--p', `${Math.round(f * 100)}%`); note.textContent = uploadText(f, left); });
+      } else await api(`/api/projects/${projectId}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
+      await api(`/api/projects/${projectId}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
+      if (location.hash === '#/try') await renderTry();
+    } catch (e) { fail(e); go.disabled = false; drop.classList.remove('sending'); note.textContent = trialText('tryNote'); }
+  } },
+    h('label', { class: 'field', for: 'try-link' }, h('span', { text: t('tryLink') }), link),
+    drop, file,
+    h('label', { class: 'check', for: 'try-rights' }, rights, h('span', { text: t('rightsConfirm') })),
+    go, note);
 }
 
 /** The three steps on one stage: touch a step and its picture comes into focus. */
@@ -2741,7 +2851,7 @@ let shownHash = null;
 let turnTimer;
 async function route() {
   const hash = location.hash || '#/';
-  const moved = state.user && hash !== shownHash;
+  const moved = member() && hash !== shownHash;
   shownHash = hash;
   if (moved) $app.classList.add('leaving');
   try { await showRoute(); } finally {
@@ -2759,8 +2869,8 @@ async function showRoute() {
   renderNav();
   window.scrollTo(0, 0);
   try {
-    if (!state.user) return await (location.hash === '#/login' ? renderLogin() : renderLanding());
-    if (location.hash === '#/login') { location.hash = '#/'; return; }
+    if (!member()) return await (location.hash === '#/login' ? renderLogin() : location.hash === '#/try' ? renderTry() : renderLanding());
+    if (location.hash === '#/login' || location.hash === '#/try') { location.hash = '#/'; return; }
     if (state.user.access?.stopped) return renderTrialEnded();
     if (state.user.access?.ended && state.user.access.feedbackDue) return renderTrialSurvey();
     // Until they've answered, check again on each page: the survey becomes due after a few finished videos.
@@ -2910,7 +3020,7 @@ async function init() {
   sel.addEventListener('change', async () => {
     state.locale = sel.value;
     localStorage.setItem('clipora.locale', state.locale);
-    if (state.user) api('/api/me', { method: 'PATCH', body: { preferredLocale: state.locale } }).catch(() => {});
+    if (member()) api('/api/me', { method: 'PATCH', body: { preferredLocale: state.locale } }).catch(() => {});
     applyLocale();
     route();
     if (!document.getElementById('assistant-drawer').hidden) openAssistant();
@@ -2937,7 +3047,7 @@ async function init() {
   });
   // On the projects page the top bar filters as you type, through that page's own search field.
   topQ.addEventListener('input', () => { const own = document.querySelector('.grow-search input'); if (own) { own.value = topQ.value; own.dispatchEvent(new Event('input')); } });
-  document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && state.user && topQ.offsetParent) { e.preventDefault(); topQ.focus(); topQ.select(); } });
+  document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && member() && topQ.offsetParent) { e.preventDefault(); topQ.focus(); topQ.select(); } });
   await boot();
   startDhikr();
 }

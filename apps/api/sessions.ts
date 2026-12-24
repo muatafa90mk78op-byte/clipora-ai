@@ -18,6 +18,8 @@ export interface SessionUser {
   planTier: PaidTier | null;
   /** The owner closed this account. */
   accessStopped: boolean;
+  /** A visitor trying the site without signing in (apps/api/guestTry.ts). */
+  guest: boolean;
 }
 
 export const TRIAL_DAYS = 3;
@@ -52,7 +54,7 @@ export async function resolveSession(db: Queryable, rawToken: string | undefined
   if (!rawToken || !/^[a-f0-9]{64}$/.test(rawToken)) return null;
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   const res = await db.query(
-    `SELECT u.id, u.email, u.display_name, u.role, u.preferred_locale, u.access_until, u.plan_tier, u.access_stopped_at
+    `SELECT u.id, u.email, u.display_name, u.role, u.preferred_locale, u.access_until, u.plan_tier, u.access_stopped_at, u.is_guest
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.status = 'active'
         AND NOT EXISTS (
@@ -66,7 +68,7 @@ export async function resolveSession(db: Queryable, rawToken: string | undefined
   return {
     id: row.id, email: row.email, displayName: row.display_name, role: row.role, preferredLocale: row.preferred_locale,
     accessUntil: row.access_until ? new Date(row.access_until).toISOString() : null,
-    planTier: row.plan_tier ?? null, accessStopped: row.access_stopped_at != null,
+    planTier: row.plan_tier ?? null, accessStopped: row.access_stopped_at != null, guest: row.is_guest === true,
   };
 }
 

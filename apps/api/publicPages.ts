@@ -312,6 +312,7 @@ Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد
 - ${en('landingF4b')} No watermark.
 
 ## Plans
+- Try it without signing in: one video up to ${PLAN_RULES.guest.maxSourceMinutes} minutes, up to ${PLAN_RULES.guest.maxReels} reels, a limited number of try-outs a day, files deleted after about a day.
 - Three free days after signing in with Google, then: ${[1, 2, 3].map((i) => en(`pf${i}`)).join('; ')}.
 ${PAID_TIERS.map((p) => `- ${en(PLAN_KEYS[p])}, $${PLAN_PRICES[p]} a month: ${PLAN_FEATURES[p].map(en).join('; ')}.`).join('\n')}
 

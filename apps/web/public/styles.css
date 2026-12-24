@@ -2269,3 +2269,39 @@ td .row select { width: auto; min-height: 40px; padding-block: 6px; }
   input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea, select.compact { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .how-view, .how-step, .price-row { transition: none; } }
+
+/* ==========================================================================
+   Trying it without signing in: the place to paste a link, on the first page
+   ========================================================================== */
+.try-bar { margin-top: 40px; max-width: 620px; }
+.try-field { display: flex; align-items: center; gap: 12px; padding: 8px; padding-inline-start: 20px; border-radius: 24px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 30px 60px -36px rgba(0, 0, 0, .9); transition: border-color .2s, box-shadow .2s; }
+.try-field:focus-within { border-color: var(--accent-text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 0 0 3px color-mix(in srgb, var(--accent-text) 30%, transparent); }
+.try-field > .i { flex: none; width: 22px; height: 22px; color: var(--accent-text); }
+.try-field input { flex: 1; min-width: 0; min-height: 52px; border: 0 !important; background: none !important; box-shadow: none !important; outline: 0; padding: 0; font-size: 1.05rem; }
+.try-field .btn { flex: none; border-radius: 18px; white-space: nowrap; }
+.try-note { margin: 14px 4px 0; font-size: .92rem; line-height: 1.8; color: color-mix(in srgb, var(--text) 82%, transparent); }
+.try-note a { color: var(--accent-text); font-weight: 700; text-underline-offset: 4px; }
+.landing > .hero .try-bar + .hero-cta { margin-top: 24px; }
+
+.landing.try { display: grid; gap: 32px; width: 100%; max-width: 880px; margin: 0 auto; padding: 64px 0 96px; }
+.try-head h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.35; margin: 0; } .try-head p { margin: 12px 0 0; }
+.try-pane { display: grid; gap: 20px; padding: 32px; border-radius: 28px; border: 1px solid var(--line-2); background: var(--surface); } .try-pane .btn { width: 100%; } .try-pane .try-note { margin: 0; text-align: center; }
+.try-reels { display: grid; gap: 40px; }
+.try-reel { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; align-items: center; } .try-reel .reel-media { display: grid; place-items: center; border-radius: 24px; }
+.try-info { display: grid; gap: 16px; justify-items: start; } .try-info h2 { margin: 0; font-size: 1.5rem; line-height: 1.6; } .try-info .bars { width: 100%; } .try-info p { margin: 0; line-height: 1.85; }
+.try-save { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 28px 32px; border-radius: 28px; border: 1px solid var(--line-2); background: color-mix(in srgb, var(--silk-1) 22%, var(--surface)); } .try-save h2 { margin: 0; font-size: 1.35rem; } .try-save p { margin: 6px 0 0; } .try-save .btn { flex: none; }
+@media (max-width: 700px) {
+  .landing > .hero .try-bar { width: 100%; margin-top: 32px; }
+  .try-field { flex-wrap: wrap; padding: 8px; } .try-field > .i { margin-inline-start: 12px; } .try-field .btn { width: 100%; }
+  .landing.try { padding: 32px 0 64px; gap: 24px; } .try-pane { padding: 22px 18px; } .try-reel { grid-template-columns: minmax(0, 1fr); } .try-reel .reel-media { width: min(100%, 300px); margin: 0 auto; }
+  .try-save { flex-direction: column; align-items: stretch; padding: 24px 20px; }
+}
+
+/* the same lit cloth as the first page, fading out behind the work */
+.landing.try { position: relative; isolation: isolate; }
+.try-silk { position: absolute; z-index: -1; top: -30px; inset-inline: calc(50% - 50vw); height: min(640px, 82vh); overflow: hidden; -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); }
+.try-silk::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 48%, transparent); } .try-silk canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.landing.try .try-pane, .landing.try .try-save { background: color-mix(in srgb, var(--bg) 74%, transparent); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); border-color: color-mix(in srgb, var(--text) 20%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 40px 80px -50px rgba(0, 0, 0, .8); }
+.landing.try .try-save { background: linear-gradient(110deg, color-mix(in srgb, var(--silk-1) 34%, var(--bg)), color-mix(in srgb, var(--silk-1) 12%, var(--bg))); }
+.try-head h1 { font-family: var(--serif); }

@@ -10,6 +10,7 @@ import type { Queryable } from '../../apps/api/jobsService';
  *  - exported reel files after RENDER_RETENTION_DAYS for free-trial accounts, PAID_RENDER_RETENTION_DAYS for
  *    subscribers, unlimited accounts and the owner (the reel stays listed and can be exported again)
  *  - deleted projects (after one day), with all their files
+ *  - visitors who tried the site without signing in: their video, reels and account, a day after they came
  *  - expired sign-in sessions and unfinished sign-in attempts
  * Nothing runs while the project is being processed, and files waiting to be posted are kept.
  */
@@ -107,6 +108,13 @@ export async function runCleanup(deps: CleanupDeps): Promise<CleanupReport | nul
       report.renders++;
     }
 
+    // Guests past their day: the project goes the same way as a deleted one (below), then the account.
+    await db.query(
+      `UPDATE projects p SET deleted_at = NOW() - INTERVAL '2 days', status = 'cancelled'
+         FROM users u WHERE u.id = p.owner_user_id AND u.is_guest AND u.created_at < NOW() - INTERVAL '24 hours'
+          AND p.deleted_at IS NULL AND p.status NOT IN ${IN_FLIGHT}`
+    );
+
     // Projects the user deleted more than a day ago: their files, then the rows.
     const gone = await db.query(
       `SELECT p.id, s.storage_key, s.audio_storage_key,
@@ -123,6 +131,11 @@ export async function runCleanup(deps: CleanupDeps): Promise<CleanupReport | nul
       await db.query(`DELETE FROM projects WHERE id = $1 AND deleted_at IS NOT NULL`, [p.id]);
       report.deletedProjects++;
     }
+
+    await db.query(
+      `DELETE FROM users u WHERE u.is_guest AND u.created_at < NOW() - INTERVAL '24 hours'
+          AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.owner_user_id = u.id)`
+    );
 
     const sessions = await db.query(
       `WITH s AS (DELETE FROM sessions WHERE expires_at < NOW() - INTERVAL '1 day' RETURNING 1)
