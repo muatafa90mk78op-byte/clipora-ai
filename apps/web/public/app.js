@@ -664,8 +664,8 @@ function tryForm(source, refused) {
       if (location.hash === '#/try') await renderTry();
     } catch (e) { fail(e); go.disabled = false; drop.classList.remove('sending'); note.textContent = trialText('tryNote'); }
   } },
+    drop, file, h('small', { class: 'faint', text: t('fastTip') }),
     h('label', { class: 'field', for: 'try-link' }, h('span', { text: t('tryLink') }), link, h('small', { class: 'faint', id: 'try-link-hint', text: t('sourceUrlHint') })),
-    drop, file,
     h('label', { class: 'check', for: 'try-rights' }, rights, h('span', { text: t('rightsConfirm') })),
     go, note);
 }
@@ -1625,12 +1625,12 @@ async function renderProject(id) {
   drop.addEventListener('dragleave', (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); });
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files.length) { fileInput.files = ev.dataTransfer.files; pickFile(ev.dataTransfer.files); } });
 
-  let mode = source?.provider === 'upload' ? 'file' : 'link';
+  let mode = source?.source_url && source.provider !== 'upload' ? 'link' : 'file'; // a file never gets refused, so it comes first
   const urlCheck = sourceCheckLine(() => campSel.value, urlInput);
   campSel.addEventListener('change', () => urlCheck.run());
   if (urlInput.value) urlCheck.run();
   const linkPane = h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('sourceUrl') }), urlInput), urlCheck, h('small', { class: 'faint', text: t('sourceUrlHint') }));
-  const filePane = h('div', { class: 'stack' }, drop, fileInput);
+  const filePane = h('div', { class: 'stack' }, drop, fileInput, h('small', { class: 'faint', text: `${t('fastTip')} ${t('keepTip')}` }));
   const tabLink = h('button', { type: 'button', text: `🔗 ${t('tabLink')}` });
   const tabFile = h('button', { type: 'button', text: `⬆ ${t('tabFile')}` });
   const setMode = (m) => { mode = m; tabLink.className = m === 'link' ? 'on' : ''; tabFile.className = m === 'file' ? 'on' : ''; linkPane.hidden = m !== 'link'; filePane.hidden = m !== 'file'; };
@@ -1712,7 +1712,7 @@ async function renderProject(id) {
   const setupBody = [
     source ? h('div', { class: 'source-now' }, h('span', { text: source.provider === 'upload' ? '📁' : '🔗' }),
       h('span', { class: 'ltr', text: source.provider === 'upload' ? source.original_filename : source.source_url })) : null,
-    h('div', { class: 'tabs' }, tabLink, tabFile),
+    h('div', { class: 'tabs' }, tabFile, tabLink),
     linkPane, filePane,
     h('div', { class: 'fields' },
       h('div', { class: 'field' }, h('span', { text: t('reelLength') }),

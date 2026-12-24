@@ -83,7 +83,10 @@ export async function renderClipMp4(params: {
     framing === 'fill' || framing === 'split'
       ? await detectCropTrack(params.inputPath, params.startSeconds, duration, dims.w / dims.h, framing === 'split').catch(() => 0.5)
       : 0.5;
-  let vfFilter = framingFilter(framing, dims.w, dims.h, focus);
+  const source = framing === 'fill' ? await probeMediaFile(params.inputPath).catch(() => null) : null;
+  // A video smaller than the reel is sharpened before it is enlarged: the same look on far fewer pixels.
+  const enlarging = !!source && source.width > 0 && source.height > 0 && Math.max(dims.w / source.width, dims.h / source.height) > 1;
+  let vfFilter = framingFilter(framing, dims.w, dims.h, focus, enlarging);
   const framedOnly = vfFilter;
   // After framing (which counts in the original time), before the captions (which count in the shortened time).
   if (params.cuts) vfFilter += `,${params.cuts.video}`;
@@ -150,7 +153,7 @@ export async function extractCoverJpeg(params: { inputPath: string; outputPath: 
       '-ss', params.startSeconds.toFixed(3),
       '-t', span.toFixed(3),
       ...safeInput(params.inputPath),
-      '-vf', `${params.filter},fps=2,thumbnail=${frames}`,
+      '-vf', `fps=2,${params.filter},thumbnail=${frames}`, // pick the frames first, then frame only those
       '-frames:v', '1',
       '-q:v', '3',
       '-an',
@@ -203,7 +206,7 @@ function perShot(shots: CropShot[], value: (s: CropShot) => string): string {
 }
 
 /** ffmpeg video filter that places any input into a w×h frame. */
-export function framingFilter(framing: 'blur' | 'fill' | 'fit' | 'split', w: number, h: number, focus: number | CropShot[] = 0.5): string {
+export function framingFilter(framing: 'blur' | 'fill' | 'fit' | 'split', w: number, h: number, focus: number | CropShot[] = 0.5, enlarging = false): string {
   if (framing === 'split') {
     const shots = Array.isArray(focus) ? focus : [];
     const fill = framingFilter('fill', w, h, focus);
@@ -231,7 +234,10 @@ export function framingFilter(framing: 'blur' | 'fill' | 'fit' | 'split', w: num
     } else {
       x = at(Array.isArray(focus) ? (focus[0]?.focus ?? 0.5) : focus);
     }
-    return `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h}:'${x}':'(ih-oh)/2',${SHARPEN},setsar=1`;
+    // Cut out the part that stays first, then resize only that: nothing is enlarged just to be thrown away.
+    const cut = `crop=w='min(iw,ih*${w}/${h})':h='min(ih,iw*${h}/${w})':x='${x}':y='(ih-oh)/2'`;
+    const size = `scale=${w}:${h}:flags=lanczos`;
+    return `${cut},${enlarging ? `${SHARPEN},${size}` : `${size},${SHARPEN}`},setsar=1`;
   }
   if (framing === 'fit') return `scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos,${SHARPEN},pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1`;
   // Blurred background: blur a tiny copy (cheap) and scale it up behind the full, uncropped video.
@@ -310,6 +316,7 @@ export async function detectCropTrack(inputPath: string, startSeconds: number, d
       '-v', 'error',
       '-ss', startSeconds.toFixed(3),
       '-t', durationSeconds.toFixed(3),
+      '-skip_loop_filter', 'all', // the picture is shrunk to a thumbnail: the smoothing pass would be wasted
       ...safeInput(inputPath),
       '-an',
       '-vf', `fps=${fps.toFixed(4)},scale=${SAMPLE_W}:${SAMPLE_H},format=gray`,

@@ -78,7 +78,7 @@ describe('reel framing', () => {
     expect(parseLeadingSilence('silence_start: 0\n silence_end: 0.9 | silence_duration: 0.9')).toBeCloseTo(0.82);
     expect(parseLeadingSilence('silence_start: 1.2\n silence_end: 2 | silence_duration: 0.8')).toBe(0);
     expect(parseLeadingSilence('silence_start: 0\n')).toBe(0);
-    expect(framingFilter('fill', 720, 1280)).toContain('crop=720:1280');
+    expect(framingFilter('fill', 720, 1280)).toMatch(/^crop=.*ih\*720\/1280.*,scale=720:1280/); // cut first, resize after
     expect(framingFilter('fit', 720, 1280)).toContain('pad=720:1280');
     expect(framingFilter('blur', 720, 1280)).toMatch(/split=2.*boxblur.*overlay/);
   });

@@ -1,5 +1,5 @@
 /** The transcript tool's words. Merged last; every key exists in all six languages. */
-const KEYS = ['planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
+const KEYS = ['planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'fastTip', 'keepTip', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
@@ -61,6 +61,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     tryLink: "الصق رابط فيديو",
     tryBtn: "جرّب بدون تسجيل",
     tryNote: "فيديو واحد لحد {m} دقيقة، وبتاخذ لحد {r} ريلز. الملفات بتنحذف بعد {h} ساعة.",
+    fastTip: "الأسرع والأضمن: ملف من جهازك أقصر من 15 دقيقة.",
+    keepTip: "الفيديو الأصلي بينحذف بعد يومين، والريلز بتضل بعده.",
     tryUpload: "أو ارفع ملف من جهازك",
     tryTitle: "جرّبه على فيديو إلك",
     trySub: "بدون تسجيل. حط الفيديو، وقصريل بيطلّع أقوى لحظاته بترجمة مكتوبة.",
@@ -151,6 +153,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     tryLink: "Paste a video link",
     tryBtn: "Try it without signing in",
     tryNote: "One video up to {m} minutes, up to {r} reels back. Files are deleted after {h} hours.",
+    fastTip: "Fastest and surest: a file from your device, under 15 minutes.",
+    keepTip: "The original video is deleted after two days; your reels stay longer.",
     tryUpload: "or upload a file",
     tryTitle: "Try it on your own video",
     trySub: "No sign-in. Add a video and Qasreel pulls out its strongest moments with captions.",
@@ -241,6 +245,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     tryLink: "Pega el enlace de un vídeo",
     tryBtn: "Probar sin registrarse",
     tryNote: "Un vídeo de hasta {m} minutos y hasta {r} reels. Los archivos se borran a las {h} horas.",
+    fastTip: "Lo más rápido y seguro: un archivo de tu dispositivo de menos de 15 minutos.",
+    keepTip: "El vídeo original se borra a los dos días; tus reels se conservan más tiempo.",
     tryUpload: "o sube un archivo",
     tryTitle: "Pruébalo con tu propio vídeo",
     trySub: "Sin registro. Añade un vídeo y Qasreel saca sus mejores momentos con subtítulos.",
@@ -331,6 +337,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     tryLink: "Collez le lien d’une vidéo",
     tryBtn: "Essayer sans inscription",
     tryNote: "Une vidéo jusqu’à {m} minutes, jusqu’à {r} reels. Les fichiers sont supprimés après {h} heures.",
+    fastTip: "Le plus rapide et le plus sûr : un fichier de votre appareil, de moins de 15 minutes.",
+    keepTip: "La vidéo d’origine est supprimée après deux jours ; vos reels restent plus longtemps.",
     tryUpload: "ou envoyez un fichier",
     tryTitle: "Essayez avec votre propre vidéo",
     trySub: "Sans inscription. Ajoutez une vidéo, Qasreel en sort les moments forts, sous-titrés.",
@@ -421,6 +429,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     tryLink: "Videolink einfügen",
     tryBtn: "Ohne Anmeldung testen",
     tryNote: "Ein Video bis {m} Minuten, bis zu {r} Reels. Die Dateien werden nach {h} Stunden gelöscht.",
+    fastTip: "Am schnellsten und sichersten: eine Datei von deinem Gerät, unter 15 Minuten.",
+    keepTip: "Das Originalvideo wird nach zwei Tagen gelöscht; deine Reels bleiben länger.",
     tryUpload: "oder Datei hochladen",
     tryTitle: "Teste es mit deinem eigenen Video",
     trySub: "Ohne Anmeldung. Füge ein Video hinzu, Qasreel holt die stärksten Momente mit Untertiteln heraus.",
@@ -511,6 +521,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     tryLink: "Video bağlantısını yapıştır",
     tryBtn: "Kayıt olmadan dene",
     tryNote: "En fazla {m} dakikalık bir video, en fazla {r} reel. Dosyalar {h} saat sonra silinir.",
+    fastTip: "En hızlısı ve en garantisi: cihazından 15 dakikadan kısa bir dosya.",
+    keepTip: "Orijinal video iki gün sonra silinir; reellerin daha uzun kalır.",
     tryUpload: "ya da dosya yükle",
     tryTitle: "Kendi videonla dene",
     trySub: "Kayıt yok. Videonu ekle, Qasreel en güçlü anları altyazıyla çıkarsın.",
