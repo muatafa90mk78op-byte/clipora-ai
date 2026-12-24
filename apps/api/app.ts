@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { captureError, scrubText } from '../../packages/server-common/monitoring';
 import { checkJobAllowed, dailyCounter, limitsFor, minutesUsed, usageOf } from './usageLimits';
 import { registerPublicPages, renderIndex } from './publicPages';
-import { planOf, PAID_TIERS, PLAN_PRICES } from '../../packages/server-common/plans';
+import { planOf, PAID_TIERS, PLAN_PRICES, PLAN_RULES } from '../../packages/server-common/plans';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
 import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
@@ -256,6 +256,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
     return {
       planPrices: PLAN_PRICES, // shown on the first page, before signing in
+      planHours: Object.fromEntries(PAID_TIERS.map((p) => [p, PLAN_RULES[p].monthlyMinutes! / 60])),
      
       googleClientId: config.GOOGLE_CLIENT_ID ?? null,
       nonce,

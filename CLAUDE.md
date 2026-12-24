@@ -28,6 +28,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - This repository is public: the owner's personal plans, accounts and numbers never go into it.
 
 ## Design tools (installed)
+- **frontend-design** and **webapp-testing** skills: official, from github.com/anthropics/skills (Apache 2.0).
 - **build-website** skill (`.claude/skills/build-website`): the owner's own system for any website; read it first. Its `references/security.md` is the checklist before a launch, `references/ui-catalog.md` the component ideas.
 - **impeccable** skill (`.claude/skills/impeccable`): design, critique, audit, polish. After UI work run `/impeccable critique`, fix, then `/impeccable polish`.
 - **design-taste-frontend** skill (installed by the environment setup script): new pages, landing pages, redesigns with real art direction.
@@ -84,3 +85,6 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - `settings.purpose: 'text'` projects stop at the transcript; the `write` job adds a summary or a translation (`transcript_outputs`). A failed write never fails the project.
 - Times and quotes always come from the transcript, never from the model. Texts live in `packages/i18n/toolLocales.ts` (merged last).
 - Reels cut by hand have `hand_picked` and no score: every place that shows a score must accept `null`.
+
+## First page rules (December 2026)
+No line above the headline, no gradient text, no middle dots between facts, no row of identical cards. `howStage()` shows the three steps on one stage; `planFinder()` lights up the smallest plan that covers the hours picked (hours come from `planHours` in `/api/auth/config`, never typed by hand). Touch targets 44px, fields 16px, `dvh` after `vh`.

@@ -50,3 +50,7 @@ description: Mustafa's system for building any website, web app, landing page, d
 3. فحص الأمان: البنود المعنية ونتيجتها.
 4. أي تقنية استخدمت من هالنظام، وليش، وشو كلفتها.
 5. الخطوة الجاية، وانتظر موافقة مصطفى. كل تعديل أمني ينشرح له قبل ما يوافق.
+
+## مهارات رسمية مرافقة
+- `frontend-design` و`webapp-testing`: من Anthropic (github.com/anthropics/skills، Apache 2.0). الأولى لذوق التصميم، والتانية لفحص الموقع بمتصفح حقيقي.
+- إذا تعارضت مهارة مع قواعد مصطفى، قواعد مصطفى بتمشي.

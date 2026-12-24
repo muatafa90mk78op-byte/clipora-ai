@@ -476,6 +476,7 @@ function explainerVideo() {
 async function signinCard() {
   const cfg = await api('/api/auth/config');
   state.prices = cfg.planPrices;
+  state.planHours = cfg.planHours;
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
   signin.append(h('div', { class: 'signin-head' },
     h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') })));
@@ -547,14 +548,12 @@ async function renderLogin() {
 async function renderLanding() {
   const signin = await signinCard();
   const features = ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'landingF5', 'landingF6'];
-  const steps = [['1', 'step1'], ['2', 'step2'], ['3', 'step3']];
   const faqs = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'];
 
   show(h('div', { class: 'landing lux' },
     h('section', { class: 'hero' },
       h('div', { class: 'hero-silk', 'aria-hidden': 'true' }, silkCanvas()),
       h('div', { class: 'hero-copy' },
-        h('span', { class: 'kicker-pill' }, h('span', { text: t('heroKicker') })),
         markedHeading(t('tagline'), t('taglineMark')),
         h('p', { class: 'lead', text: t('landingLead') }),
         h('div', { class: 'hero-cta' },
@@ -573,9 +572,7 @@ async function renderLanding() {
       h('div', { class: 'vf' }, explainerVideo())),
     h('section', { id: 'how' },
       sectionHead(t('howItWorks'), t('howSub')),
-      h('div', { class: 'steps' }, steps.map(([n, k], i) => h('div', { class: 'step' },
-        h('div', { class: 'step-vis', 'aria-hidden': 'true' }, stepVisual(i)),
-        h('div', { class: 'num', text: n }), h('h3', { text: t(k) }), h('p', { text: t(k + 'b') }))))),
+      howStage()),
     h('section', {},
       sectionHead(t('featuresTitle'), t('featuresSub')),
       h('div', { class: 'features bento' }, features.map((key, i) =>
@@ -592,15 +589,53 @@ async function renderLanding() {
   revealOnScroll($app.querySelector('.landing'));
 }
 
+/** The three steps on one stage: touch a step and its picture comes into focus. */
+function howStage() {
+  const views = [0, 1, 2].map((i) => h('div', { class: `how-view v${i + 1}`, 'aria-hidden': 'true' }, stepVisual(i)));
+  const items = ['step1', 'step2', 'step3'].map((k, i) => h('button', { type: 'button', class: 'how-step', onclick: () => pick(i) },
+    h('span', { class: 'num', text: String(i + 1) }), h('span', { class: 'how-name', text: t(k) }), h('span', { class: 'how-text', text: t(k + 'b') })));
+  const pick = (n) => [...items, ...views].forEach((el, j) => {
+    const on = j % 3 === n;
+    el.classList.toggle('on', on);
+    if (j < 3) el.setAttribute('aria-pressed', String(on));
+  });
+  pick(0);
+  return h('div', { class: 'how' }, h('div', { class: 'how-list' }, items), h('div', { class: 'how-screen' }, views));
+}
+
+const PRICE_HOURS = [5, 10, 15, 20, 25, 35, 45, 60, 80, 100, 150, 200, 300, 400];
+
 /** Every price and its main limits, before anyone signs in. */
 function priceList() {
   if (!state.prices) return null;
-  const row = (name, limit, price) => h('div', { class: 'price-row' }, h('h3', { text: name }), h('p', { text: limit }),
+  const row = (name, limits, price) => h('div', { class: 'price-row' }, h('h3', { text: name }), limits.map((k) => h('p', { text: t(k) })),
     h('div', { class: 'price' }, h('b', { class: 'ltr', text: `$${price}` }), h('span', { text: t('perMonth') })));
+  const paid = [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']]
+    .map(([tier, k]) => ({ tier, el: row(t(PAID_PLANS[tier]), [`${k}1`, `${k}2`], state.prices[tier]) }));
   return h('section', { id: 'prices' }, sectionHead(t('plansTitle'), t('plansSub')),
-    h('div', { class: 'price-list' }, row(t('planFreeName'), `${t('pf1')} · ${t('pf2')}`, 0),
-      [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']]
-        .map(([tier, k]) => row(t(PAID_PLANS[tier]), `${t(k + 1)} · ${t(k + 2)}`, state.prices[tier]))));
+    state.planHours ? planFinder(paid) : null,
+    h('div', { class: 'price-list' }, row(t('planFreeName'), ['pf1', 'pf2'], 0), paid.map((p) => p.el)));
+}
+
+/** Say how much video you have; the smallest plan that covers it lights up in the list. */
+function planFinder(paid) {
+  const hours = h('output', { class: 'ltr', for: 'plan-hours' });
+  const name = h('b'), price = h('span', { class: 'ltr' });
+  const slider = h('input', { id: 'plan-hours', type: 'range', min: 0, max: PRICE_HOURS.length - 1, step: 1, value: 2 });
+  const draw = () => {
+    const need = PRICE_HOURS[Number(slider.value)];
+    const fit = paid.find((p) => state.planHours[p.tier] >= need) ?? paid.at(-1);
+    hours.textContent = String(need);
+    name.textContent = t(PAID_PLANS[fit.tier]);
+    price.textContent = `$${state.prices[fit.tier]}`;
+    slider.style.setProperty('--at', `${(Number(slider.value) / (PRICE_HOURS.length - 1)) * 100}%`);
+    slider.setAttribute('aria-valuetext', `${need}, ${name.textContent}, ${price.textContent}`);
+    paid.forEach((p) => p.el.classList.toggle('fit', p === fit));
+  };
+  slider.addEventListener('input', draw);
+  draw();
+  return h('div', { class: 'plan-find' }, h('label', { for: 'plan-hours', text: t('planFind') }), hours, slider,
+    h('p', {}, h('span', { text: t('planFits') }), name, price));
 }
 
 /** Who the site is for: people clipping for campaigns that pay per view. Beside it, what a clip check looks like. */
@@ -950,7 +985,7 @@ async function renderProjectList({ f: initialFilter = 'all', q: words = '' } = {
     if (mine !== seq) return; // a newer search already answered
     counts = page.counts;
     chips.replaceChildren(...groups.map((g) => h('button', { type: 'button', class: `chip${filter === g ? ' on' : ''}`,
-      text: `${t('filter_' + g)} · ${counts[g] ?? 0}`, onclick: () => { filter = g; draw().catch(fail); } })));
+      onclick: () => { filter = g; draw().catch(fail); } }, h('span', { text: t('filter_' + g) }), h('span', { class: 'count', text: String(counts[g] ?? 0) }))));
     if (!page.projects.length) {
       grid.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'big', text: '🔎' }), h('p', { text: counts.all ? t('noMatches') : t('noProjects') })));
       return;

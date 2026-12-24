@@ -1,9 +1,11 @@
 /** The transcript tool's words. Merged last; every key exists in all six languages. */
-const KEYS = ['leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING'] as const;
+const KEYS = ['planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
   ar: {
+    planFind: "كم ساعة فيديو عندك بالشهر؟",
+    planFits: "بتكفيك خطة",
     leftSoon: "باقي أقل من دقيقة",
     leftMinutes: "باقي حوالي {n} دقيقة",
     navText: "استخراج الكلام",
@@ -58,6 +60,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "لسا ما في كلام مكتوب لهالفيديو.",
   },
   en: {
+    planFind: "How many hours of video do you have a month?",
+    planFits: "Your plan:",
     leftSoon: "less than a minute left",
     leftMinutes: "about {n} min left",
     navText: "Text",
@@ -112,6 +116,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "This video has no transcript yet.",
   },
   es: {
+    planFind: "¿Cuántas horas de vídeo tienes al mes?",
+    planFits: "Tu plan:",
     leftSoon: "queda menos de un minuto",
     leftMinutes: "quedan unos {n} min",
     navText: "Texto",
@@ -166,6 +172,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "Este vídeo aún no tiene transcripción.",
   },
   fr: {
+    planFind: "Combien d’heures de vidéo avez-vous par mois ?",
+    planFits: "Votre formule :",
     leftSoon: "moins d’une minute restante",
     leftMinutes: "environ {n} min restantes",
     navText: "Texte",
@@ -220,6 +228,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "Cette vidéo n’a pas encore de transcription.",
   },
   de: {
+    planFind: "Wie viele Stunden Video hast du im Monat?",
+    planFits: "Dein Tarif:",
     leftSoon: "weniger als eine Minute",
     leftMinutes: "noch etwa {n} Min.",
     navText: "Text",
@@ -274,6 +284,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_TRANSCRIPT_MISSING: "Dieses Video hat noch kein Transkript.",
   },
   tr: {
+    planFind: "Ayda kaç saat videon var?",
+    planFits: "Sana uygun plan:",
     leftSoon: "bir dakikadan az kaldı",
     leftMinutes: "yaklaşık {n} dk kaldı",
     navText: "Metin",
