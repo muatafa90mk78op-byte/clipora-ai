@@ -139,7 +139,8 @@ suite('integration: API + media pipeline', () => {
     await pool.query(`UPDATE analysis_jobs SET status = 'failed' WHERE project_id = ANY($1::uuid[])`, [ids]);
 
     await pool.query(`INSERT INTO audit_events (actor_id, action, resource_type, redacted_metadata) SELECT $1, 'RIGHTS_CONFIRMED', 'project', '{"provider":"upload"}'::jsonb FROM generate_series(1, 9)`, [me]);
-    const up = await app.inject({ method: 'POST', url: `/api/projects/${ids[5]}/source/upload`, headers: { ...h, 'content-type': 'multipart/form-data; boundary=x' }, payload: '--x--\r\n' });
+    const idle = ids[codes.indexOf(429)]; // whichever project was turned away: the others count as busy
+    const up = await app.inject({ method: 'POST', url: `/api/projects/${idle}/source/upload`, headers: { ...h, 'content-type': 'multipart/form-data; boundary=x' }, payload: '--x--\r\n' });
     expect([up.statusCode, up.json().error]).toEqual([429, 'UPLOADS_LIMIT']);
 
     await pool.query(`INSERT INTO support_reports (user_id, message) SELECT $1, 'm' FROM generate_series(1, 10)`, [me]);
