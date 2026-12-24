@@ -29,7 +29,7 @@ const ICONS = {
   messagePlus: ['p:M21 12a8 8 0 0 1-11.8 7L3 21l2-6.2A8 8 0 1 1 21 12z', 'p:M12 9v6M9 12h6'],
   globe: ['c:12,12,9', 'p:M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'],
   link: ['p:M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'p:M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
-  play: ['f:M8 5v14l11-7z'],
+  play: ['f:M8 5v14l11-7z'], pause: ['f:M7 5h4v14H7zM13 5h4v14h-4z'],
   upload: ['p:M12 16V4M6 10l6-6 6 6M4 20h16'], download: ['p:M12 4v12M6 10l6 6 6-6M4 20h16'],
   pencil: ['p:M4 20l1-4L16 5l3 3L8 19z'], info: ['c:12,12,9', 'p:M12 11v5M12 8v.01'],
   clock: ['c:12,12,9', 'p:M12 7v5l3 2'],
@@ -657,24 +657,28 @@ function loadScript(src) {
 // Caption look: five fonts (files in /fonts/captions, same ones the video renderer uses) and white or black text.
 const CAPTION_FONT_KEYS = [['sans', 'fontSans'], ['ruqaa', 'fontRuqaa'], ['kufi', 'fontKufi'], ['amiri', 'fontAmiri'], ['bold', 'fontBold']];
 let captionPickerSeq = 0;
-function captionStylePicker(font = 'sans', color = 'white') {
+function captionStylePicker(font = 'sans', color = 'white', look = 'plain') {
   const id = ++captionPickerSeq;
-  const preview = h('div', { class: 'cap-preview', 'aria-hidden': 'true' }, h('span', { text: t('captionSample') }));
+  const preview = h('div', { class: 'cap-preview', 'aria-hidden': 'true' },
+    h('span', {}, t('captionSample').split(' ').flatMap((w, i) => [i ? ' ' : null, h('span', { class: i === 1 ? 'lit' : '', text: w })])));
   const paint = () => {
     const f = el.querySelector(`input[name="cf${id}"]:checked`)?.value || 'sans';
     const c = el.querySelector(`input[name="cc${id}"]:checked`)?.value || 'white';
     preview.dataset.font = f; preview.dataset.color = c;
+    preview.dataset.look = el.querySelector(`input[name="cl${id}"]:checked`)?.value || 'plain';
   };
   const radio = (name, value, checked, label, extra = {}) =>
     h('label', { class: 'choice-opt' }, h('input', { type: 'radio', name, value, checked, onchange: paint }), h('span', { ...extra, text: label }));
   const el = h('div', { class: 'cap-style span-all' },
+    h('fieldset', { class: 'choice' }, h('legend', { text: t('captionStyleLabel') }),
+      h('div', { class: 'choice-row' }, [['highlight', 'styleHighlight'], ['single', 'styleSingle'], ['plain', 'stylePlain']].map(([v, k]) => radio(`cl${id}`, v, v === look, t(k))))),
     h('fieldset', { class: 'choice' }, h('legend', { text: t('captionFontLabel') }),
       h('div', { class: 'choice-row' }, CAPTION_FONT_KEYS.map(([v, k]) => radio(`cf${id}`, v, v === font, t(k), { class: `cap-font-${v}` })))),
     h('fieldset', { class: 'choice' }, h('legend', { text: t('captionColorLabel') }),
       h('div', { class: 'choice-row' }, radio(`cc${id}`, 'white', color !== 'black', t('colorWhite')), radio(`cc${id}`, 'black', color === 'black', t('colorBlack')))),
     preview);
   paint();
-  return { el, value: () => ({ captionFont: preview.dataset.font, captionColor: preview.dataset.color }) };
+  return { el, value: () => ({ captionFont: preview.dataset.font, captionColor: preview.dataset.color, captionStyle: preview.dataset.look }) };
 }
 
 function framingSelect(value) {
@@ -723,6 +727,7 @@ function newProjectCard() {
       for (const k of ['aspectRatio', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'quality']) if (typeof d[k] === 'string') settings[k] = d[k];
       for (const k of ['captions', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
       settings.tighten = d.tighten !== false;
+      settings.captionStyle = d.captionStyle ?? 'highlight';
       const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings } });
       location.hash = `#/p/${project.id}`;
     } catch (e) { fail(e); }
@@ -938,7 +943,7 @@ function scoreBars(b) {
 }
 
 /** The saved settings the API accepts (optionally only some keys), so a partial save never drops the others. */
-const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'quality', 'autoExport', 'tighten', 'campaign'];
+const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'captionStyle', 'framing', 'quality', 'autoExport', 'tighten', 'campaign'];
 const settingsFrom = (s, keys = SETTING_KEYS) => Object.fromEntries(keys.filter((k) => s[k] !== undefined && s[k] !== null).map((k) => [k, s[k]]));
 
 // ---------------- Campaign Mode ----------------
@@ -1499,7 +1504,7 @@ async function renderProject(id) {
     Object.entries(state.i18n.captionLanguages).map(([code, label]) => h('option', { value: code, text: label, selected: s.captionLanguage === code })));
   const framing = framingSelect(s.framing);
   const quality = qualitySelect(s.quality);
-  const capStyle = captionStylePicker(s.captionFont, s.captionColor);
+  const capStyle = captionStylePicker(s.captionFont, s.captionColor, s.captionStyle);
   const capBox = h('section', { class: 'cap-box', hidden: s.captions === false },
     h('div', { class: 'cap-box-head' }, h('span', { class: 'cap-box-ico' }, icon('palette')), h('div', {},
       h('h3', { text: t('captionLookTitle') }), h('p', { class: 'muted', text: t('captionLookSub') }))),
@@ -1648,9 +1653,12 @@ async function renderProject(id) {
         c.description || c.transcript ? h('details', {}, h('summary', { text: t('showTranscript') }),
           c.description ? h('p', { class: 'muted', text: c.description }) : null,
           c.transcript ? h('p', { text: c.transcript }) : null) : null,
+        renderedFor(shown)?.stale && !busy ? h('p', { class: 'stale-note', text: t('edStale') }) : null,
         h('div', { class: 'clip-actions' },
           shown ? h('a', { class: 'btn sm', href: downloadUrl(c, shown), text: `⬇ ${t('downloadReel')} ${shown}`, onclick: () => setTimeout(() => fetchFile(captionTxtUrl(c)), 700) }) : null,
+          source && !busy ? h('button', { class: 'btn secondary sm', type: 'button', onclick: (ev) => openReelEditor(id, c, shown || mainAspect, ev.currentTarget) }, icon('pencil'), h('span', { text: t('edOpen') })) : null,
           shown && renderedFor(shown)?.cover ? coverBtn(id, c.id, shown) : null,
+          renderedFor(shown)?.subtitles ? ['srt', 'vtt'].map((f) => h('a', { class: 'btn ghost sm ltr', href: `/api/projects/${id}/clips/${c.id}/subtitles?aspectRatio=${encodeURIComponent(shown)}&format=${f}`, text: `⬇ ${f.toUpperCase()}`, title: t('subsHint') })) : null,
           c.renders.filter((r) => r.aspectRatio !== shown).map((r) => h('a', { class: 'btn ghost sm', href: downloadUrl(c, r.aspectRatio), text: `⬇ ${r.aspectRatio}`, onclick: () => setTimeout(() => fetchFile(captionTxtUrl(c)), 700) })),
           h('span', { class: 'grow' }),
           pick, exportBtn),
@@ -1706,6 +1714,114 @@ async function renderProject(id) {
 
   clearTimeout(state.pollTimer);
   state.pollTimer = busy ? setTimeout(() => location.hash === `#/p/${id}` && renderProject(id).catch(fail), 3000) : null;
+}
+
+// ---------------- reel editor ----------------
+/** Trims a reel on the original video and corrects the words on it, then exports it again. */
+async function openReelEditor(projectId, clip, aspect, opener) {
+  if (opener) opener.disabled = true;
+  let data;
+  try { data = await api(`/api/projects/${projectId}/clips/${clip.id}/editor`); } catch (e) { fail(e); return; } finally { if (opener) opener.disabled = false; }
+  if (!data.sourceAvailable) return toast(t('err_SOURCE_EXPIRED'), true);
+  const lo = data.windowStart, hi = data.windowEnd;
+  let { start, end } = data;
+  const cues = data.cues.map((c) => ({ ...c }));
+  let textChanged = data.edited, dirty = false;
+
+  const dlg = h('dialog', { class: 'dialog editor', 'aria-labelledby': 'ed-title' });
+  const clock = (s) => { const v = Math.max(0, Math.round(s * 10) / 10); return `${Math.floor(v / 60)}:${(v % 60).toFixed(1).padStart(4, '0')}`; };
+  const caption = h('div', { class: 'ed-caption', dir: 'auto' });
+  const video = h('video', { src: `/api/projects/${projectId}/source/preview`, preload: 'metadata', playsinline: true });
+  const note = h('p', { class: 'muted small', hidden: true, text: t('edNoPreview') });
+  video.addEventListener('error', () => { note.hidden = false; });
+  const playBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => {
+    if (!video.paused) return video.pause();
+    if (video.currentTime < start - 0.05 || video.currentTime >= end - 0.1) video.currentTime = start;
+    video.play().catch(() => { note.hidden = false; });
+  } });
+  const syncPlay = () => { const text = video.paused ? t('edPlay') : t('edPause'); playBtn.replaceChildren(icon(video.paused ? 'play' : 'pause'), h('span', { text })); };
+  const now = h('span', { class: 'ltr ed-now' });
+
+  // Two handles on one track. The track runs left to right in every language, like the video's own time.
+  const handle = (label, value) => h('input', { type: 'range', min: String(lo), max: String(hi), step: '0.05', value: String(value), 'aria-label': label });
+  const startIn = handle(t('edStart'), start), endIn = handle(t('edEnd'), end);
+  const fill = h('span', { class: 'ed-fill' }), head = h('span', { class: 'ed-head' });
+  const pct = (s) => `${((Math.min(hi, Math.max(lo, s)) - lo) / (hi - lo || 1)) * 100}%`;
+  const length = h('b'), startOut = h('b', { class: 'ltr' }), endOut = h('b', { class: 'ltr' });
+  const list = h('div', { class: 'ed-lines' });
+  const rows = cues.map((c) => {
+    const input = h('input', { type: 'text', dir: 'auto', value: c.text, maxlength: '300', 'aria-label': `${t('edLines')} ${clock(c.start)}`,
+      oninput: () => { c.text = input.value; textChanged = dirty = true; tick(); }, onfocus: () => { if (video.paused) video.currentTime = Math.max(start, c.start + 0.01); } });
+    const row = h('div', { class: 'ed-line' }, h('button', { class: 'ed-time ltr', type: 'button', text: clock(c.start), 'aria-label': `${t('edPlay')} ${clock(c.start)}`, onclick: () => { video.currentTime = Math.max(start, c.start); video.play().catch(() => {}); } }), input);
+    list.append(row);
+    return { c, row };
+  });
+  const tick = () => {
+    const at = video.currentTime || start;
+    setText(now, clock(at));
+    head.style.left = pct(at);
+    const c = cues.find((x) => at >= x.start && at < x.end);
+    setText(caption, at >= start - 0.05 && at <= end ? c?.text ?? '' : '');
+    for (const r of rows) r.row.classList.toggle('on', r.c === c);
+  };
+  const paint = () => {
+    startIn.value = String(start); endIn.value = String(end);
+    fill.style.left = pct(start); fill.style.width = `calc(${pct(end)} - ${pct(start)})`;
+    setText(startOut, clock(start)); setText(endOut, clock(end)); setText(length, `${(end - start).toFixed(1)} ${t('seconds')}`);
+    for (const r of rows) r.row.hidden = r.c.end <= start + 0.05 || r.c.start >= end - 0.05;
+    tick();
+  };
+  const move = (side, value) => {
+    dirty = true;
+    if (side === 'start') { start = Math.round(Math.min(end - 3, Math.max(lo, value)) * 100) / 100; video.currentTime = start; }
+    else { end = Math.round(Math.max(start + 3, Math.min(hi, value)) * 100) / 100; video.currentTime = Math.max(start, end - 1.5); }
+    paint();
+  };
+  startIn.addEventListener('input', () => move('start', Number(startIn.value)));
+  endIn.addEventListener('input', () => move('end', Number(endIn.value)));
+  const nudges = (side, label, out) => h('div', { class: 'ed-side' }, h('span', { text: label }), out,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn ghost sm ltr', type: 'button', text: '−0.5', 'aria-label': `${label} −0.5`, onclick: () => move(side, (side === 'start' ? start : end) - 0.5) }),
+      h('button', { class: 'btn ghost sm ltr', type: 'button', text: '+0.5', 'aria-label': `${label} +0.5`, onclick: () => move(side, (side === 'start' ? start : end) + 0.5) }),
+      h('button', { class: 'btn ghost sm', type: 'button', text: t('edHere'), title: t('edHereHint'), onclick: () => move(side, video.currentTime) })));
+
+  let frame = 0;
+  const loop = () => { if (video.currentTime >= end) { video.pause(); video.currentTime = start; } tick(); frame = video.paused ? 0 : requestAnimationFrame(loop); };
+  video.addEventListener('play', () => { syncPlay(); if (!frame) frame = requestAnimationFrame(loop); });
+  video.addEventListener('pause', syncPlay);
+  video.addEventListener('seeked', tick);
+  video.addEventListener('loadedmetadata', () => { video.currentTime = start; });
+
+  const save = async (keepText, btn) => {
+    btn.disabled = true;
+    try {
+      const inside = cues.filter((c) => c.end > start && c.start < end).map(({ start: s, end: e, text, words, raw }) => ({ start: s, end: e, text, words, raw }));
+      await api(`/api/projects/${projectId}/clips/${clip.id}/edit`, { method: 'PUT', body: { start, end, cues: keepText ? inside : null } });
+      dirty = false; dlg.close();
+      await api(`/api/projects/${projectId}/clips/${clip.id}/render`, { method: 'POST', body: { aspectRatio: aspect }, headers: { 'Idempotency-Key': `render-${crypto.randomUUID()}` } });
+      toast(t('renderQueued'));
+      route();
+    } catch (e) { fail(e); btn.disabled = false; if (!dlg.open) route(); }
+  };
+  const mayClose = () => !dirty || confirm(t('edDiscard'));
+  dlg.addEventListener('cancel', (ev) => { if (!mayClose()) ev.preventDefault(); });
+  dlg.addEventListener('close', () => { cancelAnimationFrame(frame); video.pause(); video.removeAttribute('src'); dlg.remove(); });
+  dlg.append(
+    h('div', { class: 'pay-head' }, h('h2', { id: 'ed-title', text: t('edTitle') }),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('close'), text: '✕', onclick: () => mayClose() && dlg.close() })),
+    h('div', { class: 'ed-grid' },
+      h('div', { class: 'ed-main' },
+        h('div', { class: 'ed-screen' }, video, caption), note,
+        h('div', { class: 'row between' }, playBtn, now, h('span', { class: 'muted' }, `${t('edLength')} `, length)),
+        h('div', { class: 'ed-track', dir: 'ltr' }, fill, head, startIn, endIn),
+        h('div', { class: 'ed-sides' }, nudges('start', t('edStart'), startOut), nudges('end', t('edEnd'), endOut))),
+      h('div', { class: 'ed-words' }, h('h3', { text: t('edLines') }), h('p', { class: 'muted small', text: t('edLinesHint') }), list)),
+    h('div', { class: 'ed-foot' },
+      h('button', { class: 'btn', type: 'button', text: t('edSave'), onclick: (ev) => save(textChanged, ev.currentTarget) }),
+      data.edited ? h('button', { class: 'btn ghost', type: 'button', text: t('edReset'), onclick: (ev) => save(false, ev.currentTarget) }) : null));
+  document.body.append(dlg);
+  syncPlay(); paint();
+  dlg.showModal();
 }
 
 // ---------------- owner panel ----------------
@@ -2105,7 +2221,7 @@ function renderSettings() {
   const captions = h('input', { type: 'checkbox', id: 'def-captions', checked: d.captions !== false });
   const framing = framingSelect(d.framing);
   const quality = qualitySelect(d.quality);
-  const capStyle = captionStylePicker(d.captionFont, d.captionColor);
+  const capStyle = captionStylePicker(d.captionFont, d.captionColor, d.captionStyle ?? 'highlight');
   const autoExport = h('input', { type: 'checkbox', id: 'def-auto', checked: d.autoExport !== false });
   const tighten = h('input', { type: 'checkbox', id: 'def-tighten', checked: d.tighten !== false });
   const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';

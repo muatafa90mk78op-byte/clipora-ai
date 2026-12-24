@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { CAPTION_LANGUAGE_CODES, captionLanguage, wrapUnspaced } from '../packages/shared-types/captionLanguages';
-import { buildAssSubtitles } from '../workers/media-worker/captions';
+import { buildAssSubtitles, buildCaptionCues, withText } from '../workers/media-worker/captions';
+import { withWordTimes } from '../workers/media-worker/transcriber';
 import { cutFilters, cutTotal, findPauses, parsePauses, planCuts, shiftCues, shiftTime } from '../workers/media-worker/speechCleanup';
 import { probeMediaFile, renderClipMp4 } from '../workers/media-worker/mediaPipeline';
 import { spokenLanguageCode } from '../workers/media-worker/processors';
@@ -61,4 +62,31 @@ describe('cutting long pauses', () => {
     const d = (s: string) => Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', s, '-show_entries', 'stream=duration', '-of', 'csv=p=0', out]).toString().trim().replace(',', ''));
     expect(Math.abs(d('v:0') - d('a:0'))).toBeLessThan(0.15);
   }, 60_000);
+});
+
+describe('word timing and caption motion', () => {
+  const seg = { start: 10, end: 14, text: 'واحد اثنان ثلاثة أربعة خمسة' };
+  const words = [10, 10.5, 11, 13, 13.4].map((start) => ({ start, end: start + 0.3 }));
+  it('attaches word times only when every written word was heard', () => {
+    expect(withWordTimes([seg], words)[0].times).toHaveLength(10);
+    expect(withWordTimes([seg], words.slice(1))[0].times).toBeUndefined();
+  });
+  it('times each line by its own words and keeps the times after a spelling fix', () => {
+    const cues = buildCaptionCues(withWordTimes([seg], words), 10, 14);
+    expect(cues.map((c) => c.text)).toEqual(['واحد اثنان ثلاثة أربعة', 'خمسة']);
+    expect(cues[1].start).toBeCloseTo(3.4);
+    expect(withText(cues[0], 'واحد إثنان ثلاثه أربعة').words).toEqual(cues[0].words);
+    expect(withText(cues[0], 'one two').words).toHaveLength(2);
+  });
+  it('lights one word at a time and covers the whole line without gaps', () => {
+    const cue = buildCaptionCues(withWordTimes([seg], words), 10, 14).slice(0, 1);
+    const events = buildAssSubtitles(cue, 1080, 1920, { style: 'highlight' }).split('\n').filter((l) => l.startsWith('Dialogue'));
+    expect(events).toHaveLength(4);
+    // Right-to-left mark, and a style whose direction follows the text: otherwise lit words swap places in Arabic.
+    for (const e of events) { expect(e.match(/3FD2FF/g)).toHaveLength(1); expect(e).toContain(',,\u200f'); }
+    expect(buildAssSubtitles(cue, 1080, 1920)).toMatch(/^Style: Default,.*,-1$/m);
+    const t = events.map((e) => e.split(',').slice(1, 3));
+    for (let i = 1; i < t.length; i++) expect(t[i][0]).toBe(t[i - 1][1]);
+    expect(buildAssSubtitles(cue, 1080, 1920, { style: 'single' }).match(/Dialogue/g)).toHaveLength(4);
+  });
 });

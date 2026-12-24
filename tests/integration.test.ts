@@ -576,7 +576,7 @@ suite('integration: API + media pipeline', () => {
     expect(ar.body.split('<body')[0]).toContain('<meta name="msvalidate.01" content="E15B2E1F5336712560F97EC73E65146F" />');
     const paths = [...(await get('/sitemap.xml')).body.matchAll(/<loc>[^<]*?:\/\/[^/<]+(\/[^<]*)<\/loc>/g)].map((m) => m[1]);
     expect(paths.length).toBeGreaterThanOrEqual(11);
-    expect((await get('/en/about')).body).toContain('Mustafa Mohammad Fares Abu Muammar');
+    expect((await get('/en/about')).body).toContain('Mustafa Mohammed Fares Abu Maamar');
     for (const p of paths) {
       const res = await get(p);
       expect(res.statusCode, p).toBe(200);
@@ -945,6 +945,42 @@ suite('integration: API + media pipeline', () => {
 
     const asset = await pool.query('SELECT checksum_sha256 FROM rendered_assets WHERE clip_id = $1', [clipId]);
     expect(asset.rows[0].checksum_sha256).toMatch(/^[a-f0-9]{64}$/);
+
+    // ---- the reel editor: trim the reel, correct a word, export again, and take the subtitle file
+    expect(translations).toHaveLength(2); // the second size reused the finished captions instead of asking the AI again
+    const editUrl = `/api/projects/${id}/clips/${clipId}`;
+    const ed = (await app.inject({ method: 'GET', url: `${editUrl}/editor`, headers: alice })).json();
+    expect(ed).toMatchObject({ edited: false, sourceAvailable: true, start: Number(detail.clips[0].start_time) });
+    expect(ed.cues.some((c: any) => c.text.startsWith('EN: ') && !c.raw)).toBe(true);
+    const bobEd = await login('bob@example.com');
+    for (const url of [`${editUrl}/editor`, `${editUrl}/subtitles`, `/api/projects/${id}/source/preview`]) {
+      expect((await app.inject({ method: 'GET', url, headers: bobEd })).statusCode).toBe(404);
+      expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
+    }
+    const put = (payload: any, headers: any = alice) => app.inject({ method: 'PUT', url: `${editUrl}/edit`, headers, payload });
+    expect((await put({ start: ed.start, end: ed.end, cues: null }, bobEd)).statusCode).toBe(404);
+    expect((await put({ start: 2, end: 3, cues: null })).json().error).toBe('CLIP_LENGTH');
+    const [from, to] = [ed.start + 1, ed.start + 9];
+    const kept = ed.cues.filter((c: any) => c.end > from && c.start < to).map((c: any, i: number) => (i === 0 ? { ...c, text: 'كلمة <b>مصحّحة</b>' } : c));
+    expect((await put({ start: from, end: to, cues: kept })).statusCode).toBe(200);
+    detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
+    expect(detail.clips[0].renders.every((r: any) => r.stale)).toBe(true);
+    const redo = await app.inject({ method: 'POST', url: `${editUrl}/render`, headers: alice, payload: { aspectRatio: '9:16' } });
+    expect(redo.statusCode).toBe(202);
+    await runJob({ ...deps, renderMaxSide: 640 }, queued.filter((q) => q.name === 'render' && q.data.clipId === clipId).at(-1)!.data, { isFinal: false });
+    detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
+    const redone = detail.clips[0].renders.find((r: any) => r.aspectRatio === '9:16');
+    expect(redone).toMatchObject({ stale: false, subtitles: true });
+    expect(Math.abs(Number(redone.durationSeconds) - 8)).toBeLessThan(0.3);
+    const srt = await app.inject({ method: 'GET', url: `${editUrl}/subtitles?aspectRatio=9:16&format=srt`, headers: alice });
+    expect(srt.headers['content-disposition']).toContain('.srt');
+    expect(srt.body).toMatch(/^1\r\n00:00:00,000 --> /);
+    expect(srt.body).toContain('كلمة <b>مصحّحة</b>');
+    expect((await app.inject({ method: 'GET', url: `${editUrl}/subtitles?format=vtt`, headers: alice })).body).toContain('كلمة &lt;b&gt;مصحّحة&lt;/b&gt;');
+
+    // Put the reel back as it was, for the steps below.
+    await pool.query('UPDATE clip_candidates SET start_time = $2, end_time = $3, caption_cues = NULL, edited_at = NULL WHERE id = $1', [clipId, ed.start, ed.end]);
+    detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: alice })).json();
 
     // ---- "new reels" later: the reels already made stay, and only moments not used before are picked.
     const before = detail.clips.map((c: any) => [c.id, Number(c.start_time), Number(c.end_time)]);

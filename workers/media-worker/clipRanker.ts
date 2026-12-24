@@ -5,6 +5,8 @@ export interface TranscriptSegment {
   end: number;
   text: string;
   speaker?: string;
+  /** When each word of `text` is said: start, end, start, end, … Only there when it matches the text word for word. */
+  times?: number[];
 }
 
 export interface RankedClip {

@@ -618,7 +618,7 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     landingF4b: "Export in 9:16, 16:9, 1:1 and 4:5, ready to post.",
     getStarted: "Get started",
     credit: "Qasreel — All rights reserved",
-    developerCredit: "Designed & developed by Mustafa Mohammad Fares Abu Muammar",
+    developerCredit: "Designed & developed by Mustafa Mohammed Fares Abu Maamar",
     captionsOn: "Burn captions into the video",
     captionLanguage: "Caption language",
     captionOriginal: "Same as spoken",

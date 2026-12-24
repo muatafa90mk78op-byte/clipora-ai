@@ -17,6 +17,7 @@ import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packag
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
 import { clipCaptions, clipFileBase, youtubeTitle, checkSource, isShortsLink } from '../../packages/shared-types/campaignKit';
 import { registerCaptionRoutes } from './routes/captions';
+import { registerEditorRoutes } from './routes/editor';
 import type { CaptionWriter } from '../../workers/media-worker/captionWriter';
 import type { CampaignAnalyzer } from '../../workers/media-worker/campaignAnalyzer';
 import { isCampaignId, loadCampaign } from '../../packages/server-common/campaignStore';
@@ -99,6 +100,8 @@ const SettingsSchema = z
     captionLanguage: z.enum(['original', ...CAPTION_LANGUAGE_CODES]).default('original'),
     captionFont: z.enum(['sans', 'ruqaa', 'kufi', 'amiri', 'bold']).default('sans'),
     captionColor: z.enum(['white', 'black']).default('white'),
+    // plain line, the word being said lit up, or one big word at a time
+    captionStyle: z.enum(['plain', 'highlight', 'single']).default('plain'),
     framing: z.enum(['blur', 'fill', 'fit']).default('fill'),
     // Export quality: 720p, Full HD, or 4K where the server is strong enough (otherwise the server's best is used).
     quality: z.enum(['720', '1080', '2160']).default('1080'),
@@ -973,7 +976,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank, c.score_breakdown, c.hook_text,
                 c.caption_hook, c.caption_body, c.caption_variant, c.caption_overrides,
                 COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution,
-                         'durationSeconds', a.duration_seconds, 'cover', a.cover_key IS NOT NULL)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
+                         'durationSeconds', a.duration_seconds, 'cover', a.cover_key IS NOT NULL,
+                         'stale', c.edited_at IS NOT NULL AND a.created_at < c.edited_at, 'subtitles', COALESCE(jsonb_array_length(a.captions), 0) > 0)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
            FROM clip_candidates c LEFT JOIN rendered_assets a ON a.clip_id = c.id
           WHERE c.project_id = $1 GROUP BY c.id ORDER BY c.rank ASC NULLS LAST`,
         [project.id]
@@ -1330,6 +1334,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // ---------- Campaign Mode: saved campaigns, linked social accounts, publishing ----------
   registerCampaignRoutes(app, { db, requireUser, aiAllowed, analyzer: deps.campaignAnalyzer });
   registerCaptionRoutes(app, { db, requireUser, aiAllowed, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
+  registerEditorRoutes(app, { db, requireUser, assertEditable, presignDownload: deps.storage.presignDownload });
   registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
 
   return app;

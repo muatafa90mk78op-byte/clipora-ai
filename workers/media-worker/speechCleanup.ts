@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { childEnv } from '../../packages/server-common/childEnv';
 import { safeInput } from './mediaPipeline';
-import type { CaptionCue } from './captions';
+import { mapCue, type CaptionCue } from './captions';
 
 const execFileAsync = promisify(execFile);
 
@@ -57,7 +57,7 @@ export const cutTotal = (cuts: Cut[]) => cuts.reduce((n, c) => n + c.to - c.from
 export const shiftTime = (t: number, cuts: Cut[]) => t - cuts.reduce((n, c) => n + Math.max(0, Math.min(t, c.to) - c.from), 0);
 
 export const shiftCues = (cues: CaptionCue[], cuts: Cut[]): CaptionCue[] =>
-  cues.map((c) => ({ ...c, start: shiftTime(c.start, cuts), end: shiftTime(c.end, cuts) })).filter((c) => c.end - c.start > 0.05);
+  cues.map((c) => mapCue(c, (t) => shiftTime(t, cuts))).filter((c) => c.end - c.start > 0.05);
 
 /** ffmpeg filters that drop the cuts and close the gaps, keeping picture and sound together. */
 export function cutFilters(cuts: Cut[]): { video: string; audio: string } {

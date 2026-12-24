@@ -19,7 +19,7 @@ import { PLAN_RULES, planOf } from '../../packages/server-common/plans';
 import { CAPTION_LANGUAGES } from '../../packages/shared-types/captionLanguages';
 import { cutFilters, cutTotal, findPauses, planCuts, shiftCues, type Cut } from './speechCleanup';
 import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
-import { buildAssSubtitles, buildCaptionCues, CAPTION_FONTS } from './captions';
+import { CAPTION_FONTS, CAPTION_STYLES, buildAssSubtitles, buildCaptionCues, mapCue, withText, type CaptionCue } from './captions';
 import type { CaptionTranslator } from './captionTranslator';
 import { transcribeMedia, type Transcriber } from './transcriber';
 
@@ -395,7 +395,8 @@ type ProjectRow = Awaited<ReturnType<typeof loadProject>>;
 async function renderClipAsset(
   deps: WorkerDeps,
   project: ProjectRow,
-  clip: { id: string; start_time: string | number; end_time: string | number; title: string; hook_text?: string | null },
+  clip: { id: string; start_time: string | number; end_time: string | number; title: string; hook_text?: string | null; edited_at?: string | null;
+    caption_cues?: { target: string; edited: boolean; from: number; to: number; cues: CaptionCue[] } | null },
   aspectRatio: Aspect,
   input: string,
   dir: string,
@@ -408,7 +409,8 @@ async function renderClipAsset(
   const spokenFrom = Number(clip.start_time);
   let start = spokenFrom;
   // The hook must land at once: dead air before the first word is cut, unless it would break a campaign's shortest length.
-  const lead = await (deps.leadingSilence ?? leadingSilence)(input, start).catch(() => 0);
+  // A start the user picked in the editor is kept as it is.
+  const lead = clip.edited_at ? 0 : await (deps.leadingSilence ?? leadingSilence)(input, start).catch(() => 0);
   const shortest = Math.max(5, campaign?.min_duration ?? 0, campaign?.preset === ALI_CAMPAIGN ? CAMPAIGN_MIN_CLIP_SECONDS : 0);
   if (lead >= 0.15 && end - start - lead >= shortest) start += lead;
   // Dead air in the middle of the reel is cut too. Never for a campaign: its rules may ask for the clip as it was said.
@@ -416,52 +418,66 @@ async function renderClipAsset(
     ? planCuts(await (deps.findPauses ?? findPauses)(input, start, end - start).catch(() => [] as Cut[]), end - start, Math.max(shortest, Math.min(end - start, Number(settings.minDuration) || 0)))
     : [];
   const length = end - start - cutTotal(cuts);
-  // No text is drawn over the picture: the reel itself opens on the strong line, and the speaker stays fully visible.
-  const hook: string | undefined = undefined;
 
-  // Burned-in captions (on unless the project turned them off), from the stored transcript.
-  let captionsFor: ((w: number, h: number) => string | null) | undefined;
-  let cues: ReturnType<typeof buildCaptionCues> = [];
-  let cueLanguage: string | undefined;
-  if (settings.captions !== false) {
-    const tr = await db.query(`SELECT segments, language FROM transcripts WHERE project_id = $1`, [project.id]);
-    // Words are timed from the clip's own start, then moved with the cut, so trimming silence never drops the first word.
-    cues = buildCaptionCues(tr.rows[0]?.segments ?? [], spokenFrom, end)
-      .map((c) => ({ ...c, start: Math.max(0, c.start - (start - spokenFrom)), end: c.end - (start - spokenFrom) }))
-      .filter((c) => c.end > 0.05);
-    const target = settings.captionLanguage;
-    const spoken = spokenLanguageCode(tr.rows[0]?.language);
-    cueLanguage = spoken;
-    const translating = Boolean(target && target !== 'original' && target !== spoken);
+  // Captions: what the user corrected in the editor, or the transcript (proofread, then translated when asked).
+  // They are timed in the original video's seconds until the very end, so trimming never loses or shifts a word.
+  const tr = await db.query(`SELECT segments, language FROM transcripts WHERE project_id = $1`, [project.id]);
+  const spoken = spokenLanguageCode(tr.rows[0]?.language);
+  const target = String(settings.captionLanguage ?? 'original');
+  const translating = target !== 'original' && target !== spoken;
+  const burned = settings.captions !== false;
+  const saved = clip.caption_cues;
+  const reuse = saved && saved.target === target && (saved.edited || (saved.from === spokenFrom && saved.to === end));
+  let cues: CaptionCue[] = reuse
+    ? saved.cues
+    : buildCaptionCues(tr.rows[0]?.segments ?? [], spokenFrom, end).map((c) => ({ ...mapCue(c, (t) => t + spokenFrom), raw: true }));
+  const fresh = cues.filter((c) => c.raw);
+  if (burned && fresh.length) {
+    let lines = fresh.map((c) => c.text);
+    let done = !translating;
     // Speech recognition mishears words (especially in dialects): proofread the spoken-language captions first.
-    if (cues.length && deps.captionTranslator?.proofread) {
+    if (deps.captionTranslator?.proofread) {
       try {
-        const lines = await deps.captionTranslator.proofread(cues.map((c) => c.text), spoken ?? 'ar', clip.title);
-        cues = cues.map((c, i) => ({ ...c, text: lines[i] || c.text }));
+        const fixed = await deps.captionTranslator.proofread(lines, spoken ?? 'ar', clip.title);
+        lines = lines.map((l, i) => fixed[i] || l);
       } catch (err) {
+        done = false;
         console.error(`caption proofreading failed for clip ${clip.id}: ${(err as Error).message}`);
       }
     }
-    if (cues.length && translating && target && deps.captionTranslator) {
+    if (translating && deps.captionTranslator) {
       try {
-        const lines = await deps.captionTranslator.translate(cues.map((c) => c.text), target);
-        cues = cues.map((c, i) => ({ ...c, text: lines[i] || c.text }));
-        cueLanguage = target;
+        const translated = await deps.captionTranslator.translate(lines, target);
+        lines = lines.map((l, i) => translated[i] || l);
+        done = true;
       } catch (err) {
         // A failed translation should not lose the export: fall back to the spoken-language captions.
         console.error(`caption translation failed for clip ${clip.id}: ${(err as Error).message}`);
       }
     }
+    let i = 0;
+    cues = cues.map((c) => {
+      if (!c.raw) return c;
+      const { raw: _raw, ...next } = withText(c, lines[i++]);
+      return done ? next : { ...next, raw: true };
+    });
+    // Kept for the editor and for the next export. Lines the AI could not finish are tried again next time.
+    if (done) await db.query(
+      `UPDATE clip_candidates SET caption_cues = $2::jsonb WHERE id = $1 AND edited_at::text IS NOT DISTINCT FROM $3::text`,
+      [clip.id, JSON.stringify({ target, edited: saved?.edited === true && reuse === true, from: spokenFrom, to: end, cues }), clip.edited_at ?? null]
+    );
   }
-  if (cuts.length) cues = shiftCues(cues, cuts);
-  if (cues.length || hook) captionsFor = (w, h) =>
-      buildAssSubtitles(cues, w, h, {
-        hook,
-        durationSeconds: length,
-        language: cueLanguage,
+  let shown = cues
+    .map((c) => mapCue(c, (t) => Math.min(end, Math.max(start, t)) - start))
+    .filter((c) => c.end - c.start > 0.05 && c.text.trim());
+  if (cuts.length) shown = shiftCues(shown, cuts);
+  const captionsFor = burned && shown.length ? (w: number, h: number) =>
+      buildAssSubtitles(shown, w, h, {
+        language: translating && !shown.some((c) => c.raw) ? target : spoken,
         font: settings.captionFont in CAPTION_FONTS ? settings.captionFont : 'sans',
         color: settings.captionColor === 'black' ? 'black' : 'white',
-      });
+        style: CAPTION_STYLES.includes(settings.captionStyle) ? settings.captionStyle : 'plain',
+      }) : undefined;
 
   const output = path.join(dir, `clip-${clip.id}.mp4`);
   const coverFile = path.join(dir, `clip-${clip.id}-cover.jpg`);
@@ -499,13 +515,14 @@ async function renderClipAsset(
   }
 
   await db.query(
-    `INSERT INTO rendered_assets (clip_id, storage_key, format, resolution, duration_seconds, checksum_sha256, aspect_ratio, cover_key)
-     VALUES ($1, $2, 'mp4', $3, $4, $5, $6, $7)
+    `INSERT INTO rendered_assets (clip_id, storage_key, format, resolution, duration_seconds, checksum_sha256, aspect_ratio, cover_key, captions)
+     VALUES ($1, $2, 'mp4', $3, $4, $5, $6, $7, $8::jsonb)
      ON CONFLICT (clip_id, aspect_ratio) DO UPDATE
        SET storage_key = EXCLUDED.storage_key, resolution = EXCLUDED.resolution,
            duration_seconds = EXCLUDED.duration_seconds, checksum_sha256 = EXCLUDED.checksum_sha256,
-           cover_key = EXCLUDED.cover_key, created_at = NOW()`,
-    [clip.id, key, `${probe.width}x${probe.height}`, probe.durationSeconds.toFixed(2), checksum, aspectRatio, coverKey]
+           cover_key = EXCLUDED.cover_key, captions = EXCLUDED.captions, created_at = NOW()`,
+    [clip.id, key, `${probe.width}x${probe.height}`, probe.durationSeconds.toFixed(2), checksum, aspectRatio, coverKey,
+     JSON.stringify(shown.map((c) => ({ start: Math.round(c.start * 1000) / 1000, end: Math.round(c.end * 1000) / 1000, text: c.text })))]
   );
   await db.query(
     `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)
@@ -514,7 +531,7 @@ async function renderClipAsset(
   );
 }
 
-const CLIP_COLUMNS = 'id, start_time, end_time, title, hook_text';
+const CLIP_COLUMNS = 'id, start_time, end_time, title, hook_text, caption_cues, edited_at::text';
 
 /** Renders one clip to MP4 at the requested aspect ratio. */
 export async function processRender(deps: WorkerDeps, data: MediaJobData): Promise<void> {
@@ -545,7 +562,7 @@ export async function processRenderBatch(deps: WorkerDeps, data: MediaJobData): 
     `SELECT ${CLIP_COLUMNS.split(', ').map((c) => 'c.' + c).join(', ')}
        FROM clip_candidates c
       WHERE c.project_id = $1
-        AND NOT EXISTS (SELECT 1 FROM rendered_assets a WHERE a.clip_id = c.id AND a.aspect_ratio = $2)
+        AND NOT EXISTS (SELECT 1 FROM rendered_assets a WHERE a.clip_id = c.id AND a.aspect_ratio = $2 AND (c.edited_at IS NULL OR a.created_at >= c.edited_at))
       ORDER BY c.rank ASC NULLS LAST`,
     [data.projectId, aspectRatio]
   );

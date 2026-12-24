@@ -39,6 +39,7 @@ export class HttpWhisperTranscriber implements Transcriber {
       form.append('model', model);
       form.append('response_format', 'verbose_json');
       form.append('timestamp_granularities[]', 'segment');
+      form.append('timestamp_granularities[]', 'word');
       return fetch(`${this.opts.baseUrl.replace(/\/$/, '')}/audio/transcriptions`, {
         method: 'POST',
         headers: this.opts.apiKey ? { Authorization: `Bearer ${this.opts.apiKey}` } : undefined,
@@ -65,16 +66,31 @@ export class HttpWhisperTranscriber implements Transcriber {
     const body = (await res!.json()) as {
       language?: string;
       segments?: { start: number; end: number; text: string }[];
+      words?: { word: string; start: number; end: number }[];
     };
     return {
       language: body.language ?? 'unknown',
-      segments: (body.segments ?? [])
+      segments: withWordTimes((body.segments ?? [])
         .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start)
         .map((s) => ({ start: s.start, end: s.end, text: String(s.text ?? '').trim() }))
-        .filter((s) => s.text.length > 0),
+        .filter((s) => s.text.length > 0), body.words ?? []),
     };
   }
 }
+
+/** Gives each line the time of its words, only when the words found in it are as many as the words written in it. */
+export function withWordTimes(segments: TranscriptSegment[], words: { start: number; end: number }[]): TranscriptSegment[] {
+  let i = 0;
+  return segments.map((seg) => {
+    const middle = (w: { start: number; end: number }) => (w.start + w.end) / 2;
+    while (i < words.length && middle(words[i]) < seg.start) i++;
+    const inside: { start: number; end: number }[] = [];
+    while (i < words.length && middle(words[i]) <= seg.end) inside.push(words[i++]);
+    if (!inside.length || inside.length !== seg.text.split(/\s+/).length || !inside.every((w) => Number.isFinite(w.start) && w.end >= w.start)) return seg;
+    return { ...seg, times: inside.flatMap((w) => [round2(w.start), round2(w.end)]) };
+  });
+}
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const CHUNK_SECONDS = 20 * 60; // ~4.8 MB per chunk at 32 kbps, well under common 25 MB limits
 
@@ -111,7 +127,7 @@ export async function transcribeMedia(params: {
       await params.cache?.set(i, part).catch(() => undefined);
     }
     languages[part.language] = (languages[part.language] ?? 0) + 1;
-    for (const s of part.segments) segments.push({ ...s, start: s.start + offset, end: s.end + offset });
+    for (const s of part.segments) segments.push({ ...s, start: s.start + offset, end: s.end + offset, ...(s.times ? { times: s.times.map((t) => round2(t + offset)) } : {}) });
     await params.onProgress?.((i + 1) / chunkCount);
   }
 

@@ -62,3 +62,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - Any program started from the app gets `env: childEnv()`, never the full environment. ffmpeg inputs go through `safeInput`.
 - Anything a user can repeat (uploads, AI calls, messages) needs a per-person limit. Starting jobs goes through `inTurn`.
 - No regular expression with nested or overlapping repeats over user text; cut long text first.
+
+## Captions and the reel editor
+- Caption times are kept in the original video's seconds until the end of `renderClipAsset`; `clip_candidates.caption_cues` holds what was shown or corrected, `rendered_assets.captions` holds the lines as timed in the exported file (SRT / VTT).
+- ASS styles use Encoding `-1` and Arabic lines start with U+200F. Without them libass swaps the order of coloured Arabic words. Look at a rendered frame in Arabic after any change there.

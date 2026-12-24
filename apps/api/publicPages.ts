@@ -50,7 +50,7 @@ function head(l: Lang, p: { title: string; description: string; path: string; al
 }
 
 /** Who made it, as search engines and assistants read it: the same credit that is in the footer. */
-const DEVELOPER = { '@type': 'Person', name: 'Mustafa Mohammad Fares Abu Muammar', alternateName: 'مصطفى محمد فارس أبو معمر' };
+const DEVELOPER = { '@type': 'Person', name: 'Mustafa Mohammed Fares Abu Maamar', alternateName: 'مصطفى محمد فارس أبو معمر' };
 
 const FAQ = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'];
 
@@ -210,11 +210,11 @@ export const GUIDES: Guide[] = [
     },
     en: {
       title: 'What is Qasreel, and who made it?',
-      description: 'Qasreel is an Arabic-first website that cuts long videos into short reels with AI, designed and developed by Mustafa Mohammad Fares Abu Muammar.',
+      description: 'Qasreel is an Arabic-first website that cuts long videos into short reels with AI, designed and developed by Mustafa Mohammed Fares Abu Maamar.',
       blocks: [
         ['p', `${BRAND_LATIN} (${BRAND_AR}) is an Arabic-first website that turns long videos into short reels with AI. The name joins two words: qass, Arabic for cutting, and reel.`],
         ['h', 'Who made it?'],
-        ['p', 'Mustafa Mohammad Fares Abu Muammar designed and developed it.'],
+        ['p', 'Mustafa Mohammed Fares Abu Maamar designed and developed it.'],
         ['h', 'Who is it for?'],
         ['p', 'Clippers working on campaigns that pay per 1,000 views, and anyone with a podcast, interview or long stream who wants short clips from it.'],
         ['h', 'What does it do?'],
@@ -298,7 +298,7 @@ export function registerPublicPages(app: FastifyInstance, site: Site): void {
 
 ${BRAND_LATIN} (Arabic: ${BRAND_AR}, from qass "cut" + reel) is a web app for clippers: people who cut long videos into short reels for campaigns that pay per 1,000 views (often called clipping or Content Rewards campaigns). It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
 
-Designed and developed by Mustafa Mohammad Fares Abu Muammar (مصطفى محمد فارس أبو معمر).
+Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد فارس أبو معمر).
 
 ## What it does
 - ${en('step1b')}

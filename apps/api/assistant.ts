@@ -52,6 +52,8 @@ export function systemPrompt(ctx: AssistantContext): string {
     `- Free: the first ${TRIAL_DAYS} days, then one video every 24 hours. Pro is $15 a month and Business is $39 a month. To subscribe, the user opens the Plans page and contacts the developer.`,
     ``,
     `- Captions can be translated into 40 languages (caption language, in the project's settings). The voice itself is not dubbed.`,
+    `- "Edit reel" on each reel: move its start and end, correct the words on the video, then export again. It works while the original video is still kept.`,
+    `- Caption motion (project settings): light up each word, one word at a time, or still. SRT and VTT subtitle files can be downloaded from each exported reel.`,
     `- "Cut long pauses" in the project's settings removes dead air from inside each reel.`,
     ``,
     `About the site (answer these directly when asked):`,

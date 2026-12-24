@@ -2129,3 +2129,27 @@ html:not([lang^="ar"]) .wm-ar { display: none; } html:not([lang^="ar"]) .wm-lati
 .pay-actions { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px; } .pay-to { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 16px 0 8px; font-size: .92rem; } .pay small { display: block; line-height: 1.7; }
 @media (max-width: 520px) { .pay { padding: 24px 20px; } .pay-actions { grid-template-columns: minmax(0, 1fr); } }
 .pay-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; } .pay-head h2 { margin: 0; text-wrap: balance; }
+
+/* reel editor */
+.editor { width: min(1040px, calc(100vw - 24px)); padding: 24px; } .editor[open] { display: grid; gap: 18px; }
+.ed-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; } .ed-main { display: grid; gap: 14px; align-content: start; }
+.ed-screen { position: relative; background: #000; border-radius: 16px; overflow: hidden; } .ed-screen video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 44vh; object-fit: contain; }
+.ed-caption { position: absolute; inset-inline: 6%; bottom: 8%; text-align: center; color: #fff; font-weight: 700; font-size: clamp(1rem, 2.4vw, 1.4rem); line-height: 1.5; text-shadow: 0 0 4px #000, 0 2px 6px #000; pointer-events: none; }
+.ed-now { font-variant-numeric: tabular-nums; }
+.ed-track { position: relative; height: 44px; margin-inline: 11px; } .ed-track::before { content: ""; position: absolute; inset: 18px -11px; border-radius: 4px; background: var(--line-2); }
+.ed-fill { position: absolute; top: 18px; height: 8px; background: var(--accent); } .ed-head { position: absolute; top: 8px; width: 2px; height: 28px; background: var(--text); pointer-events: none; }
+.ed-track input { position: absolute; inset: 0 -11px; width: calc(100% + 22px); height: 44px; margin: 0; padding: 0; border: 0; background: none; appearance: none; -webkit-appearance: none; pointer-events: none; box-shadow: none; }
+.ed-track input::-webkit-slider-runnable-track { background: none; } .ed-track input::-moz-range-track { background: none; }
+.ed-track input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 22px; height: 40px; border-radius: 8px; border: 2px solid var(--accent-ink); background: var(--accent-hover); cursor: ew-resize; }
+.ed-track input::-moz-range-thumb { pointer-events: auto; width: 18px; height: 36px; border-radius: 8px; border: 2px solid var(--accent-ink); background: var(--accent-hover); cursor: ew-resize; }
+.ed-track input:focus-visible { outline: none; } .ed-track input:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--gold); outline-offset: 2px; }
+.ed-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } .ed-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; } .ed-side .row { grid-column: 1 / -1; gap: 8px; flex-wrap: wrap; }
+.ed-words { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 6px; } .ed-words h3, .ed-words p { margin: 0; }
+.ed-lines { display: grid; gap: 8px; align-content: start; overflow: auto; max-height: 52vh; padding: 6px 4px; }
+.ed-line { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; } .ed-line[hidden] { display: none; }
+.ed-time { min-height: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-variant-numeric: tabular-nums; cursor: pointer; } .ed-line.on .ed-time { color: var(--accent-text); font-weight: 700; } .ed-line.on input { border-color: var(--accent); }
+.ed-foot { display: flex; flex-wrap: wrap; gap: 12px; position: sticky; bottom: -24px; margin: 0 -24px -24px; padding: 14px 24px; background: var(--surface); border-top: 1px solid var(--line-2); }
+.stale-note { margin: 0; color: var(--amber); font-size: .92rem; }
+.cap-preview[data-look=highlight] .lit { color: #ffd23f; } .cap-preview[data-look=highlight][data-color=black] .lit { color: #0f766e; }
+.cap-preview[data-look=single] span span:not(.lit) { display: none; } .cap-preview[data-look=single] .lit { font-size: 1.35em; }
+@media (max-width: 760px) { .editor { padding: 18px 16px; } .ed-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; } .ed-lines { max-height: none; } .ed-foot { bottom: -18px; margin: 0 -16px -18px; padding: 12px 16px; } .ed-foot .btn { flex: 1 1 auto; } .ed-sides { gap: 14px; } }

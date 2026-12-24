@@ -6,4 +6,4 @@ export const BRAND_FULL = `${BRAND_AR} ${BRAND_LATIN}`;
 
 /** Who designed and developed the site (the credit in the footer). */
 export const DEVELOPER_AR = 'مصطفى محمد فارس أبو معمر';
-export const DEVELOPER_LATIN = 'Mustafa Mohammad Fares Abu Muammar';
+export const DEVELOPER_LATIN = 'Mustafa Mohammed Fares Abu Maamar';
