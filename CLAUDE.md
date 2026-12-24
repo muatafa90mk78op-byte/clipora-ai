@@ -35,7 +35,8 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - **Playwright MCP**: browser checks. **Figma MCP**: build a frame exactly from its variables, fonts, colors and spacing.
 
 ## Design system (every page and change)
-- House style: the **glass-studio** skill (`.claude/skills/glass-studio`). The owner chose it for this site and for every site built from now on.
+- Colors (owner's own palette for this site, December 2026; it replaces the lit silk and the glass panes, which the owner found unprofessional): ground `#0B1220`, cards `#16233A`, borders `#263653`, text `#EEF4FF`; cyan `#22C3E6` = main action, lime `#9BE15D` = results, coral `#FF6B5E` = hooks and problems, amber `#FFC24B` = notices and the verse. About 60 / 25 / 10 / 5. Solid surfaces, no moving light, no gradients, no glass on cards; color goes in marks, not in tinted slabs. Tokens are at the top of `styles.css`, the rules in its "Solid colors" section.
+- The **glass-studio** skill (`.claude/skills/glass-studio`) still helps with layout and spacing, but not with this site's colors.
 - Arabic RTL first. Heavy Arabic display font for headings, calm font for body (self-hosted IBM Plex Sans Arabic / Noto Kufi here;
   Google Fonts only for standalone pages). A clear type scale: display, section title, body. No letter-spacing and no monospace on Arabic.
 - Spacing on an 8px grid; large, consistent gaps between sections; clear margins from the screen edges.

@@ -42,7 +42,7 @@ async function captureScreens(browser) {
     body: JSON.stringify({ email: 'owner@clipora.local', name: 'Owner' }) })).status);
   if (login !== 200 && login !== 201) throw new Error('dev sign-in failed (' + login + '): start the site with DEV_AUTH=true');
   const list = await p.evaluate(async () => (await (await fetch('/api/projects?limit=50')).json()).projects);
-  const draft = list.find((x) => x.status === 'draft'), done = list.find((x) => x.status === 'completed' && x.clip_count > 0);
+  const draft = list.find((x) => x.status === 'draft' && x.purpose !== 'text'), done = list.find((x) => x.status === 'completed' && x.clip_count > 0);
   if (!draft || !done) throw new Error('need one draft and one completed project for owner@clipora.local');
 
   await open('#/p/' + draft.id);

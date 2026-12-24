@@ -241,31 +241,6 @@ function navActive(href) {
   return here.startsWith(href);
 }
 
-// The lit silk behind the hero, the closing panel and the top of every signed-in page (silk.js).
-// It carries this file's ?v= so a deploy never pairs a new page with an old copy.
-function silkCanvas(opts) {
-  const c = h('canvas', { class: 'silk', 'aria-hidden': 'true' });
-  lightUp(c, opts);
-  return c;
-}
-function lightUp(canvas, opts) {
-  import(`/silk.js${new URL(import.meta.url).search}`).then(({ silk }) => requestAnimationFrame(() => { if (canvas.isConnected) silk(canvas, opts); })).catch(() => {});
-}
-
-// Cards catch the light nearest the pointer: this only tells the hovered card where the pointer is, styles.css draws it.
-const LIT = '.card, .project-card, .lux .step, .lux .feature';
-if (matchMedia('(hover: hover)').matches) document.addEventListener('pointermove', (e) => {
-  const el = e.target.closest?.(LIT); if (!el) return;
-  const b = el.getBoundingClientRect(); el.style.setProperty('--mx', `${e.clientX - b.left}px`); el.style.setProperty('--my', `${e.clientY - b.top}px`);
-}, { passive: true });
-
-// The same frame of cloth, kept as a picture, covers projects that have no cover yet (styles.css tints it per card).
-let clothTimer;
-function keepCloth(canvas) {
-  clearTimeout(clothTimer);
-  clothTimer = setTimeout(() => { try { document.documentElement.style.setProperty('--cloth', `url(${canvas.toDataURL('image/jpeg', .82)})`); } catch { /* the plain gradient stays */ } }, 60);
-}
-
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 
 const PAID_PLANS = { starter: 'planStarter', pro: 'planPro', business: 'planBusiness', agency: 'planAgency', company: 'planCompany', max: 'planMax' };
@@ -276,8 +251,6 @@ const member = () => !!state.user && !state.user.guest;
 
 function renderNav() {
   const signedIn = member();
-  const light = document.getElementById('app-silk');
-  if (signedIn && light.hidden) { light.hidden = false; if (!light.dataset.on) { light.dataset.on = '1'; lightUp(light, { still: true, onframe: keepCloth }); } } else if (!signedIn) light.hidden = true;
   document.body.classList.toggle('app-mode', signedIn);
   themeSwitch();
   document.getElementById('nav').replaceChildren(...(signedIn || location.hash === '#/login' ? [] : [h('a', { class: 'btn secondary sm nav-login', href: '#/login', text: t('loginNav') })]));
@@ -344,15 +317,15 @@ const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email:
 // The server loads this file as app.js?v=<hash of the site files>; reuse it so a rebuilt video reaches visitors at once.
 const ASSET_V = new URL(import.meta.url).search;
 
-// Site colors the visitor can choose in Settings: [background, accent] for each swatch. Teal is the default.
-const PALETTES = { blue: ['#0a1020', '#2563eb'], gold: ['#0b0a08', '#d9a521'], teal: ['#071413', '#14b8a6'], white: ['#f6f8fc', '#2563eb'],
+// Site colors the visitor can choose in Settings: [background, accent] for each swatch. Navy is the default.
+const PALETTES = { navy: ['#0b1220', '#22c3e6'], blue: ['#0a1020', '#2563eb'], gold: ['#0b0a08', '#d9a521'], teal: ['#071413', '#14b8a6'], white: ['#f6f8fc', '#2563eb'],
   mono: ['#000000', '#fafafa'], crimson: ['#140709', '#e11d48'], cyan: ['#0a0d12', '#22d3ee'], emerald: ['#faf7f0', '#047857'] };
 const LIGHT_PALETTES = new Set(['white', 'emerald']);
-const currentPalette = () => (PALETTES[localStorage.getItem('clipora.palette')] ? localStorage.getItem('clipora.palette') : 'teal');
+const currentPalette = () => (PALETTES[localStorage.getItem('clipora.color')] ? localStorage.getItem('clipora.color') : 'navy');
 function setPalette(key) {
   if (!PALETTES[key]) return;
-  localStorage.setItem('clipora.palette', key);
-  if (key === 'teal') delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = key;
+  localStorage.setItem('clipora.color', key);
+  if (key === 'navy') delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = key;
   // Each set opens in the look it was designed for (white and cream are light, the rest dark); the theme switch still works afterwards.
   const theme = LIGHT_PALETTES.has(key) ? 'light' : 'dark';
   document.documentElement.dataset.theme = theme; localStorage.setItem('clipora.theme', theme);
@@ -537,11 +510,11 @@ async function signinCard() {
   return signin;
 }
 
-/** The sign-in page: the lit cloth with one reel on it, and the card beside it. */
+/** The sign-in page: one reel on a solid panel, and the card beside it. */
 async function renderLogin() {
   const card = await signinCard();
   show(h('div', { class: 'login' },
-    h('div', { class: 'login-art' }, silkCanvas(),
+    h('div', { class: 'login-art' },
       h('a', { class: 'login-back', href: '#/', text: t('loginBack') }),
       h('div', { class: 'login-reel', 'aria-hidden': 'true' }, scene('podcast'), h('span', { class: 'login-cap', text: t('captionSample') }), h('span', { class: 'login-score ltr' }, h('b', { text: '9:16' }))),
       h('div', { class: 'login-copy' }, h('h1', { text: t('tagline') }), h('p', { text: t('loginLead') }))),
@@ -555,7 +528,6 @@ async function renderLanding() {
 
   show(h('div', { class: 'landing lux' },
     h('section', { class: 'hero' },
-      h('div', { class: 'hero-silk', 'aria-hidden': 'true' }, silkCanvas()),
       h('div', { class: 'hero-copy' },
         markedHeading(t('tagline'), t('taglineMark')),
         h('p', { class: 'lead', text: t('landingLead') }),
@@ -585,7 +557,7 @@ async function renderLanding() {
     h('section', { class: 'faq-wrap' },
       sectionHead(t('faqTitle')),
       h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
-    h('section', { class: 'cta-band' }, silkCanvas(),
+    h('section', { class: 'cta-band' },
       h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
       h('a', { class: 'btn lg glow', href: '#/login' }, icon('send'), h('span', { text: t('getStarted') })))
   ));
@@ -646,9 +618,7 @@ async function renderTry() {
   }
   const watching = [...$app.querySelectorAll('video')].some((v) => !v.paused);
   if (!(watching && state.pollTimer)) {
-    // The moving cloth is kept between refreshes, so it never blinks.
-    const cloth = $app.querySelector('.try-silk') ?? h('div', { class: 'try-silk', 'aria-hidden': 'true' }, silkCanvas());
-    show(h('div', { class: 'landing lux try' }, cloth, body));
+    show(h('div', { class: 'landing lux try' }, body));
   }
   clearTimeout(state.pollTimer);
   state.pollTimer = busy ? setTimeout(() => location.hash === '#/try' && renderTry().catch(fail), 4000) : null;
@@ -781,7 +751,7 @@ function waveBars(n = 48, hot = [[14, 20], [31, 36]]) {
 }
 
 function stepVisual(i) {
-  if (i === 0) return h('div', { class: 'vis-link ltr' }, h('span', { class: 'vl-field' }, icon('link'), h('span', { text: 'youtube.com/watch?v=…' })), h('span', { class: 'vl-btn' }, icon('upload')));
+  if (i === 0) return h('div', { class: 'vis-link ltr' }, h('span', { class: 'vl-field' }, icon('link'), h('span', { text: 'drive.google.com/file/…' })), h('span', { class: 'vl-btn' }, icon('upload')));
   if (i === 1) return waveBars(32, [[8, 13], [21, 25]]);
   return h('div', { class: 'vis-reels' }, [0, 1, 2].map((k) => h('span', { style: `--r:${(k - 1) * 9}deg;--x:${(k - 1) * 30}px` }, scene(['alley', 'dunes', 'sea'][k]))));
 }
@@ -1640,7 +1610,7 @@ async function renderProject(id) {
   const campaignField = campaigns.length
     ? h('label', { class: 'field', for: 'campaign-pick' }, h('span', { text: `🎯 ${t('campPick')}` }), campSel)
     : null;
-  const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.youtube.com/watch?v=…', value: source?.source_url || '' });
+  const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.drive.google.com/file/…', value: source?.source_url || '' });
   const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
   const fileLabel = h('small', { text: t('dropHint') });
   const drop = h('div', { class: 'dropzone', tabindex: '0', onclick: () => fileInput.click() },
@@ -1938,7 +1908,7 @@ async function renderProject(id) {
 async function renderTexts() {
   const first = await api('/api/projects?limit=20&purpose=text');
   const file = h('input', { type: 'file', accept: 'video/*,audio/*', class: 'hidden' });
-  const link = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.youtube.com/watch?v=…' });
+  const link = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.drive.google.com/file/…' });
   const rights = h('input', { type: 'checkbox', id: 'tx-rights' });
   const hint = h('small', { text: t('txDropHint') });
   let picked = null;
