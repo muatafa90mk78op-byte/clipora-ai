@@ -28,6 +28,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - This repository is public: the owner's personal plans, accounts and numbers never go into it.
 
 ## Design tools (installed)
+- **build-website** skill (`.claude/skills/build-website`): the owner's own system for any website; read it first. Its `references/security.md` is the checklist before a launch, `references/ui-catalog.md` the component ideas.
 - **impeccable** skill (`.claude/skills/impeccable`): design, critique, audit, polish. After UI work run `/impeccable critique`, fix, then `/impeccable polish`.
 - **design-taste-frontend** skill (installed by the environment setup script): new pages, landing pages, redesigns with real art direction.
 - **Playwright MCP**: browser checks. **Figma MCP**: build a frame exactly from its variables, fonts, colors and spacing.
