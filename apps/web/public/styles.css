@@ -2380,3 +2380,37 @@ body.app-mode .footer-verse, :root[data-theme=light] body.app-mode .footer-verse
 :root[data-theme=light]:not([data-palette]) body.app-mode :is(.week-days li:not(.now), .side-plan) { background: var(--surface-2); }
 :root[data-theme=light] body.app-mode .project-thumb .badge { color: #fff; } .lux .vl-field { background: #0b1220; }
 .best-hook, .clip-check, .login-art { background: #16233a; }
+
+/* Footer: who made it comes first, large enough to read; each sentence has its own line and air around it. */
+body .site-footer { padding: 40px 24px 48px; }
+body .site-footer-inner, body.app-mode .site-footer-inner { padding: 0; margin: 0 auto; max-width: 900px; justify-content: center; align-items: center; gap: 16px 32px; text-align: center; font-size: .95rem; }
+.site-footer-inner > :has(> strong) { order: -1; flex: 0 0 100%; }
+.site-footer-inner > [data-i18n=credit] { flex: 0 0 100%; order: 3; font-size: .875rem; }
+body .site-footer-inner strong { color: var(--text); font-size: clamp(1.125rem, 2.6vw, 1.375rem); font-weight: 700; line-height: 1.7; }
+body .footer-faith, body.app-mode .footer-faith { flex-direction: column; align-items: center; gap: 12px; margin: 28px auto 0; padding: 0; font-size: .95rem; line-height: 1.9; }
+body .footer-verse { font-size: 1.25rem; line-height: 2; }
+@media (max-width: 760px) { body .site-footer { padding-bottom: 104px; } body.app-mode .site-footer { padding-bottom: 176px; } }
+
+/* Sentences breathe: taller lines for running text, a clear step between a heading, its text and what follows. */
+body :is(p, .sub, .muted, .hint, dd, figcaption, details > div) { line-height: 1.95; }
+body :is(.hero, .section-head, .cta-band) p { margin-block: 0 24px; line-height: 2; }
+body.app-mode .site-footer { padding-block: 40px 48px; }
+body .site-footer-inner strong { display: block; text-wrap: balance; }
+@media (max-width: 760px) { body.app-mode .site-footer { padding-bottom: 176px; } }
+
+/* Phones, longer languages: menu words stay whole, the text strip stacks, the chat header fits. */
+.chat-head > .row:first-child, .chat-head > .row:first-child > div:last-child { min-width: 0; }
+.chat-head > .row:last-child { flex: none; }
+.chat-head :is(b, .muted) { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  body.app-mode .side-link { padding-inline: 1px; }
+  [dir=ltr] body.app-mode .side-link { font-size: .625rem; letter-spacing: -.02em; }
+  body.app-mode .tool-strip { flex-wrap: wrap; row-gap: 16px; }
+  body.app-mode .tool-strip > span:nth-child(2) { flex: 1 1 60%; }
+  body.app-mode .tool-strip .card-open { flex: 0 0 100%; justify-content: center; text-align: center; }
+}
+
+/* The first words, shown before the page wakes up: each question stands clear of the answer above it. */
+.prerender :is(h1, h2, h3) { margin: 32px 0 8px; line-height: 1.6; }
+.prerender :is(p, li) { line-height: 1.95; }
+@media (max-width: 760px) { [dir=ltr] body.app-mode .side-text { display: block; overflow: visible; overflow-wrap: normal; font-size: .6rem; } }

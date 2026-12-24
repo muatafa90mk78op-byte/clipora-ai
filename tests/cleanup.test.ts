@@ -47,6 +47,15 @@ suite('automatic clean-up', () => {
   });
   afterAll(async () => pool?.end());
 
+  it('gives its lock back, so the next hour can clean too', async () => {
+    const many = { ...deps(), connect: () => pool.connect() };
+    for (let i = 0; i < 3; i++) {
+      await Promise.all(Array.from({ length: 5 }, () => pool.query('SELECT pg_sleep(0.01)')));
+      expect(await runCleanup(many)).not.toBeNull();
+    }
+    expect((await pool.query(`SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND objid = 7310442`)).rows[0].n).toBe(0);
+  });
+
   it('removes a day-old guest with the files, keeps today\'s and a busy one', async () => {
     const mine = userId;
     const guest = async (hours: number) => (await pool.query(`INSERT INTO users (display_name, email, is_guest, created_at) VALUES ('g', $1, TRUE, NOW() - make_interval(hours => $2)) RETURNING id`, [`g-${crypto.randomUUID()}@guest.clipora.local`, hours])).rows[0].id;

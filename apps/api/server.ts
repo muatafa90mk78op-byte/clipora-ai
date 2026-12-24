@@ -82,6 +82,7 @@ if (config.RUN_WORKER_IN_PROCESS) {
   const clean = () =>
     runCleanup({
       db: getPool(),
+      connect: () => getPool().connect(),
       remove: deleteStored,
       sourceRetentionDays: config.SOURCE_RETENTION_DAYS,
       renderRetentionDays: config.RENDER_RETENTION_DAYS,

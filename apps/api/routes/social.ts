@@ -142,7 +142,7 @@ export function registerSocialRoutes(app: FastifyInstance, deps: SocialDeps) {
   });
 
   /** Publish a reel now, or schedule it, on one or more linked accounts, each with its own description. */
-  app.post<{ Params: { id: string; clipId: string } }>('/api/projects/:id/clips/:clipId/publish', async (req, reply) => {
+  app.post<{ Params: { id: string; clipId: string } }>('/api/projects/:id/clips/:clipId/publish', { config: { rateLimit: { max: 30, timeWindow: '1 hour' } } }, async (req, reply) => {
     const user = requireUser(req);
     const project = await loadOwnedProject(db, req.params.id, user);
     if (!isUuid(req.params.clipId)) throw new HttpError(404, 'CLIP_NOT_FOUND');

@@ -183,7 +183,7 @@ function toast(msg, isError = false) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (el.hidden = true), 4500);
 }
-const fail = (e) => { const k = 'err_' + e.message; const v = t(k); toast(v === k ? `${t('errorGeneric')}: ${e.message}` : withLimits(v), true); };
+const fail = (e) => { const k = 'err_' + e.message; const v = t(k); if (!state.i18n) return toast(state.locale === 'ar' ? 'ما قدرنا نحمّل الصفحة. استنى دقيقة وحدّثها.' : 'The page could not load. Wait a minute and refresh.', true); toast(v === k ? `${t('errorGeneric')}: ${e.message}` : withLimits(v), true); };
 
 function applyLocale() {
   const cfg = state.i18n.locales[state.locale] || state.i18n.locales.ar;

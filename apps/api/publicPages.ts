@@ -207,7 +207,7 @@ export const GUIDES: Guide[] = [
         ['h', 'شو بيعمل؟'],
         ['ul', ['بيحلل الفيديو كامل وبيختار اللحظات اللي بدايتها أقوى.', 'بيكتب الكلام على الفيديو، بالعربي ولغات ثانية.', 'بيفحص المقطع على شروط الحملة: المصدر والطول والكلمات الممنوعة.', 'بينزّل MP4 بدون علامة مائية.']],
         ['h', 'قديش سعره؟'],
-        ['p', 'أول 3 أيام مجانية، وبعدها فيديو واحد مجاناً كل 24 ساعة. الاشتراك الاحترافي 15 دولار بالشهر، والأعمال 39 دولار.'],
+        ['p', `أول 3 أيام مجانية، وبعدها فيديو واحد مجاناً كل 24 ساعة. الاشتراكات بتبدأ من ${PLAN_PRICES.starter} دولار بالشهر، والاحترافي ${PLAN_PRICES.pro} دولار، والأعمال ${PLAN_PRICES.business} دولار.`],
       ],
     },
     en: {
@@ -222,7 +222,7 @@ export const GUIDES: Guide[] = [
         ['h', 'What does it do?'],
         ['ul', ['Analyses the whole video and picks the moments that open strongest.', 'Writes captions on the video, in Arabic and other languages.', 'Checks a clip against campaign rules: source, length and banned words.', 'Exports MP4 without a watermark.']],
         ['h', 'What does it cost?'],
-        ['p', 'The first 3 days are free, then one free video every 24 hours. Paid plans start at $9 a month.'],
+        ['p', `The first 3 days are free, then one free video every 24 hours. Paid plans start at $${PLAN_PRICES.starter} a month.`],
       ],
     },
   },
@@ -242,7 +242,7 @@ p{margin:0 0 16px;max-width:66ch}ul{margin:0 0 16px;padding-inline-start:22px;ma
 aside{position:sticky;top:24px;padding:24px;border-radius:22px;background:#16233a;border:1px solid #263653}
 aside b{display:block;margin-bottom:12px}aside a{display:block;padding:12px 0;line-height:1.7;border-top:1px solid #263653;text-decoration:none}aside a:hover{text-decoration:underline}
 .end{margin-top:56px;padding:32px;border-radius:22px;background:#16233a;border:1px solid #263653}.end p{margin-bottom:20px}
-footer{border-top:1px solid #263653;padding:32px 24px;text-align:center;font-size:.92rem;color:#aebcd4}footer p{margin:8px auto}
+footer{border-top:1px solid #263653;padding:32px 24px;text-align:center;font-size:.92rem;color:#aebcd4}footer p{margin:16px auto;line-height:2}footer p:first-child{color:#eef4ff;font-size:1.25rem;font-weight:700}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr);gap:40px;padding-top:24px}aside{position:static}}`;
 
 function guidePage(g: Guide, l: Lang, site: Site): string {

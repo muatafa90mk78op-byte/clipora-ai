@@ -1,5 +1,5 @@
 /** The transcript tool's words. Merged last; every key exists in all six languages. */
-const KEYS = ['planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
+const KEYS = ['planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
@@ -72,6 +72,7 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     trySaveBtn: "سجّل واحتفظ فيهم",
     tryOpen: "افتح تجربتك",
     tryNoReels: "ما لقينا لحظة بتزبط ريل بهالفيديو. جرّب فيديو فيه كلام أكثر بعد ما تسجّل.",
+    err_UPLOAD_RUNNING: "في ملف عم ينرفع هلأ. استنى يخلص وبعدها ارفع الثاني.",
     err_TRY_FULL: "خلصت تجارب اليوم بدون تسجيل. سجّل بحساب جوجل وابدأ هلأ مجاناً، أو ارجع بكرة.",
     err_SIGN_IN_NEEDED: "هالميزة بدها تسجيل دخول. التسجيل مجاني.",
     err_SOURCE_TOO_LONG_TRY: "التجربة بدون تسجيل لفيديوهات لحد 15 دقيقة. اختار فيديو أقصر، أو سجّل مجاناً للأطول.",
@@ -161,6 +162,7 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     trySaveBtn: "Sign in and keep them",
     tryOpen: "Open your try-out",
     tryNoReels: "We found no moment in this video that works as a reel. Sign in to try one with more talking.",
+    err_UPLOAD_RUNNING: "A file is already uploading. Wait for it to finish, then send the next one.",
     err_TRY_FULL: "Today's try-outs without signing in are all taken. Sign in with Google to start free now, or come back tomorrow.",
     err_SIGN_IN_NEEDED: "This needs you to sign in. Signing in is free.",
     err_SOURCE_TOO_LONG_TRY: "Without signing in, videos can be up to 15 minutes. Pick a shorter one, or sign in free for longer videos.",
@@ -250,6 +252,7 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     trySaveBtn: "Entrar y conservarlos",
     tryOpen: "Abrir tu prueba",
     tryNoReels: "No encontramos ningún momento que funcione como reel. Entra para probar un vídeo con más conversación.",
+    err_UPLOAD_RUNNING: "Ya se está subiendo un archivo. Espera a que termine y sube el siguiente.",
     err_TRY_FULL: "Hoy ya no quedan pruebas sin registro. Entra con Google y empieza gratis ahora, o vuelve mañana.",
     err_SIGN_IN_NEEDED: "Para esto tienes que entrar. Es gratis.",
     err_SOURCE_TOO_LONG_TRY: "Sin registro, el vídeo puede durar hasta 15 minutos. Elige uno más corto o entra gratis para vídeos más largos.",
@@ -339,6 +342,7 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     trySaveBtn: "Se connecter et les garder",
     tryOpen: "Ouvrir votre essai",
     tryNoReels: "Aucun moment de cette vidéo ne fait un bon reel. Connectez-vous pour en essayer une avec plus de paroles.",
+    err_UPLOAD_RUNNING: "Un fichier est déjà en cours d’envoi. Attendez la fin, puis envoyez le suivant.",
     err_TRY_FULL: "Les essais sans inscription sont épuisés pour aujourd’hui. Connectez-vous avec Google pour commencer gratuitement, ou revenez demain.",
     err_SIGN_IN_NEEDED: "Il faut se connecter pour cela. C’est gratuit.",
     err_SOURCE_TOO_LONG_TRY: "Sans inscription, la vidéo peut durer jusqu’à 15 minutes. Choisissez-en une plus courte, ou connectez-vous gratuitement.",
@@ -428,6 +432,7 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     trySaveBtn: "Anmelden und behalten",
     tryOpen: "Deinen Test öffnen",
     tryNoReels: "In diesem Video war kein Moment, der als Reel funktioniert. Melde dich an und teste eins mit mehr Sprache.",
+    err_UPLOAD_RUNNING: "Es wird schon eine Datei hochgeladen. Warte, bis sie fertig ist, und lade dann die nächste hoch.",
     err_TRY_FULL: "Die Tests ohne Anmeldung sind für heute vergeben. Melde dich mit Google an und starte jetzt kostenlos, oder komm morgen wieder.",
     err_SIGN_IN_NEEDED: "Dafür musst du dich anmelden. Das ist kostenlos.",
     err_SOURCE_TOO_LONG_TRY: "Ohne Anmeldung darf das Video bis 15 Minuten lang sein. Nimm ein kürzeres oder melde dich kostenlos an.",
@@ -517,6 +522,7 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     trySaveBtn: "Giriş yap ve sakla",
     tryOpen: "Denemeni aç",
     tryNoReels: "Bu videoda reel olacak bir an bulamadık. Giriş yapıp daha çok konuşma olan bir video dene.",
+    err_UPLOAD_RUNNING: "Şu an bir dosya yükleniyor. Bitmesini bekle, sonra yenisini yükle.",
     err_TRY_FULL: "Bugünkü kayıtsız denemeler doldu. Google ile giriş yapıp hemen ücretsiz başla ya da yarın gel.",
     err_SIGN_IN_NEEDED: "Bunun için giriş yapman gerekiyor. Ücretsiz.",
     err_SOURCE_TOO_LONG_TRY: "Kayıt olmadan video en fazla 15 dakika olabilir. Daha kısa bir video seç ya da ücretsiz giriş yap.",

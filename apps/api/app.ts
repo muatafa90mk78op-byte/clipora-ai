@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { captureError, scrubText } from '../../packages/server-common/monitoring';
 import { checkJobAllowed, dailyCounter, limitsFor, minutesUsed, usageOf } from './usageLimits';
 import { GUEST_HOURS, adoptGuest, createGuest, guestMay, guestProject, placesLeft, takePlace } from './guestTry';
+import { trustedProxy } from '../../packages/server-common/clientAddress';
 import { registerPublicPages, renderIndex } from './publicPages';
 import { planOf, PAID_TIERS, PLAN_PRICES, PLAN_RULES } from '../../packages/server-common/plans';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
@@ -155,7 +156,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     bodyLimit: 64 * 1024,
     // A hop count, not `true`: with `true` the client-controlled left-most X-Forwarded-For entry became req.ip,
     // so every per-IP rate limit could be bypassed by sending a new fake address on each request.
-    trustProxy: (_address: string, hop: number) => hop < (config.TRUST_PROXY_HOPS ?? 1),
+    trustProxy: (address: string, hop: number) => trustedProxy(address, hop, config.TRUST_PROXY_HOPS ?? 1),
   });
 
   await app.register(cookie, { secret: config.COOKIE_SECRET });
@@ -208,6 +209,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     };
     if (err.message in known) return reply.code(known[err.message]).send({ error: err.message });
     const status = (err as { statusCode?: number }).statusCode;
+    if (status === 429) return reply.code(429).send({ error: 'RATE_LIMITED' });
     if (status && status < 500) return reply.code(status).send({ error: err.code ?? 'BAD_REQUEST' });
     req.log.error({ err: { message: scrubText(err.message), stack: err.stack && scrubText(err.stack) } }, 'request failed');
     captureError(err, { where: 'api', route: req.routeOptions?.url ?? 'unknown', method: req.method });
@@ -234,6 +236,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       path: '/',
       maxAge: hours * 3600,
     });
+
+  /** A fresh session for every sign-in; the one this browser had before stops working. */
+  const signIn = async (req: FastifyRequest, reply: FastifyReply, userId: string) => {
+    await revokeSession(db, req.cookies[SESSION_COOKIE]);
+    setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+  };
 
   // ---------- public ----------
   app.get('/api/health', async () => ({ ok: true }));
@@ -297,7 +305,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }
     await startTrialIfNew(db, userId, config.OWNER_EMAIL);
     if (req.user?.guest) await adoptGuest(db, req.user.id, userId);
-    setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+    await signIn(req, reply, userId);
     await db.query(`INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'LOGIN', 'user', $1)`, [userId]);
     return { ok: true };
   });
@@ -325,7 +333,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         emailVerified: true,
         name: config.OWNER_EMAIL.split('@')[0],
       });
-      setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+      await signIn(req, reply, userId);
       return { ok: true };
     });
   }
@@ -336,7 +344,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const userId = await redeemAccessCode(db, code);
     if (!userId) throw new HttpError(401, 'INVALID_ACCESS_CODE');
     if (req.user?.guest) await adoptGuest(db, req.user.id, userId);
-    setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+    await signIn(req, reply, userId);
     await db.query(`INSERT INTO audit_events (actor_id, action, resource_type, resource_id) VALUES ($1, 'LOGIN', 'user', $1)`, [userId]);
     return { ok: true };
   });
@@ -351,7 +359,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         emailVerified: true,
         name: body.name,
       });
-      setSessionCookie(reply, await createSession(db, userId, config.SESSION_TTL_HOURS));
+      await signIn(req, reply, userId);
       return { ok: true };
     });
   }
@@ -1091,6 +1099,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (key) void deps.storage.remove?.(key).catch(() => {});
   };
 
+  /** People sending a file right now. One at a time each: many at once would pass the daily count together and fill the storage. */
+  const uploading = new Set<string>();
+
   // ---------- source media ----------
   app.post<{ Params: { id: string } }>('/api/projects/:id/source/url', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req) => {
     const user = requireUser(req);
@@ -1137,71 +1148,85 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     { bodyLimit: config.MAX_UPLOAD_MB * 1024 * 1024, config: { rateLimit: { max: 20, timeWindow: '1 hour' } } },
     async (req) => {
       const user = requireUser(req);
-      const project = await loadOwnedProject(db, req.params.id, user);
-      assertEditable(project);
-
-      // Per-plan size: refused before any bytes are stored when the browser announces the size,
-      // and cut off mid-stream otherwise.
-      const limits = limitsFor(user, isOwner(user), config);
-      const maxBytes = limits.maxUploadMb * 1024 * 1024;
-      // Uploads cost storage even when nothing is made from them: a few times the plan's daily videos, no more.
-      if (limits.dailyProcessing != null) {
-        const uploads = (await db.query(
-          `SELECT COUNT(*)::int AS n FROM audit_events WHERE actor_id = $1 AND action = 'RIGHTS_CONFIRMED' AND redacted_metadata->>'provider' = 'upload' AND created_at > NOW() - INTERVAL '24 hours'`,
-          [user.id]
-        )).rows[0].n;
-        if (uploads >= (user.guest ? 3 : Math.max(5, limits.dailyProcessing * 3))) throw new HttpError(429, 'UPLOADS_LIMIT');
+      if (uploading.has(user.id)) throw new HttpError(409, 'UPLOAD_RUNNING');
+      uploading.add(user.id);
+      try {
+        return await receiveUpload(req, user);
+      } finally {
+        uploading.delete(user.id);
       }
-      if (Number(req.headers['content-length'] ?? 0) > maxBytes + 64 * 1024) throw new HttpError(413, 'FILE_TOO_LARGE');
-      await assertPlace(user);
-      const file = await req.file({ limits: { fileSize: maxBytes } });
-      if (!file) throw new HttpError(400, 'FILE_REQUIRED');
-      const rightsField = file.fields.rightsConfirmed as { value?: unknown } | undefined;
-      if (rightsField?.value !== 'true') {
-        file.file.resume();
-        throw new HttpError(400, 'RIGHTS_CONFIRMATION_REQUIRED');
-      }
-      if (!ALLOWED_VIDEO_TYPES.has(file.mimetype) && !(project.settings_json?.purpose === 'text' && ALLOWED_AUDIO_TYPES.has(file.mimetype))) {
-        file.file.resume();
-        throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE');
-      }
-
-      const storageKey = `projects/${project.id}/upload-${crypto.randomUUID()}`;
-      let bytes = 0;
-      // Count through a Transform: a bare 'data' listener would switch the stream to flowing mode and drop chunks.
-      const counter = new Transform({
-        transform(chunk: Buffer, _enc, cb) {
-          bytes += chunk.length;
-          cb(null, chunk);
-        },
-      });
-      file.file.on('error', (e) => counter.destroy(e));
-      await deps.storage.uploadStream(storageKey, file.file.pipe(counter), file.mimetype);
-      if (file.file.truncated) {
-        await deps.storage.remove?.(storageKey).catch(() => {}); // don't keep the cut-off part
-        throw new HttpError(413, 'FILE_TOO_LARGE');
-      }
-
-      const oldKey = await previousSourceKey(project.id);
-      await db.query(
-        `INSERT INTO source_media (project_id, provider, storage_key, original_filename, size_bytes, rights_confirmed, rights_confirmed_at)
-         VALUES ($1, 'upload', $2, $3, $4, TRUE, NOW())
-         ON CONFLICT (project_id) DO UPDATE SET provider = 'upload', provider_video_id = NULL, source_url = NULL,
-           storage_key = EXCLUDED.storage_key, original_filename = EXCLUDED.original_filename, size_bytes = EXCLUDED.size_bytes,
-           duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW(),
-           channel_id = NULL, channel_handle = NULL, source_title = NULL, campaign_check = NULL`,
-        [project.id, storageKey, file.filename.slice(0, 255), bytes]
-      );
-      dropFile(oldKey);
-      await db.query(`DELETE FROM transcript_chunks WHERE project_id = $1`, [project.id]);
-      await db.query(
-        `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
-         VALUES ($1, 'RIGHTS_CONFIRMED', 'project', $2, '{"provider":"upload"}'::jsonb)`,
-        [user.id, project.id]
-      );
-      return { source: { provider: 'upload', filename: file.filename, sizeBytes: bytes } };
     }
   );
+  const receiveUpload = async (req: FastifyRequest<{ Params: { id: string } }>, user: SessionUser) => {
+    const project = await loadOwnedProject(db, req.params.id, user);
+    assertEditable(project);
+
+    // Per-plan size: refused before any bytes are stored when the browser announces the size,
+    // and cut off mid-stream otherwise.
+    const limits = limitsFor(user, isOwner(user), config);
+    const maxBytes = limits.maxUploadMb * 1024 * 1024;
+    // Uploads cost storage even when nothing is made from them: a few times the plan's daily videos, no more.
+    if (limits.dailyProcessing != null) {
+      const uploads = (await db.query(
+        `SELECT COUNT(*)::int AS n FROM audit_events WHERE actor_id = $1 AND action = 'RIGHTS_CONFIRMED' AND redacted_metadata->>'provider' = 'upload' AND created_at > NOW() - INTERVAL '24 hours'`,
+        [user.id]
+      )).rows[0].n;
+      if (uploads >= (user.guest ? 3 : Math.max(5, limits.dailyProcessing * 3))) throw new HttpError(429, 'UPLOADS_LIMIT');
+    }
+    if (Number(req.headers['content-length'] ?? 0) > maxBytes + 64 * 1024) throw new HttpError(413, 'FILE_TOO_LARGE');
+    await assertPlace(user);
+    const file = await req.file({ limits: { fileSize: maxBytes } });
+    if (!file) throw new HttpError(400, 'FILE_REQUIRED');
+    const rightsField = file.fields.rightsConfirmed as { value?: unknown } | undefined;
+    if (rightsField?.value !== 'true') {
+      file.file.resume();
+      throw new HttpError(400, 'RIGHTS_CONFIRMATION_REQUIRED');
+    }
+    if (!ALLOWED_VIDEO_TYPES.has(file.mimetype) && !(project.settings_json?.purpose === 'text' && ALLOWED_AUDIO_TYPES.has(file.mimetype))) {
+      file.file.resume();
+      throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE');
+    }
+
+    const storageKey = `projects/${project.id}/upload-${crypto.randomUUID()}`;
+    let bytes = 0;
+    // Count through a Transform: a bare 'data' listener would switch the stream to flowing mode and drop chunks.
+    const counter = new Transform({
+      transform(chunk: Buffer, _enc, cb) {
+        bytes += chunk.length;
+        cb(null, chunk);
+      },
+    });
+    file.file.on('error', (e) => counter.destroy(e));
+    try {
+      await deps.storage.uploadStream(storageKey, file.file.pipe(counter), file.mimetype);
+    } catch (e) {
+      await deps.storage.remove?.(storageKey).catch(() => {}); // the connection broke: keep nothing half-sent
+      throw e;
+    }
+    if (file.file.truncated) {
+      await deps.storage.remove?.(storageKey).catch(() => {}); // don't keep the cut-off part
+      throw new HttpError(413, 'FILE_TOO_LARGE');
+    }
+
+    const oldKey = await previousSourceKey(project.id);
+    await db.query(
+      `INSERT INTO source_media (project_id, provider, storage_key, original_filename, size_bytes, rights_confirmed, rights_confirmed_at)
+       VALUES ($1, 'upload', $2, $3, $4, TRUE, NOW())
+       ON CONFLICT (project_id) DO UPDATE SET provider = 'upload', provider_video_id = NULL, source_url = NULL,
+         storage_key = EXCLUDED.storage_key, original_filename = EXCLUDED.original_filename, size_bytes = EXCLUDED.size_bytes,
+         duration_seconds = NULL, rights_confirmed = TRUE, rights_confirmed_at = NOW(),
+         channel_id = NULL, channel_handle = NULL, source_title = NULL, campaign_check = NULL`,
+      [project.id, storageKey, file.filename.slice(0, 255), bytes]
+    );
+    dropFile(oldKey);
+    await db.query(`DELETE FROM transcript_chunks WHERE project_id = $1`, [project.id]);
+    await db.query(
+      `INSERT INTO audit_events (actor_id, action, resource_type, resource_id, redacted_metadata)
+       VALUES ($1, 'RIGHTS_CONFIRMED', 'project', $2, '{"provider":"upload"}'::jsonb)`,
+      [user.id, project.id]
+    );
+    return { source: { provider: 'upload', filename: file.filename, sizeBytes: bytes } };
+  };
 
   // ---------- processing ----------
   app.post<{ Params: { id: string } }>('/api/projects/:id/process', async (req, reply) => {

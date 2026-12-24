@@ -1138,6 +1138,34 @@ suite('integration: API + media pipeline', () => {
     expect(detail.jobs[0]).toMatchObject({ status: 'completed', error_code: 'NO_NEW_CLIPS' });
   });
 
+  it('takes one upload at a time per person, and lets go when the connection breaks', async () => {
+    const zed = { ...(await login('zed-upload@example.com')), origin: ORIGIN };
+    const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: zed, payload: { title: 'z' } })).json().project.id;
+    const address = await app.listen({ port: 0, host: '127.0.0.1' });
+    const http = await import('node:http');
+    const head = `--b\r\nContent-Disposition: form-data; name="rightsConfirmed"\r\n\r\ntrue\r\n--b\r\nContent-Disposition: form-data; name="file"; filename="v.mp4"\r\nContent-Type: video/mp4\r\n\r\n`;
+    const send = () => {
+      const req = http.request(`${address}/api/projects/${id}/source/upload`, { method: 'POST', headers: { ...zed, 'content-type': 'multipart/form-data; boundary=b' } });
+      const answer = new Promise<number>((done) => { req.on('response', (r) => { r.resume(); done(r.statusCode!); }); req.on('error', () => done(0)); });
+      req.write(head + 'x'.repeat(200_000));
+      return { req, answer, finish: () => { req.end('\r\n--b--\r\n'); return answer; } };
+    };
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const first = send();
+    await wait(300);
+    expect(await send().finish()).toBe(409);
+    first.req.destroy();
+    await wait(300);
+    expect(await send().finish()).toBe(200);
+  });
+
+  it('ends the old session when the same browser signs in again', async () => {
+    const before = await login('twice@example.com');
+    const again = await app.inject({ method: 'POST', url: '/api/auth/dev', headers: { ...before, origin: ORIGIN }, payload: { email: 'twice@example.com', name: 'T' } });
+    expect(again.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/me', headers: before })).statusCode).toBe(401);
+  });
+
   it('writes down a whole video, corrects it, translates it, and cuts a reel out of the text', async () => {
     const eve = { ...(await login('eve-text@example.com')), origin: ORIGIN };
     const other = { ...(await login('mallory-text@example.com')), origin: ORIGIN };
