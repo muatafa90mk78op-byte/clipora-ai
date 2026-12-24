@@ -2414,3 +2414,9 @@ body .site-footer-inner strong { display: block; text-wrap: balance; }
 .prerender :is(h1, h2, h3) { margin: 32px 0 8px; line-height: 1.6; }
 .prerender :is(p, li) { line-height: 1.95; }
 @media (max-width: 760px) { [dir=ltr] body.app-mode .side-text { display: block; overflow: visible; overflow-wrap: normal; font-size: .6rem; } }
+@media (max-width: 1100px) { .chat .icon-btn, .chat-input .icon-btn { width: 44px; height: 44px; } .chat-thumb .icon-btn { width: 32px; height: 32px; } }
+
+/* Moving with the keyboard: the control you are on is always outlined, on buttons and fields alike. */
+html body :is(.btn, button, summary, a, .dropzone):focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px; }
+html body :is(input, select, textarea):not([type=range]):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+@media (max-width: 760px) { .landing > .hero { grid-template-columns: minmax(0, 1fr); } .landing > .hero > * { min-width: 0; max-width: 100%; } }

@@ -12,7 +12,7 @@ const untilNext = () => {
   return new Intl.NumberFormat(state.locale === 'ar' ? 'ar-u-nu-latn' : state.locale, { style: 'unit', unit, unitDisplay: 'long' }).format(n);
 };
 const withLimits = (text) => text.replace('{h}', untilNext).replace('{n}', state.user?.limits?.dailyProcessing ?? '').replace('{mb}', state.user?.limits?.maxUploadMb ?? state.trial?.maxUploadMb ?? '');
-const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? code : withLimits(v); };
+const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? t('err_INTERNAL_ERROR') : withLimits(v); }; // never a bare code
 
 // Line icons (24px grid, one stroke weight) used in place of emoji. Built with createElementNS: no innerHTML.
 const ICONS = {
@@ -139,7 +139,7 @@ async function api(path, opts = {}) {
       ...(opts.headers || {}),
     },
     body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body,
-  });
+  }).catch(() => { throw new Error('NETWORK'); });
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
   if (!res.ok) {
     const code = res.status === 429 && !/^[A-Z_]+$/.test(data?.error ?? '') ? 'RATE_LIMITED' : data?.error;
@@ -183,7 +183,7 @@ function toast(msg, isError = false) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (el.hidden = true), 4500);
 }
-const fail = (e) => { const k = 'err_' + e.message; const v = t(k); if (!state.i18n) return toast(state.locale === 'ar' ? 'ما قدرنا نحمّل الصفحة. استنى دقيقة وحدّثها.' : 'The page could not load. Wait a minute and refresh.', true); toast(v === k ? `${t('errorGeneric')}: ${e.message}` : withLimits(v), true); };
+const fail = (e) => { const k = 'err_' + e.message; const v = t(k); if (!state.i18n) return toast(state.locale === 'ar' ? 'ما قدرنا نحمّل الصفحة. استنى دقيقة وحدّثها.' : 'The page could not load. Wait a minute and refresh.', true); if (v === k) console.warn(e.message); toast(errorText(e.message), true); };
 
 function applyLocale() {
   const cfg = state.i18n.locales[state.locale] || state.i18n.locales.ar;
@@ -271,6 +271,7 @@ function renderNav() {
   const side = document.getElementById('sidebar');
   side.hidden = !signedIn;
   const fab = document.getElementById('assistant-fab');
+  fab.setAttribute('aria-label', t('assistantName'));
   fab.hidden = !signedIn || (location.hash || '').startsWith('#/assistant');
   if (!signedIn) { closeAssistant(); return side.replaceChildren(); }
   const was = side.querySelector('.side-pill')?.getBoundingClientRect();
@@ -481,7 +482,7 @@ async function signinCard() {
     // With Google on, the code entry folds away under one line, so the card stays calm and Google comes first.
     const codeHost = cfg.googleClientId ? h('details', { class: 'code-fold' }, h('summary', { text: t('orHaveCode') })) : signin;
     if (cfg.googleClientId) signin.append(codeHost);
-    const input = h('input', { type: 'password', placeholder: t('codeOrPassword'), class: 'ltr', autocomplete: 'current-password', id: 'signin-input' });
+    const input = h('input', { type: 'password', placeholder: t('codeOrPassword'), 'aria-label': t('codeOrPassword'), class: 'ltr', autocomplete: 'current-password', id: 'signin-input' });
     const submit = async () => {
       const v = input.value.trim();
       if (!v) return flagEmpty(input);
@@ -899,7 +900,7 @@ function projectCard(p) {
 }
 
 function newProjectCard() {
-  const title = h('input', { placeholder: t('projectTitle'), maxlength: '200' });
+  const title = h('input', { placeholder: t('projectTitle'), 'aria-label': t('projectTitle'), maxlength: '200' });
   const create = async () => {
     if (!title.value.trim()) return flagEmpty(title);
     try {
@@ -1053,7 +1054,7 @@ function projectQuery() {
 async function renderProjectList({ f: initialFilter = 'all', q: words = '' } = {}) {
   const groups = ['all', 'busy', 'completed', 'failed', 'draft'];
   let filter = groups.includes(initialFilter) ? initialFilter : 'all';
-  const search = h('input', { type: 'search', placeholder: t('searchProjects'), value: words });
+  const search = h('input', { type: 'search', placeholder: t('searchProjects'), 'aria-label': t('searchProjects'), value: words });
   const grid = h('div');
   const chips = h('div', { class: 'chips' });
   let counts = null;
@@ -1240,8 +1241,8 @@ const MEDIA_LINK_RE = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|instagram
 
 async function renderCampaignEditor(id) {
   const c = id ? (await api(`/api/campaigns/${encodeURIComponent(id)}`)).campaign : { allowed_sources: [] };
-  const name = h('input', { dir: 'auto', value: c.name || '', maxlength: '120', placeholder: t('campNamePh') });
-  const sources = h('textarea', { class: 'ltr', rows: '5', placeholder: 'https://www.youtube.com/@…\nhttps://youtu.be/…', spellcheck: 'false' });
+  const name = h('input', { dir: 'auto', value: c.name || '', maxlength: '120', placeholder: t('campNamePh'), 'aria-label': t('campName') });
+  const sources = h('textarea', { class: 'ltr', rows: '5', placeholder: 'https://www.youtube.com/@…\nhttps://youtu.be/…', 'aria-label': t('campAllowedSources'), spellcheck: 'false' });
   sources.value = (c.allowed_sources || []).map((s) => s.url).join('\n');
   const addLinks = (links) => {
     const have = new Set(sources.value.split(/\s+/).filter(Boolean));
@@ -1249,7 +1250,7 @@ async function renderCampaignEditor(id) {
     if (fresh.length) sources.value = [sources.value.trim(), ...fresh].filter(Boolean).join('\n');
     return fresh.length;
   };
-  const terms = h('textarea', { dir: 'auto', rows: '10', class: 'prose', placeholder: t('campRulesPh') });
+  const terms = h('textarea', { dir: 'auto', rows: '10', class: 'prose', placeholder: t('campRulesPh'), 'aria-label': t('campRules') });
   terms.value = c.rules_text || '';
 
   const save = h('button', { class: 'btn lg', type: 'button', text: `✨ ${t('campSaveAnalyze')}`, onclick: async () => {
@@ -1560,7 +1561,7 @@ async function renderProject(id) {
   try {
     data = await api(`/api/projects/${encodeURIComponent(id)}`);
   } catch (e) {
-    if (e.status === 404) { location.hash = '#/projects'; return; }
+    if (e.status === 404) { toast(t('err_PROJECT_NOT_FOUND'), true); location.hash = '#/projects'; return; }
     throw e;
   }
   const { project, source, jobs, clips } = data;
@@ -1610,7 +1611,7 @@ async function renderProject(id) {
   const campaignField = campaigns.length
     ? h('label', { class: 'field', for: 'campaign-pick' }, h('span', { text: `🎯 ${t('campPick')}` }), campSel)
     : null;
-  const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.drive.google.com/file/…', value: source?.source_url || '' });
+  const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://drive.google.com/file/…', value: source?.source_url || '' });
   const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
   const fileLabel = h('small', { text: t('dropHint') });
   const drop = h('div', { class: 'dropzone', tabindex: '0', onclick: () => fileInput.click() },
@@ -1665,7 +1666,7 @@ async function renderProject(id) {
   } });
   const retry = source && !busy && project.status === 'failed'
     ? h('button', { class: 'btn secondary', style: 'width:100%', text: `↻ ${t('retry')}`, onclick: async (ev) => {
-        ev.target.disabled = true;
+        ev.target.closest('button').disabled = true;
         // A failed "more reels" run is retried as one: a full rerun would replace the reels already made.
         const moreRun = latestJob?.job_type === 'analyze' && latestJob.payload?.mode === 'more';
         try {
@@ -1673,7 +1674,7 @@ async function renderProject(id) {
             headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
           route();
         }
-        catch (e) { fail(e); ev.target.disabled = false; }
+        catch (e) { fail(e); ev.target.closest('button').disabled = false; }
       } })
     : null;
 
@@ -1810,7 +1811,7 @@ async function renderProject(id) {
           h('div', { class: 'ph-hook', text: c.hook_text || c.title || '' }),
           h('div', { class: 'ph-state' }, exporting ? h('span', { class: 'spinner' }) : null, h('span', { text: exporting ? t('reelPreparing') : t('reelNotExported') })));
 
-    const pick = h('select', { class: 'compact' }, ASPECTS.map((a) => h('option', { value: a, text: a, selected: mainAspect === a })));
+    const pick = h('select', { class: 'compact', 'aria-label': t('aspectRatio') }, ASPECTS.map((a) => h('option', { value: a, text: a, selected: mainAspect === a })));
     const exportBtn = h('button', { class: 'btn secondary sm', disabled: busy, text: '', onclick: async () => {
       exportBtn.disabled = true;
       try {
@@ -1865,9 +1866,9 @@ async function renderProject(id) {
   const zipAll = readyCount ? h('a', { class: 'btn secondary sm', href: `/api/projects/${id}/export.zip?aspectRatio=${encodeURIComponent(mainAspect)}&platform=${CAPTION_PLATFORM}`,
     text: `⬇ ZIP (${readyCount})`, title: t('zipAllHint') }) : null;
   const exportAll = clips.length && !busy && readyCount < clips.length ? h('button', { class: 'btn secondary sm', type: 'button', text: `🎬 ${t('exportAll')} ${mainAspect}`, onclick: async (ev) => {
-    ev.currentTarget.disabled = true;
+    const btn = ev.currentTarget; btn.disabled = true;
     try { await api(`/api/projects/${id}/render-all`, { method: 'POST', body: { aspectRatio: mainAspect }, headers: { 'Idempotency-Key': `render-all-${crypto.randomUUID()}` } }); toast(t('renderQueued')); route(); }
-    catch (e) { fail(e); }
+    catch (e) { fail(e); btn.disabled = false; }
   } }) : null;
 
   // More reels from the same video: new moments only, the ones already made stay.
@@ -1876,11 +1877,11 @@ async function renderProject(id) {
     h('div', {}, h('b', { text: `✨ ${t('moreTitle')}` }), h('small', { class: 'muted', text: t('moreSub') })),
     h('div', { class: 'row' }, moreCount,
       h('button', { class: 'btn sm', type: 'button', text: t('moreBtn'), onclick: async (ev) => {
-        ev.currentTarget.disabled = true;
+        const btn = ev.currentTarget; btn.disabled = true;
         try {
           await api(`/api/projects/${id}/more`, { method: 'POST', body: { count: Number(moreCount.value) }, headers: { 'Idempotency-Key': `more-${crypto.randomUUID()}` } });
           toast(t('processingStarted')); route();
-        } catch (e) { fail(e); ev.currentTarget.disabled = false; }
+        } catch (e) { fail(e); btn.disabled = false; }
       } }))) : null;
 
   const clipsSection = h('div', { class: 'card' },
@@ -1908,7 +1909,7 @@ async function renderProject(id) {
 async function renderTexts() {
   const first = await api('/api/projects?limit=20&purpose=text');
   const file = h('input', { type: 'file', accept: 'video/*,audio/*', class: 'hidden' });
-  const link = h('input', { class: 'ltr', type: 'url', placeholder: 'https://www.drive.google.com/file/…' });
+  const link = h('input', { class: 'ltr', type: 'url', placeholder: 'https://drive.google.com/file/…' });
   const rights = h('input', { type: 'checkbox', id: 'tx-rights' });
   const hint = h('small', { text: t('txDropHint') });
   let picked = null;
@@ -2120,9 +2121,9 @@ async function renderTranscript(id) {
       h('button', { class: 'btn danger sm', type: 'button', text: t('deleteProject'), onclick: async () => { if (!confirm(t('confirmDelete'))) return; try { await api(`/api/projects/${id}`, { method: 'DELETE' }); location.hash = '#/text'; } catch (e) { fail(e); } } }))),
     lines.length ? h('div', { class: 'tx-grid' }, side, h('div', { class: 'card tx-main' }, tabs, pane))
       : h('div', { class: 'card tx-empty' }, failedJob
-        ? [h('p', { text: errorText(job.error_code) }), h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', text: t('retry'), onclick: async (ev) => { ev.currentTarget.disabled = true; try { await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } }); renderTranscript(id).catch(fail); } catch (e) { fail(e); } } }), h('a', { class: 'btn ghost', href: '#/text', text: t('uploadInstead') }))]
+        ? [h('p', { text: errorText(job.error_code) }), h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', text: t('retry'), onclick: async (ev) => { const btn = ev.currentTarget; btn.disabled = true; try { await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } }); renderTranscript(id).catch(fail); } catch (e) { fail(e); btn.disabled = false; } } }), h('a', { class: 'btn ghost', href: '#/text', text: t('uploadInstead') }))]
         : busy ? [h('div', { class: 'tx-wait' }, h('span', { class: 'spinner' }), h('b', { id: 'tx-stage', text: t(`status_${project.status}`) }), h('b', { class: 'ltr', id: 'tx-pct', text: `${job?.progress ?? 0}%` })), h('p', { class: 'muted', text: t('txWorking') })]
-        : h('p', { text: t('err_TRANSCRIPT_MISSING') }))));
+        : [h('p', { text: t('err_TRANSCRIPT_MISSING') }), h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/text', text: t('txStart') }))])));
   if (lines.length) drawPane();
 
   // While work goes on only the numbers change; the page is drawn again when something new is ready.
@@ -2264,7 +2265,7 @@ async function renderAdmin() {
   const trialUsers = userPage.users;
 
   // ---- create code
-  const label = h('input', { placeholder: t('codeLabel'), maxlength: '100' });
+  const label = h('input', { placeholder: t('codeLabel'), 'aria-label': t('codeLabel'), maxlength: '100' });
   const duration = h('select', {}, [['life', 'durLifetime'], ['7', 'dur7'], ['30', 'dur30'], ['90', 'dur90'], ['182', 'dur180'], ['365', 'dur365']]
     .map(([v, k]) => h('option', { value: v, text: t(k) })));
   const reveal = h('div');
@@ -2375,14 +2376,14 @@ async function renderAdmin() {
           h('span', { class: 'chip', text: `${t('extAskedOn')} ${fmtDate(r.created_at)}` })),
         r.message ? h('p', { class: 'ext-msg', dir: 'auto', text: r.message }) : null),
       h('div', { class: 'ext-actions' },
-        h('button', { class: 'btn sm', type: 'button', text: t('extAdd7'), onclick: (ev) => { ev.target.disabled = true; resolveExt(r, { action: 'approve', days: 7 }, row); } }),
-        h('button', { class: 'btn sm', type: 'button', text: t('extAdd10'), onclick: (ev) => { ev.target.disabled = true; resolveExt(r, { action: 'approve', days: 10 }, row); } }),
+        h('button', { class: 'btn sm', type: 'button', text: t('extAdd7'), onclick: (ev) => { ev.target.closest('button').disabled = true; resolveExt(r, { action: 'approve', days: 7 }, row); } }),
+        h('button', { class: 'btn sm', type: 'button', text: t('extAdd10'), onclick: (ev) => { ev.target.closest('button').disabled = true; resolveExt(r, { action: 'approve', days: 10 }, row); } }),
         h('span', { class: 'ext-custom' }, custom, h('button', { class: 'btn secondary sm', type: 'button', text: t('extApprove'), onclick: (ev) => {
           const n = Number(custom.value);
           if (!Number.isInteger(n) || n < 1 || n > 365) return flagEmpty(custom);
-          ev.target.disabled = true; resolveExt(r, { action: 'approve', days: n }, row);
+          ev.target.closest('button').disabled = true; resolveExt(r, { action: 'approve', days: n }, row);
         } })),
-        h('button', { class: 'btn ghost sm', type: 'button', text: t('extDecline'), onclick: (ev) => { if (!confirm(t('extDeclineConfirm'))) return; ev.target.disabled = true; resolveExt(r, { action: 'decline' }, row); } })));
+        h('button', { class: 'btn ghost sm', type: 'button', text: t('extDecline'), onclick: (ev) => { if (!confirm(t('extDeclineConfirm'))) return; ev.target.closest('button').disabled = true; resolveExt(r, { action: 'decline' }, row); } })));
     return row;
   };
   const extCard = h('div', { class: `card ext-card${extPage.requests.length ? ' has-requests' : ''}`, id: 'extension-requests' },
@@ -2392,10 +2393,10 @@ async function renderAdmin() {
     h('div', { class: `notify-row${extPage.notify ? ' on' : ''}` },
       h('span', { class: 'notify-state', text: t(extPage.notify ? 'notifyOn' : 'notifyOff') }),
       extPage.notify ? h('button', { class: 'btn secondary sm', type: 'button', text: t('notifyTest'), onclick: async (ev) => {
-        ev.target.disabled = true;
+        ev.target.closest('button').disabled = true;
         try { await api('/api/admin/notify-test', { method: 'POST', body: {} }); toast(t('notifyTestSent')); }
         catch { toast(t('notifyTestFailed'), true); }
-        finally { ev.target.disabled = false; }
+        finally { ev.target.closest('button').disabled = false; }
       } }) : null),
     extPage.requests.length ? h('div', { class: 'stack' }, extPage.requests.map(extRow))
       : h('div', { class: 'empty' }, h('p', { text: t('extEmpty') })));
@@ -2419,8 +2420,8 @@ async function renderAdmin() {
       : h('div', { class: 'empty' }, h('p', { text: t('feedbackEmpty') })));
 
   // ---- YouTube cookies
-  const area = h('textarea', { class: 'ltr', rows: '4', placeholder: t('ytPaste'), spellcheck: 'false' });
-  const cookieFile = h('input', { type: 'file', accept: '.txt,text/plain' });
+  const area = h('textarea', { class: 'ltr', rows: '4', placeholder: t('ytPaste'), 'aria-label': t('ytPaste'), spellcheck: 'false' });
+  const cookieFile = h('input', { type: 'file', 'aria-label': t('ytChooseFile'), accept: '.txt,text/plain' });
   cookieFile.addEventListener('change', async () => { if (cookieFile.files[0]) area.value = await cookieFile.files[0].text(); });
   const saveCookies = h('button', { class: 'btn', text: t('ytSave'), onclick: async () => {
     if (area.value.trim().length < 20) return area.focus();
@@ -2510,7 +2511,7 @@ async function imageToDataUrl(file) {
 
 function chatView({ compact }) {
   const list = h('div', { class: 'chat-list' });
-  const input = h('textarea', { rows: '1', placeholder: t('assistantPlaceholder'), maxlength: '4000' });
+  const input = h('textarea', { rows: '1', placeholder: t('assistantPlaceholder'), 'aria-label': t('askAssistant'), maxlength: '4000' });
   const fileInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'hidden' });
   const preview = h('div', { class: 'chat-preview' });
   const sendBtn = h('button', { class: 'btn chat-send', type: 'button', title: t('send'), text: '➤' });
@@ -2859,7 +2860,7 @@ async function showRoute() {
     if (hash.startsWith('#/projects?')) return await renderProjectList(projectQuery());
     if (hash === '#/text') return await renderTexts();
     const tx = hash.match(/^#\/t\/([0-9a-f-]{36})$/i);
-    if (tx) return await renderTranscript(tx[1]);
+    if (tx) return await renderTranscript(tx[1]).catch((e) => { if (e.status !== 404) throw e; toast(t('err_PROJECT_NOT_FOUND'), true); location.hash = '#/text'; });
     if (hash === '#/clips') return await renderAllClips();
     if (hash === '#/assistant') return renderAssistantPage();
     if (hash === '#/settings') return renderSettings();
@@ -2921,7 +2922,7 @@ function renderTrialEnded() {
 
 /** Asking the owner for more days: on the plans page once the free days is over, and on a paused account. */
 function extensionForm() {
-  const msg = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('trialAskPh'), maxlength: '1000' });
+  const msg = h('textarea', { dir: 'auto', rows: '3', class: 'prose', placeholder: t('trialAskPh'), 'aria-label': t('trialAskPh'), maxlength: '1000' });
   const asked = h('div', { class: 'alert ok ext-asked', hidden: !state.user?.access?.extensionRequested },
     h('b', { text: `✓ ${t('extAskedTitle')}` }), h('span', { text: t('extAskedBody') }));
   const send = h('button', { class: 'btn lg', type: 'button', text: '', onclick: async () => {
@@ -2961,12 +2962,17 @@ async function refreshOwnerBadges() {
   } catch { /* ignore */ }
 }
 
-async function boot() {
-  try {
-    state.user = (await api('/api/me')).user;
-    if (!localStorage.getItem('clipora.locale') && state.user.preferredLocale) state.locale = state.user.preferredLocale;
-  } catch {
-    state.user = null;
+/** Each language is fetched once, when it is first needed. */
+async function loadWords(locale) {
+  if (state.i18n?.dictionary[locale]) return;
+  const got = await api(`/api/i18n?lang=${encodeURIComponent(locale)}`);
+  state.i18n = { ...got, dictionary: { ...state.i18n?.dictionary, ...got.dictionary } };
+}
+
+async function boot(asked) {
+  state.user = (await (asked ?? api('/api/me').catch(() => null)))?.user ?? null;
+  if (!localStorage.getItem('clipora.locale') && state.user?.preferredLocale && state.user.preferredLocale !== state.locale) {
+    await loadWords(state.user.preferredLocale).then(() => { state.locale = state.user.preferredLocale; }, () => {});
   }
   applyLocale();
   document.getElementById('locale-select').value = state.locale;
@@ -2982,11 +2988,13 @@ function themeSwitch() {
 }
 
 async function init() {
-  state.i18n = await api('/api/i18n');
-  if (!state.i18n.locales[state.locale]) state.locale = 'ar';
+  const me = api('/api/me').catch(() => null); // asked for at the same time as the words, not after them
+  await loadWords(state.locale);
+  if (!state.i18n.locales[state.locale]) await loadWords(state.locale = 'ar');
   const sel = document.getElementById('locale-select');
   sel.replaceChildren(...Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label })));
   sel.addEventListener('change', async () => {
+    try { await loadWords(sel.value); } catch (e) { sel.value = state.locale; return fail(e); }
     state.locale = sel.value;
     localStorage.setItem('clipora.locale', state.locale);
     if (member()) api('/api/me', { method: 'PATCH', body: { preferredLocale: state.locale } }).catch(() => {});
@@ -3017,7 +3025,7 @@ async function init() {
   // On the projects page the top bar filters as you type, through that page's own search field.
   topQ.addEventListener('input', () => { const own = document.querySelector('.grow-search input'); if (own) { own.value = topQ.value; own.dispatchEvent(new Event('input')); } });
   document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK' && member() && topQ.offsetParent) { e.preventDefault(); topQ.focus(); topQ.select(); } });
-  await boot();
+  await boot(me);
   startDhikr();
 }
 

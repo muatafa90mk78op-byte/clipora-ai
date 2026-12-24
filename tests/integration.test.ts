@@ -608,6 +608,11 @@ suite('integration: API + media pipeline', () => {
     expect(i18n.json().dictionary.ar.loadMore).toBe('عرض المزيد');
     const again = await app.inject({ method: 'GET', url: '/api/i18n', headers: { 'if-none-match': i18n.headers.etag as string } });
     expect(again.statusCode).toBe(304);
+    const one = await app.inject({ method: 'GET', url: '/api/i18n?lang=tr' });
+    expect(Object.keys(one.json().dictionary)).toEqual(['tr']);
+    expect(Object.keys(one.json().locales)).toHaveLength(6);
+    expect(one.body.length).toBeLessThan(i18n.body.length / 3);
+    expect((await app.inject({ method: 'GET', url: '/api/i18n?lang=constructor' })).json().dictionary.ar).toBeTruthy();
   });
 
   it('makes one access code per request, even when the request is sent twice', async () => {

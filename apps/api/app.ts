@@ -249,7 +249,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // The translations only change with a deploy: an ETag lets browsers reuse their copy (304, no body).
   const i18nBody = JSON.stringify({ locales: LOCALE_CONFIG, captionLanguages: Object.fromEntries(CAPTION_LANGUAGE_CODES.map((c) => [c, CAPTION_LANGUAGES[c].label])), dictionary: UI_DICTIONARY });
   const i18nTag = `"${crypto.createHash('sha256').update(i18nBody).digest('hex').slice(0, 16)}"`;
-  app.get('/api/i18n', async (req, reply) => {
+  // ?lang=xx sends that one language (English fills any gap): a sixth of the size, on the first screen of every visit.
+  const i18nOne = new Map(Object.keys(LOCALE_CONFIG).map((l) => {
+    const body = JSON.stringify({ ...JSON.parse(i18nBody), dictionary: { [l]: { ...UI_DICTIONARY.en, ...UI_DICTIONARY[l as SupportedLocale] } } });
+    return [l, { body, tag: `"${crypto.createHash('sha256').update(body).digest('hex').slice(0, 16)}"` }];
+  }));
+  app.get<{ Querystring: { lang?: string } }>('/api/i18n', async (req, reply) => {
+    const one = typeof req.query.lang === 'string' ? i18nOne.get(req.query.lang) : undefined;
+    if (one) {
+      reply.header('ETag', one.tag).header('Cache-Control', 'public, max-age=300, must-revalidate');
+      if (req.headers['if-none-match'] === one.tag) return reply.code(304).send();
+      return reply.type('application/json; charset=utf-8').send(one.body);
+    }
     reply.header('ETag', i18nTag).header('Cache-Control', 'public, max-age=300, must-revalidate');
     if (req.headers['if-none-match'] === i18nTag) return reply.code(304).send();
     return reply.type('application/json; charset=utf-8').send(i18nBody);

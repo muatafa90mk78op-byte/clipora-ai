@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { UI_DICTIONARY } from '../packages/i18n/locales';
 
@@ -14,4 +15,13 @@ describe('interface languages', () => {
       expect(Object.keys(en).filter((k) => marks(own[k] ?? en[k]) !== marks(en[k]))).toEqual([]);
     });
   }
+
+  it('every error a person can meet has a sentence, not a bare code', () => {
+    // Owner-only or internal: they never reach a visitor's screen as they are.
+    const INTERNAL = new Set(['OWNER_ONLY', 'USER_NOT_FOUND', 'NO_TRIAL', 'REQUEST_NOT_FOUND', 'COVER_NOT_FOUND', 'FORBIDDEN_RESOURCE_ACCESS', 'INVALID_IDEMPOTENCY_KEY', 'UNKNOWN_JOB_TYPE', 'INVALID_RENDER_PAYLOAD', 'ASSISTANT_EMPTY_REPLY', 'LLM_NOT_CONFIGURED', 'DOWNLOAD_PRODUCED_NO_FILE', 'ZIP_NOT_AVAILABLE']);
+    const files = ['apps/api', 'apps/api/routes', 'workers/media-worker'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.ts')).map((f) => `${d}/${f}`));
+    const codes = new Set(files.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/new (?:HttpError|PermanentJobError)\((?:\d+, )?'([A-Z][A-Z_]{4,})'/g)].map((m) => m[1])));
+    expect(codes.size).toBeGreaterThan(30);
+    expect([...codes].filter((c) => !INTERNAL.has(c) && !(`err_${c}` in UI_DICTIONARY.ar))).toEqual([]);
+  });
 });

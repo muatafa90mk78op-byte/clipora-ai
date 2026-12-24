@@ -3,6 +3,7 @@ import { SIMPLE_DICTIONARY } from './simpleLocales';
 import { LAUNCH_DICTIONARY } from './launchLocales';
 import { TOOL_DICTIONARY } from './toolLocales';
 import { MORE_DICTIONARY } from './moreLocales';
+import { ERROR_DICTIONARY } from './errorLocales';
 
 export type SupportedLocale = 'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr';
 
@@ -45,7 +46,7 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     navHome: "الرئيسية",
     navProjects: "المشاريع",
     navSettings: "الإعدادات",
-    navPlans: "الخطط والاشتراك",
+    navPlans: "الخطط",
     navReports: "بلاغات المستخدمين",
     planOwner: "حساب المالك",
     planFree: "الخطة المجانية",
@@ -922,5 +923,5 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
 
 /** The interface texts; Campaign Mode texts are kept in their own file and merged in. */
 export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = Object.fromEntries(
-  (Object.keys(BASE_DICTIONARY) as SupportedLocale[]).map((l) => [l, { ...BASE_DICTIONARY[l], ...CAMPAIGN_DICTIONARY[l], ...CAPTION_DICTIONARY[l], ...SIMPLE_DICTIONARY[l], ...(LAUNCH_DICTIONARY[l] as Record<string, string>), ...(TOOL_DICTIONARY[l] as Record<string, string>), ...MORE_DICTIONARY[l] }])
+  (Object.keys(BASE_DICTIONARY) as SupportedLocale[]).map((l) => [l, { ...BASE_DICTIONARY[l], ...CAMPAIGN_DICTIONARY[l], ...CAPTION_DICTIONARY[l], ...SIMPLE_DICTIONARY[l], ...(LAUNCH_DICTIONARY[l] as Record<string, string>), ...(TOOL_DICTIONARY[l] as Record<string, string>), ...MORE_DICTIONARY[l], ...ERROR_DICTIONARY[l] }])
 ) as Record<SupportedLocale, Record<string, string>>;
