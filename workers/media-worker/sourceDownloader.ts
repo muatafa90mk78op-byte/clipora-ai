@@ -3,12 +3,13 @@ import { childEnv } from '../../packages/server-common/childEnv';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { downloadSharedFile } from './sharedFile';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
 
 const execFileAsync = promisify(execFile);
 
 /**
- * Downloads a YouTube / Instagram / Facebook video the user has confirmed they hold rights to.
+ * Downloads a YouTube / Instagram / Facebook / Google Drive / Dropbox video the user has confirmed they hold rights to.
  * The URL is re-validated here (never trust the queue payload) and only the canonical URL
  * built from the extracted video id is handed to yt-dlp, with no shell involved.
  */
@@ -24,6 +25,10 @@ export async function downloadRemoteSource(params: {
   youtubeCookies?: string | null;
 }): Promise<DownloadedSource> {
   const source = await validateAndResolveMediaUrl(params.rawUrl);
+  if (source.provider === 'drive' || source.provider === 'dropbox') {
+    const file = await downloadSharedFile(source, params.workDir, params.maxFilesizeMb);
+    return { filePath: file.filePath, info: { channelId: null, channelHandle: null, title: file.name } };
+  }
   const outTemplate = path.join(params.workDir, 'source.%(ext)s');
 
   let cookiePath: string | null = null;
@@ -51,7 +56,9 @@ export async function downloadRemoteSource(params: {
 
   // YouTube often refuses servers. Several ways in are tried before giving up, so one refusal is not the end.
   const failures: string[] = [];
+  let deadCookies = false;
   for (const attempt of downloadAttempts(source.provider, Boolean(cookiePath))) {
+    if (attempt.cookies && deadCookies) continue;
     const args = [...base, ...(attempt.cookies && cookiePath ? ['--cookies', cookiePath] : []), ...attempt.extra, '--', source.canonicalUrl];
     try {
       await execFileAsync(params.ytDlpPath, args, { env: childEnv(), timeout: 30 * 60_000, maxBuffer: 20 * 1024 * 1024 });
@@ -64,6 +71,7 @@ export async function downloadRemoteSource(params: {
       await removePartial(params.workDir);
       // A video that is gone or private will not come back with another client.
       if (isVideoGone(msg)) break;
+      if (cookiesExpired(msg)) deadCookies = true;
     }
   }
   if (failures.length) throw new Error(failures.join('\n').slice(-4000));

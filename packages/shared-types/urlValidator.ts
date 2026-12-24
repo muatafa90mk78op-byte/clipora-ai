@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 
-export type SupportedProvider = 'youtube' | 'instagram' | 'facebook';
+export type SupportedProvider = 'youtube' | 'instagram' | 'facebook' | 'drive' | 'dropbox';
 
 export interface ValidatedMediaSource {
   provider: SupportedProvider;
@@ -21,6 +21,9 @@ const ALLOWED_HOSTS: Record<string, SupportedProvider> = {
   'www.facebook.com': 'facebook',
   'm.facebook.com': 'facebook',
   'fb.watch': 'facebook',
+  'drive.google.com': 'drive',
+  'www.dropbox.com': 'dropbox',
+  'dropbox.com': 'dropbox',
 };
 
 function ipv4ToInt(ip: string): number {
@@ -109,7 +112,27 @@ function extractVideoId(provider: SupportedProvider, url: URL): string | null {
     return null;
   }
 
+  if (provider === 'drive') {
+    // drive.google.com/file/d/ID/view, or /open?id=ID and /uc?id=ID
+    const parts = pathParts[0] === 'file' && pathParts[1] === 'u' ? ['file', ...pathParts.slice(3)] : pathParts;
+    if (parts.includes('folders')) throw new Error('LINK_IS_FOLDER');
+    const id = parts[0] === 'file' && parts[1] === 'd' ? parts[2] : ['open', 'uc'].includes(parts[0]) ? url.searchParams.get('id') : null;
+    return id && /^[\w-]{20,80}$/.test(id) ? id : null;
+  }
+
+  if (provider === 'dropbox') {
+    if (pathParts[0] === 'sh' || (pathParts[0] === 'scl' && pathParts[1] === 'fo')) throw new Error('LINK_IS_FOLDER');
+    const id = pathParts[0] === 'scl' && pathParts[1] === 'fi' ? pathParts[2] : pathParts[0] === 's' ? pathParts[1] : null;
+    return id && /^[\w-]{8,80}$/.test(id) ? id : null;
+  }
+
   return null;
+}
+
+/** The share key some links carry; without it the file does not open. */
+function shareKey(url: URL, name: string): string {
+  const v = url.searchParams.get(name);
+  return v && /^[\w-]{1,80}$/.test(v) ? `?${name}=${v}` : '';
 }
 
 export type DnsLookup = (hostname: string) => Promise<{ address: string }[]>;
@@ -151,6 +174,10 @@ export async function validateAndResolveMediaUrl(
       ? `https://www.youtube.com/watch?v=${videoId}`
       : provider === 'instagram'
       ? `https://www.instagram.com/reel/${videoId}/`
+      : provider === 'drive'
+      ? `https://drive.google.com/file/d/${videoId}/view${shareKey(parsed, 'resourcekey')}`
+      : provider === 'dropbox'
+      ? `https://www.dropbox.com${parsed.pathname}${shareKey(parsed, 'rlkey')}`
       : `https://www.facebook.com/watch/?v=${videoId}`;
 
   return { provider, videoId, canonicalUrl, resolvedIps };

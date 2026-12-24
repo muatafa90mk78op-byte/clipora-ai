@@ -318,7 +318,7 @@ ${PAID_TIERS.map((p) => `- ${en(PLAN_KEYS[p])}, $${PLAN_PRICES[p]} a month: ${PL
 
 ## Limits to know
 - The video must be yours or used with permission.
-- YouTube sometimes refuses downloads from websites; uploading the file always works.
+- YouTube sometimes refuses downloads from websites; uploading the file, or a Google Drive or Dropbox link anyone can open, does not depend on it.
 - Accepting a clip and paying for it are up to the campaign, not ${BRAND_LATIN}.
 
 ## Pages

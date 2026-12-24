@@ -90,6 +90,8 @@ export function checkSource(allowed: AllowedSource[], src: SourceFacts): SourceC
       if (mine?.kind === 'url' && mine.url === ref.url) return hit;
     }
   }
+  // Campaigns often share a folder; whether this file came from it cannot be seen from the link.
+  if (src.provider === 'drive' || src.provider === 'dropbox') return { status: 'unknown' };
   return channelUnknown ? { status: 'unknown' } : { status: 'not_allowed' };
 }
 

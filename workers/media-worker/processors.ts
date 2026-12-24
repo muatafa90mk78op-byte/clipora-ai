@@ -14,7 +14,7 @@ import {
 } from '../../packages/shared-types/campaigns';
 import { checkSource, findForbiddenWords } from '../../packages/shared-types/campaignKit';
 import { loadCampaign, type CampaignRow } from '../../packages/server-common/campaignStore';
-import { cookiesExpired, isVideoGone, type DownloadedSource } from './sourceDownloader';
+import { isVideoGone, type DownloadedSource } from './sourceDownloader';
 import { PLAN_RULES, planOf } from '../../packages/server-common/plans';
 import { CAPTION_LANGUAGES } from '../../packages/shared-types/captionLanguages';
 import { cutFilters, cutTotal, findPauses, planCuts, shiftCues, type Cut } from './speechCleanup';
@@ -51,7 +51,7 @@ export interface WorkerDeps {
   /** Summary, chapters, quotes and translations of a whole transcript. */
   transcriptWriter?: TranscriptWriter;
   /** Returns the downloaded file, and what is known of who published it (older callers return the path only). */
-  downloadRemote(rawUrl: string, workDir: string): Promise<string | DownloadedSource>;
+  downloadRemote(rawUrl: string, workDir: string, maxMb?: number): Promise<string | DownloadedSource>;
   maxSourceMinutes: number;
   ffmpegPreset?: string;
   /** Longest side of rendered clips in pixels. */
@@ -59,20 +59,12 @@ export interface WorkerDeps {
   /** Seconds of silence at a clip's start (tests replace it). */
   leadingSilence?(inputPath: string, startSeconds: number): Promise<number>;
   findPauses?(inputPath: string, startSeconds: number, durationSeconds: number): Promise<Cut[]>;
-  /** Short alert to the owner's phone (no personal data). */
-  notifyOwner?(text: string): Promise<void>;
 }
 
 export class PermanentJobError extends Error {}
 
-/** One phone alert per few hours at most, however many downloads are refused. */
-const OWNER_ALERT_GAP_MS = 3 * 60 * 60_000;
-let lastOwnerAlert = 0;
-function alertOwnerOnce(deps: WorkerDeps, text: string): void {
-  if (!deps.notifyOwner || Date.now() - lastOwnerAlert < OWNER_ALERT_GAP_MS) return;
-  lastOwnerAlert = Date.now();
-  deps.notifyOwner(text).catch(() => undefined);
-}
+/** Visitors without an account: the same ceiling for a linked video as for an uploaded one. */
+const GUEST_MAX_LINK_MB = 300;
 
 /** The project's campaign (Campaign Mode), or null. */
 async function projectCampaign(db: Queryable, project: { owner_user_id: string; settings_json?: any }): Promise<CampaignRow | null> {
@@ -171,7 +163,7 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     } else {
       await setProjectStatus(db, data.projectId, 'importing');
       try {
-        const got = await deps.downloadRemote(project.source_url, dir);
+        const got = await deps.downloadRemote(project.source_url, dir, project.is_guest ? GUEST_MAX_LINK_MB : undefined);
         localPath = typeof got === 'string' ? got : got.filePath;
         if (typeof got !== 'string') {
           await db.query(
@@ -189,13 +181,12 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
             [project.owner_user_id, data.projectId, JSON.stringify({ detail: msg.slice(-1500) })]
           )
           .catch(() => undefined);
+        if (msg === 'LINK_NOT_PUBLIC' || msg === 'FILE_TOO_LARGE') throw new PermanentJobError(msg);
         if (isVideoGone(msg)) throw new PermanentJobError('REMOTE_DOWNLOAD_FAILED');
         if (/not a bot|sign in to confirm|login required|cookies|HTTP Error 403|HTTP Error 429|rate.?limit/i.test(msg)) {
-          // Not final: the worker tries again in a few minutes (YouTube's refusals are often short), and the owner hears about it once.
-          alertOwnerOnce(deps, cookiesExpired(msg)
-            ? 'قصريل: كوكيز يوتيوب انتهت. حدّثها من الصفحة الرئيسية (إعداد روابط يوتيوب).'
-            : 'قصريل: يوتيوب رفض التحميل من الخادم. الموقع رح يعيد المحاولة لحاله.');
-          throw new Error('SOURCE_BLOCKED_BY_PLATFORM');
+          // Final: a refusal is about our server's address and did not pass with waiting. The person is offered
+          // the ways that always work (the file, or a Drive / Dropbox link) at once.
+          throw new PermanentJobError('SOURCE_BLOCKED_BY_PLATFORM');
         }
         if (/unavailable|private video|does not exist|not found|HTTP Error 404/i.test(msg)) {
           throw new PermanentJobError('REMOTE_DOWNLOAD_FAILED');

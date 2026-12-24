@@ -109,7 +109,7 @@ suite('postgres job queue', () => {
     expect(project.rows[0].status).toBe('failed');
   });
 
-  it('retries a YouTube refusal after minutes, alerts the owner once, and never fails at once', async () => {
+  it('says at once when YouTube refuses, so the person can add the file instead', async () => {
     const p = await pool.query(`INSERT INTO projects (owner_user_id, title) VALUES ($1, 'yt') RETURNING id`, [userId]);
     const projectId = p.rows[0].id;
     await pool.query(
@@ -117,27 +117,14 @@ suite('postgres job queue', () => {
       [projectId]
     );
     await enqueueProjectJob(pool, postgresQueue, { projectId, actorUserId: userId, actorRole: 'user', jobType: 'ingest', idempotencyKey: 'ingest-yt' });
-    const pings: string[] = [];
     const blocked: WorkerDeps = {
       ...deps({ scoreAndEnrich: async () => [] }),
       downloadRemote: async () => { throw new Error("ERROR: [youtube] x: Sign in to confirm you're not a bot. The provided YouTube account cookies are no longer valid."); },
-      notifyOwner: async (t) => { pings.push(t); },
     };
 
     expect(await processOneJob(blocked)).toBe(true);
-    let job = (await pool.query(`SELECT id, status, error_code, EXTRACT(EPOCH FROM run_after - NOW()) AS wait FROM analysis_jobs WHERE project_id = $1`, [projectId])).rows[0];
-    expect(job).toMatchObject({ status: 'queued', error_code: 'SOURCE_BLOCKED_BY_PLATFORM' });
-    expect(Number(job.wait)).toBeGreaterThan(100); // minutes, not seconds
-    expect(pings).toHaveLength(1);
-    expect(pings[0]).toMatch(/كوكيز/);
-
-    for (let i = 0; i < 2; i++) {
-      await pool.query(`UPDATE analysis_jobs SET run_after = NOW() WHERE id = $1`, [job.id]);
-      await processOneJob(blocked);
-    }
-    job = (await pool.query(`SELECT status, attempts, error_code FROM analysis_jobs WHERE id = $1`, [job.id])).rows[0];
-    expect(job).toMatchObject({ status: 'failed', attempts: 3, error_code: 'SOURCE_BLOCKED_BY_PLATFORM' });
-    expect(pings).toHaveLength(1); // one alert, not one per try
+    const job = (await pool.query(`SELECT status, attempts, error_code FROM analysis_jobs WHERE project_id = $1`, [projectId])).rows[0];
+    expect(job).toMatchObject({ status: 'failed', attempts: 1, error_code: 'SOURCE_BLOCKED_BY_PLATFORM' });
   });
 
   it('gives up at once on a video that is gone', async () => {

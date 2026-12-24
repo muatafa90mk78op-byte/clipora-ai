@@ -601,7 +601,7 @@ const trialText = (k) => t(k).replace('{m}', state.trial?.minutes).replace('{r}'
 function tryBar() {
   if (state.trial?.projectId) return h('div', { class: 'try-bar open' }, h('a', { class: 'btn lg glow', href: '#/try' }, icon('play'), h('span', { text: t('tryOpen') })));
   if (!state.trial?.open) return null;
-  const link = h('input', { type: 'url', class: 'ltr', inputmode: 'url', placeholder: 'https://youtu.be/…', 'aria-label': t('tryLink'), autocomplete: 'off' });
+  const link = h('input', { type: 'url', class: 'ltr', inputmode: 'url', placeholder: t('tryPh'), 'aria-label': t('tryLink'), autocomplete: 'off' });
   return h('form', { class: 'try-bar', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); state.tryLink = link.value.trim(); location.hash = '#/try'; } },
     h('div', { class: 'try-field' }, icon('link'), link, h('button', { class: 'btn lg glow', type: 'submit', text: t('tryBtn') })),
     h('p', { class: 'try-note' }, h('span', { text: trialText('tryNote') }), ' ', h('a', { href: '#/try', text: t('tryUpload') })));
@@ -642,7 +642,7 @@ async function renderTry() {
   } else if (!id && !state.trial?.open) {
     body = [head(t('tryTitle'), errorText('TRY_FULL')), save];
   } else {
-    body = [head(t('tryTitle'), t('trySub')), failed ? h('div', { class: 'alert soft-fail', role: 'alert' }, icon('info'), h('span', { text: errorText(failed) })) : null, tryForm(data?.source)];
+    body = [head(t('tryTitle'), t('trySub')), failed ? h('div', { class: 'alert soft-fail', role: 'alert' }, icon('info'), h('span', { text: errorText(failed) })) : null, tryForm(data?.source, failed === 'SOURCE_BLOCKED_BY_PLATFORM')];
   }
   const watching = [...$app.querySelectorAll('video')].some((v) => !v.paused);
   if (!(watching && state.pollTimer)) {
@@ -654,8 +654,8 @@ async function renderTry() {
   state.pollTimer = busy ? setTimeout(() => location.hash === '#/try' && renderTry().catch(fail), 4000) : null;
 }
 
-function tryForm(source) {
-  const link = h('input', { id: 'try-link', class: 'ltr', type: 'url', inputmode: 'url', placeholder: 'https://youtu.be/…', value: state.tryLink || source?.source_url || '' });
+function tryForm(source, refused) {
+  const link = h('input', { id: 'try-link', class: 'ltr', type: 'url', inputmode: 'url', placeholder: t('tryPh'), value: state.tryLink || (refused ? '' : source?.source_url) || '', 'aria-describedby': 'try-link-hint' });
   state.tryLink = '';
   const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1' });
   const rights = h('input', { type: 'checkbox', id: 'try-rights' });
@@ -693,7 +693,7 @@ function tryForm(source) {
       if (location.hash === '#/try') await renderTry();
     } catch (e) { fail(e); go.disabled = false; drop.classList.remove('sending'); note.textContent = trialText('tryNote'); }
   } },
-    h('label', { class: 'field', for: 'try-link' }, h('span', { text: t('tryLink') }), link),
+    h('label', { class: 'field', for: 'try-link' }, h('span', { text: t('tryLink') }), link, h('small', { class: 'faint', id: 'try-link-hint', text: t('sourceUrlHint') })),
     drop, file,
     h('label', { class: 'check', for: 'try-rights' }, rights, h('span', { text: t('rightsConfirm') })),
     go, note);
@@ -769,7 +769,7 @@ function sectionHead(title, sub) {
 }
 
 function platformRow() {
-  return h('div', { class: 'strip' }, [['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]]
+  return h('div', { class: 'strip' }, [['link', 'Google Drive'], ['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]]
     .map(([i, label]) => h('span', { class: 'has-i' }, icon(i), label)));
 }
 
@@ -1606,13 +1606,12 @@ async function renderProject(id) {
     if (!confirm(t('confirmDelete'))) return;
     try { await api(`/api/projects/${id}`, { method: 'DELETE' }); location.hash = '#/projects'; } catch (e) { fail(e); }
   } });
-  // YouTube refusals: retried by the site first; ordinary users are never told about cookies, only offered the file route.
+  // A platform refused our server: offer the ways that always work.
   const jobAlert = () => {
     const code = latestJob.error_code;
     if (code !== 'SOURCE_BLOCKED_BY_PLATFORM') return h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: errorText(code) }));
-    if (latestJob.status !== 'failed') return h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: '⏳' }), h('span', { text: t('err_SOURCE_BLOCKED_RETRYING') }));
     return h('div', { class: 'alert soft-fail', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }),
-      h('div', { class: 'stack' }, h('span', { text: t(state.user?.isOwner ? 'err_SOURCE_BLOCKED_OWNER' : 'err_SOURCE_BLOCKED_BY_PLATFORM') }),
+      h('div', { class: 'stack' }, h('span', { text: t('err_SOURCE_BLOCKED_BY_PLATFORM') }),
         h('button', { class: 'btn sm', type: 'button', text: `⬆ ${t('uploadInstead')}`, onclick: () => {
           setMode('file'); const fold = setupCard.querySelector('details'); if (fold) fold.open = true; setupCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => drop.focus({ preventScroll: true }), 400);
         } })));

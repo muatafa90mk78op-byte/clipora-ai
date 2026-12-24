@@ -10,7 +10,6 @@ import { groqTranscriptWriter } from './transcriptWriter';
 import { HttpWhisperTranscriber } from './transcriber';
 import { downloadRemoteSource } from './sourceDownloader';
 import { YOUTUBE_COOKIES_SECRET, loadSecret } from '../../packages/server-common/secrets';
-import { createOwnerNotifier } from '../../packages/server-common/notify';
 import type { WorkerDeps } from './processors';
 
 export function createWorkerDeps(queue: JobQueue): WorkerDeps {
@@ -32,19 +31,18 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
       cfg.CLIP_SCORER === 'claude'
         ? new ClaudeClipScorer(cfg.ANTHROPIC_MODEL)
         : new GroqClipScorer({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
-    downloadRemote: async (rawUrl, workDir) =>
+    downloadRemote: async (rawUrl, workDir, maxMb) =>
       downloadRemoteSource({
         rawUrl,
         workDir,
         ytDlpPath: cfg.YTDLP_PATH,
-        maxFilesizeMb: Math.max(cfg.MAX_UPLOAD_MB, 4000),
+        maxFilesizeMb: maxMb ?? Math.max(cfg.MAX_UPLOAD_MB, 4000),
         maxHeight: cfg.SOURCE_MAX_HEIGHT,
         hdMaxMb: cfg.SOURCE_HD_MAX_MB,
         youtubeCookies: await loadSecret(getPool(), cfg.COOKIE_SECRET, YOUTUBE_COOKIES_SECRET),
       }),
     captionTranslator: new GroqCaptionTranslator({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
     transcriptWriter: groqTranscriptWriter({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
-    notifyOwner: createOwnerNotifier(cfg.NTFY_TOPIC),
     maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
     ffmpegPreset: cfg.FFMPEG_PRESET,
     renderMaxSide: cfg.RENDER_MAX_SIDE,
