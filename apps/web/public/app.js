@@ -322,15 +322,15 @@ const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email:
 // The server loads this file as app.js?v=<hash of the site files>; reuse it so a rebuilt video reaches visitors at once.
 const ASSET_V = new URL(import.meta.url).search;
 
-// Site colors the visitor can choose in Settings: [background, accent] for each swatch. Navy is the default.
-const PALETTES = { navy: ['#0b1220', '#22c3e6'], blue: ['#0a1020', '#2563eb'], gold: ['#0b0a08', '#d9a521'], teal: ['#071413', '#14b8a6'], white: ['#f6f8fc', '#2563eb'],
+// Site colors the visitor can choose in Settings: [background, accent] for each swatch. Pine is the default.
+const PALETTES = { pine: ['#f6f7f5', '#145c46'], navy: ['#0b1220', '#22c3e6'], blue: ['#0a1020', '#2563eb'], gold: ['#0b0a08', '#d9a521'], teal: ['#071413', '#14b8a6'], white: ['#f6f8fc', '#2563eb'],
   mono: ['#000000', '#fafafa'], crimson: ['#140709', '#e11d48'], cyan: ['#0a0d12', '#22d3ee'], emerald: ['#faf7f0', '#047857'] };
-const LIGHT_PALETTES = new Set(['white', 'emerald']);
-const currentPalette = () => (PALETTES[localStorage.getItem('clipora.color')] ? localStorage.getItem('clipora.color') : 'navy');
+const LIGHT_PALETTES = new Set(['pine', 'white', 'emerald']);
+const currentPalette = () => (PALETTES[localStorage.getItem('clipora.color')] ? localStorage.getItem('clipora.color') : 'pine');
 function setPalette(key) {
   if (!PALETTES[key]) return;
   localStorage.setItem('clipora.color', key);
-  if (key === 'navy') delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = key;
+  if (key === 'pine') delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = key;
   // Each set opens in the look it was designed for (white and cream are light, the rest dark); the theme switch still works afterwards.
   const theme = LIGHT_PALETTES.has(key) ? 'light' : 'dark';
   document.documentElement.dataset.theme = theme; localStorage.setItem('clipora.theme', theme);

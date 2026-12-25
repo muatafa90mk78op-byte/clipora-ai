@@ -1,5 +1,5 @@
 /** The transcript tool's words. Merged last; every key exists in all six languages. */
-const KEYS = ['upStop', 'err_UPLOAD_STOPPED', 'planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'fastTip', 'keepTip', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
+const KEYS = ['howSub', 'landingF6b', 'upStop', 'err_UPLOAD_STOPPED', 'planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'fastTip', 'keepTip', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
@@ -92,6 +92,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_MALFORMED_URL: "هالرابط مش لفيديو واحد. انسخ رابط الفيديو نفسه.",
     err_HTTPS_REQUIRED: "هالرابط مش لفيديو واحد. انسخ رابط الفيديو نفسه.",
     step1b: "ارفع الفيديو من جهازك، أو الصق رابطه من Google Drive أو Dropbox أو يوتيوب أو إنستغرام أو فيسبوك.",
+    howSub: "من الفيديو الطويل إلى مقاطع جاهزة للنشر. فيديو طويل بياخد وقت أكتر، وبتقدر تسكّر الصفحة وترجعله.",
+    landingF6b: "ملف من جهازك، أو رابط Google Drive أو Dropbox. يوتيوب وإنستغرام وفيسبوك بيشتغلوا لما المنصة تسمح.",
     ytSection: "كوكيز يوتيوب (اختياري)",
     ytHelp: "مش لازم تعمل هون إشي. يوتيوب بيلغي الكوكيز كل فترة وبيمنع الخوادم، عشان هيك الموقع صار يعتمد على رفع الملف وروابط Google Drive وDropbox.",
     ytStatusOff: "ما في كوكيز، والموقع شغّال عادي بدونها",
@@ -186,6 +188,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_MALFORMED_URL: "This link does not point to one video. Copy the link of the video itself.",
     err_HTTPS_REQUIRED: "This link does not point to one video. Copy the link of the video itself.",
     step1b: "Upload the video from your device, or paste a Google Drive, Dropbox, YouTube, Instagram or Facebook link.",
+    howSub: "From a long video to ready-to-post clips. Longer videos take more time; you can close the page and come back.",
+    landingF6b: "A file from your device, or a Google Drive or Dropbox link. YouTube, Instagram and Facebook work when the platform allows it.",
     ytSection: "YouTube cookies (optional)",
     ytHelp: "You do not need to do anything here. YouTube cancels cookies every so often and refuses servers, so the site relies on file uploads and Google Drive and Dropbox links.",
     ytStatusOff: "No cookies saved. The site works without them",
@@ -280,6 +284,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_MALFORMED_URL: "Este enlace no lleva a un solo vídeo. Copia el enlace del propio vídeo.",
     err_HTTPS_REQUIRED: "Este enlace no lleva a un solo vídeo. Copia el enlace del propio vídeo.",
     step1b: "Sube el vídeo desde tu dispositivo o pega un enlace de Google Drive, Dropbox, YouTube, Instagram o Facebook.",
+    howSub: "De un video largo a clips listos para publicar. Los videos largos tardan más; puedes cerrar la página y volver.",
+    landingF6b: "Un archivo de tu dispositivo o un enlace de Google Drive o Dropbox. YouTube, Instagram y Facebook funcionan cuando la plataforma lo permite.",
     ytSection: "Cookies de YouTube (opcional)",
     ytHelp: "No tienes que hacer nada aquí. YouTube anula las cookies cada cierto tiempo, así que el sitio usa archivos subidos y enlaces de Google Drive y Dropbox.",
     ytStatusOff: "No hay cookies. El sitio funciona sin ellas",
@@ -374,6 +380,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_MALFORMED_URL: "Ce lien ne mène pas à une seule vidéo. Copiez le lien de la vidéo elle-même.",
     err_HTTPS_REQUIRED: "Ce lien ne mène pas à une seule vidéo. Copiez le lien de la vidéo elle-même.",
     step1b: "Importez la vidéo depuis votre appareil, ou collez un lien Google Drive, Dropbox, YouTube, Instagram ou Facebook.",
+    howSub: "D’une longue vidéo à des clips prêts à publier. Une vidéo longue prend plus de temps ; vous pouvez fermer la page et revenir.",
+    landingF6b: "Un fichier de votre appareil, ou un lien Google Drive ou Dropbox. YouTube, Instagram et Facebook fonctionnent quand la plateforme l’autorise.",
     ytSection: "Cookies YouTube (facultatif)",
     ytHelp: "Rien à faire ici. YouTube annule régulièrement les cookies ; le site s’appuie donc sur les fichiers envoyés et les liens Google Drive et Dropbox.",
     ytStatusOff: "Aucun cookie. Le site fonctionne sans",
@@ -468,6 +476,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_MALFORMED_URL: "Dieser Link führt nicht zu einem einzelnen Video. Kopiere den Link des Videos selbst.",
     err_HTTPS_REQUIRED: "Dieser Link führt nicht zu einem einzelnen Video. Kopiere den Link des Videos selbst.",
     step1b: "Lade das Video von deinem Gerät hoch oder füge einen Link von Google Drive, Dropbox, YouTube, Instagram oder Facebook ein.",
+    howSub: "Vom langen Video zu fertigen Clips. Längere Videos brauchen mehr Zeit; du kannst die Seite schließen und wiederkommen.",
+    landingF6b: "Eine Datei von deinem Gerät oder ein Link von Google Drive oder Dropbox. YouTube, Instagram und Facebook gehen, wenn die Plattform es erlaubt.",
     ytSection: "YouTube-Cookies (optional)",
     ytHelp: "Hier musst du nichts tun. YouTube macht Cookies regelmäßig ungültig, deshalb setzt die Seite auf Datei-Uploads und Links von Google Drive und Dropbox.",
     ytStatusOff: "Keine Cookies gespeichert. Die Seite läuft ohne sie",
@@ -562,6 +572,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_MALFORMED_URL: "Bu bağlantı tek bir videoya gitmiyor. Videonun kendi bağlantısını kopyala.",
     err_HTTPS_REQUIRED: "Bu bağlantı tek bir videoya gitmiyor. Videonun kendi bağlantısını kopyala.",
     step1b: "Videoyu cihazından yükle ya da Google Drive, Dropbox, YouTube, Instagram veya Facebook bağlantısı yapıştır.",
+    howSub: "Uzun videodan paylaşıma hazır kliplere. Uzun videolar daha çok zaman alır; sayfayı kapatıp sonra dönebilirsin.",
+    landingF6b: "Cihazından bir dosya ya da Google Drive veya Dropbox bağlantısı. YouTube, Instagram ve Facebook platform izin verdiğinde çalışır.",
     ytSection: "YouTube çerezleri (isteğe bağlı)",
     ytHelp: "Burada bir şey yapman gerekmiyor. YouTube çerezleri düzenli olarak iptal ediyor; site dosya yüklemeye, Google Drive ve Dropbox bağlantılarına dayanıyor.",
     ytStatusOff: "Kayıtlı çerez yok. Site onlarsız çalışır",

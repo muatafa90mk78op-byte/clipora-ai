@@ -6,18 +6,18 @@
 @font-face { font-family: Plex; font-weight: 160 700; src: url(../../apps/web/public/fonts/readex-arabic.woff2); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC, U+200C-200E; }
 @font-face { font-family: Plex; font-weight: 160 700; src: url(../../apps/web/public/fonts/readex-latin.woff2); unicode-range: U+0000-024F, U+2000-206F; }
 * { box-sizing: border-box; margin: 0; }
-html, body { width: 1280px; height: 720px; overflow: hidden; background: #0b1220; color: #eef4ff; font-family: Plex, sans-serif; }
+html, body { width: 1280px; height: 720px; overflow: hidden; background: #f6f7f5; color: #17201b; font-family: Plex, sans-serif; }
 .scene { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; display: grid; align-items: center; padding: 0 88px; }
 .scene.on { opacity: 1; }
 .split { grid-template-columns: 1fr 1.7fr; gap: 56px; padding: 0 72px; }
 .copy { display: flex; flex-direction: column; gap: 20px; }
-.num { width: 56px; height: 56px; border-radius: 16px; background: #22c3e6; color: #04202a; font: 700 28px Kufi, Plex; display: grid; place-items: center; }
+.num { width: 56px; height: 56px; border-radius: 16px; background: #145c46; color: #ffffff; font: 700 28px Kufi, Plex; display: grid; place-items: center; }
 h1 { font: 700 50px/1.4 Kufi, Plex; }
 h2 { font: 700 40px/1.45 Kufi, Plex; }
-p.lead { font-size: 22px; line-height: 1.8; color: #aebcd4; max-width: 30ch; }
-.shot { justify-self: center; border-radius: 18px; overflow: hidden; border: 1px solid rgba(180,205,255,.16); box-shadow: 0 40px 80px -30px rgba(0,0,0,.8); background: #16233a; position: relative; }
-.shot .bar { height: 30px; background: #1c2b46; display: flex; gap: 7px; align-items: center; padding: 0 14px; direction: ltr; }
-.shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #364a6e; }
+p.lead { font-size: 22px; line-height: 1.8; color: #47534c; max-width: 30ch; }
+.shot { justify-self: center; border-radius: 18px; overflow: hidden; border: 1px solid rgba(23,32,27,.16); box-shadow: 0 40px 80px -40px rgba(23,32,27,.45); background: #ffffff; position: relative; }
+.shot .bar { height: 30px; background: #f0f3f0; display: flex; gap: 7px; align-items: center; padding: 0 14px; direction: ltr; }
+.shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #7d8a82; }
 .shot .vp { position: relative; overflow: hidden; }
 .shot img { position: absolute; transform-origin: 0 0; }
 .on .shot .vp img { animation: drift 6s ease-out forwards; }
@@ -29,15 +29,15 @@ p.lead { font-size: 22px; line-height: 1.8; color: #aebcd4; max-width: 30ch; }
 .logo { display: flex; gap: 14px; align-items: center; direction: ltr; font: 700 30px Plex; letter-spacing: .04em; }
 .logo img { width: 56px; height: 56px; }
 .steps { position: absolute; bottom: 40px; inset-inline: 0; display: flex; justify-content: center; gap: 10px; transition: opacity .4s; }
-.steps i { width: 36px; height: 4px; border-radius: 4px; background: #263653; transition: background .4s; }
-.steps i.on { background: #22c3e6; }
-.verse { font: 700 56px/1.6 Kufi, Plex; color: #ffc24b; }
-.ref { color: #8fa0bd; font-size: 20px; }
-.remind { font-size: 28px; color: #eef4ff; }
-.hl { position: absolute; border: 3px solid #22c3e6; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(11,18,32,.35); opacity: 0; transition: opacity .5s .9s; }
+.steps i { width: 36px; height: 4px; border-radius: 4px; background: #d8dfd9; transition: background .4s; }
+.steps i.on { background: #145c46; }
+.verse { font: 700 56px/1.6 Kufi, Plex; color: #7d5700; }
+.ref { color: #5a665f; font-size: 20px; }
+.remind { font-size: 28px; color: #17201b; }
+.hl { position: absolute; border: 3px solid #145c46; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(20,24,22,.25); opacity: 0; transition: opacity .5s .9s; }
 .on .hl { opacity: 1; }
-.scene[data-step="2"] .num, .scene[data-step="5"] .num { background: #ffc24b; color: #0b0d0c; }
-.scene[data-step="3"] .num { background: #ff6b5e; color: #0b0d0c; }
+.scene[data-step="2"] .num, .scene[data-step="5"] .num { background: #dfa62f; color: #0b0d0c; }
+.scene[data-step="3"] .num { background: #ad3e2b; color: #ffffff; }
 </style></head><body>
 <div class="scene center" data-d="4500">
   <div class="logo"><img src="../../apps/web/public/favicon.svg" alt="" />قصريل</div>

@@ -58,19 +58,12 @@ if (config.RUN_WORKER_IN_PROCESS) {
     mediaUrl: (postId) => mediaLink(config.APP_ORIGIN, config.COOKIE_SECRET, postId),
   }).stop;
 
-  // Free hosts (e.g. Render) put a web service to sleep after ~15 minutes without inbound requests,
-  // which would kill a long job mid-way. While jobs are queued or running, request our own public
-  // health URL every few minutes so the instance stays awake; once idle it is allowed to sleep.
+  // Free hosts (e.g. Render) put a web service to sleep after ~15 minutes without inbound requests: the next visitor
+  // then waits about a minute, and a long job would die half-way. Asking for our own public address every few minutes keeps it up.
+  // GitHub's schedule runs hours apart in practice, so it only wakes the site after a restart. One service fits in the free monthly hours.
   const keepAwake = setInterval(async () => {
     try {
-      // Also stay up for social posts due in the next quarter hour (or being sent now).
-      const active = await getPool().query(
-        `SELECT 1 FROM analysis_jobs WHERE status IN ('queued', 'running') AND updated_at > NOW() - INTERVAL '6 hours'
-         UNION ALL
-         SELECT 1 FROM social_posts WHERE status = 'publishing' OR (status = 'scheduled' AND scheduled_at < NOW() + INTERVAL '15 minutes')
-         LIMIT 1`
-      );
-      if (active.rows.length) await fetch(new URL('/api/health', config.APP_ORIGIN), { signal: AbortSignal.timeout(15_000) });
+      await fetch(new URL('/api/health', config.APP_ORIGIN), { signal: AbortSignal.timeout(15_000) });
     } catch {
       /* best effort */
     }

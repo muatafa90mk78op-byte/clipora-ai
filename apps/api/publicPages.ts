@@ -230,19 +230,19 @@ export const GUIDES: Guide[] = [
 
 const CSS = `@font-face{font-family:Readex;src:url(/fonts/readex-arabic.woff2) format("woff2");font-weight:160 700;font-display:swap}
 @font-face{font-family:Readex;src:url(/fonts/readex-latin.woff2) format("woff2");font-weight:160 700;font-display:swap;unicode-range:U+0000-00FF}
-:root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;color:#eef4ff;font:400 1.0625rem/1.95 Readex,system-ui,sans-serif;background:#0b1220}
-a{color:#4fd3ef}.bar{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1080px;margin:0 auto;padding:20px 24px}
-.brand{display:inline-flex;align-items:center;gap:12px;font-weight:700;color:#fff;text-decoration:none}
-.go{display:inline-block;padding:12px 24px;border-radius:999px;font-weight:600;text-decoration:none;color:#04202a;background:#22c3e6}
-.go:hover{filter:brightness(1.08)}.go:focus-visible,a:focus-visible{outline:3px solid #ffc24b;outline-offset:3px}
+:root{color-scheme:light}*{box-sizing:border-box}
+body{margin:0;color:#17201b;font:400 1.0625rem/1.95 Readex,system-ui,sans-serif;background:#f6f7f5}
+a{color:#145c46}.bar{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1080px;margin:0 auto;padding:20px 24px}
+.brand{display:inline-flex;align-items:center;gap:12px;font-weight:700;color:#17201b;text-decoration:none}
+.go{display:inline-block;padding:12px 24px;border-radius:999px;font-weight:600;text-decoration:none;color:#ffffff;background:#145c46}
+.go:hover{filter:brightness(1.08)}.go:focus-visible,a:focus-visible{outline:3px solid #b87d14;outline-offset:3px}
 main{max-width:1080px;margin:0 auto;padding:48px 24px 88px;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:56px;align-items:start}
 h1{font-size:clamp(1.8rem,4.2vw,2.9rem);line-height:1.45;margin:0 0 24px;text-wrap:balance}h2{font-size:1.4rem;line-height:1.6;margin:48px 0 12px}
-p{margin:0 0 16px;max-width:66ch}ul{margin:0 0 16px;padding-inline-start:22px;max-width:66ch}li{margin:8px 0}li::marker{color:#ffc24b}
-aside{position:sticky;top:24px;padding:24px;border-radius:22px;background:#16233a;border:1px solid #263653}
-aside b{display:block;margin-bottom:12px}aside a{display:block;padding:12px 0;line-height:1.7;border-top:1px solid #263653;text-decoration:none}aside a:hover{text-decoration:underline}
-.end{margin-top:56px;padding:32px;border-radius:22px;background:#16233a;border:1px solid #263653}.end p{margin-bottom:20px}
-footer{border-top:1px solid #263653;padding:32px 24px;text-align:center;font-size:.92rem;color:#aebcd4}footer p{margin:16px auto;line-height:2}footer p:first-child{color:#eef4ff;font-size:1.25rem;font-weight:700}
+p{margin:0 0 16px;max-width:66ch}ul{margin:0 0 16px;padding-inline-start:22px;max-width:66ch}li{margin:8px 0}li::marker{color:#b87d14}
+aside{position:sticky;top:24px;padding:24px;border-radius:22px;background:#ffffff;border:1px solid #d8dfd9}
+aside b{display:block;margin-bottom:12px}aside a{display:block;padding:12px 0;line-height:1.7;border-top:1px solid #d8dfd9;text-decoration:none}aside a:hover{text-decoration:underline}
+.end{margin-top:56px;padding:32px;border-radius:22px;background:#ffffff;border:1px solid #d8dfd9}.end p{margin-bottom:20px}
+footer{border-top:1px solid #d8dfd9;padding:32px 24px;text-align:center;font-size:.92rem;color:#47534c}footer p{margin:16px auto;line-height:2}footer p:first-child{color:#17201b;font-size:1.25rem;font-weight:700}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr);gap:40px;padding-top:24px}aside{position:static}}`;
 
 function guidePage(g: Guide, l: Lang, site: Site): string {
@@ -262,7 +262,7 @@ function guidePage(g: Guide, l: Lang, site: Site): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   ${head(l, { title: `${page.title} | ${l === 'ar' ? BRAND_AR : BRAND_LATIN}`, description: page.description, path: alt[l], alt, type: 'article' }, site)}
-  <meta name="theme-color" content="#0b1220" />
+  <meta name="theme-color" content="#f6f7f5" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   ${jsonLd(data)}
   <style>${CSS}</style>
