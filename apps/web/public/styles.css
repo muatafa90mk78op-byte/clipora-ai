@@ -2439,4 +2439,6 @@ html body :is(input, select, textarea):not([type=range]):focus-visible { outline
 @media (max-width: 420px) { body:not(.app-mode) .nav-login { padding-inline: 10px; } body:not(.app-mode) .topbar-inner { gap: 6px; padding-inline: 12px; } }
 .google-host { color-scheme: light; }
 /* Phones: mark, sign in, theme and language on one line without running off the edge. */
-@media (max-width: 480px) { body:not(.app-mode) #locale-select { width: 64px; padding-inline: 10px 20px; text-overflow: ellipsis; } body:not(.app-mode) .wm-latin { font-size: 1.05rem; } body:not(.app-mode) .brand { gap: 6px; } }
+@media (max-width: 480px) { body:not(.app-mode) #locale-select { width: auto; max-width: calc(100vw - 284px); padding-inline: 8px 18px; font-size: .82rem; background-position-x: 6px; } body:not(.app-mode) .wm-latin { font-size: 1.05rem; } body:not(.app-mode) .brand { gap: 6px; } }
+@media (max-width: 379px) { body:not(.app-mode) .topbar-inner { gap: 4px; padding-inline: 8px; } body:not(.app-mode) .logo img { width: 28px; height: 28px; } body:not(.app-mode) .wm-ar { height: 23px; } body:not(.app-mode) .wm-latin { font-size: .92rem; } body:not(.app-mode) .nav-login { padding-inline: 8px; font-size: .84rem; } }
+@media (max-width: 379px) { [dir=rtl] body:not(.app-mode) #locale-select { max-width: calc(100vw - 262px); } }
