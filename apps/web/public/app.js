@@ -837,7 +837,7 @@ function newVideoCard() {
     h('span', { class: 'round big', 'aria-hidden': 'true' }, icon('upload')), h('strong', { text: t('dropTitle') }), h('small', { text: t('dropHint') }));
   return h('section', { class: 'card new' }, cardHead(t('dockNew')), drop, file,
     h('form', { class: 'paste', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = link.value.trim(); if (!url) return flagEmpty(link); start({ link: url }); } },
-      icon('link'), link, h('button', { class: 'btn sm', type: 'submit', text: t('pasteGo') })));
+      icon('link'), link, h('button', { class: 'btn sm', type: 'submit', text: t('pasteGo') })), platformWarning(link, () => file.click()));
 }
 
 /** The project that matters now: the one being worked on, else the one with the strongest opening, else the last touched. */
@@ -1909,7 +1909,7 @@ async function renderTexts() {
     allowance(),
     h('div', { class: 'card tx-start' }, drop, file,
       h('div', { class: 'stack' },
-        h('label', { class: 'field' }, h('span', { text: t('txOrLink') }), link),
+        h('label', { class: 'field' }, h('span', { text: t('txOrLink') }), link), platformWarning(link, () => file.click()),
         h('label', { class: 'check', for: 'tx-rights' }, rights, h('span', { text: t('rightsConfirm') })), go)),
     h('section', { class: 'home-block' }, h('div', { class: 'card-title' }, h('h2', { text: t('txMine') })),
       first.projects.length ? h('div', {}, list, moreButton(async () => {
