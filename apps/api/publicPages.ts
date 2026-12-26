@@ -55,7 +55,7 @@ const DEVELOPER = { '@type': 'Person', name: 'Mustafa Mohammed Fares Abu Maamar'
 
 const PLAN_KEYS = { starter: 'planStarter', pro: 'planPro', business: 'planBusiness', agency: 'planAgency', company: 'planCompany', max: 'planMax' } as const;
 const PLAN_FEATURES = { starter: ['ps1', 'ps2', 'ps3', 'ps4', 'pp5'], pro: ['pp1', 'pp2', 'pp3', 'pp4', 'pp5'], business: ['pb1', 'pb2', 'pb3'], agency: ['pa1', 'pa2', 'pb3'], company: ['pc1', 'pc2', 'pb3'], max: ['pm1', 'pm2', 'pb3'] };
-const FAQ = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'];
+const FAQ = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq7', 'faq6'];
 
 /** The app's page, with its first words, title and structured data already in it. The app replaces the words when it starts. */
 export function renderIndex(source: string, l: Lang, site: Site): string {

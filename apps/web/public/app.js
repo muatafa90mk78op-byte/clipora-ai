@@ -310,12 +310,6 @@ function renderNav() {
 
 // ---------------- landing + sign-in ----------------
 // One soft entrance per section as it scrolls into view (once). Skipped entirely under prefers-reduced-motion.
-function revealOnScroll(root) {
-  if (!root || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
-  [...root.children].forEach((el, i) => { if (i === 0) return; el.classList.add('reveal'); io.observe(el); });
-}
-
 // Shown at the top of the sign-in card so people can reach the developer (for a code or any problem).
 const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email: 'muatafa90mk.78.op@gmail.com' };
 
@@ -339,108 +333,6 @@ function setPalette(key) {
 }
 
 /** The headline with one phrase marked like a highlighter stroke (the phrase comes from the dictionary, per language). */
-function markedHeading(text, mark) {
-  const at = mark ? text.indexOf(mark) : -1;
-  if (at < 0) return h('h1', { text });
-  return h('h1', {}, text.slice(0, at), h('mark', { class: 'hl-mark', text: mark }), text.slice(at + mark.length));
-}
-
-/** Drawn sketch of what the product does: one long video becomes a few ranked vertical clips. No numbers, no stock faces. */
-function heroDemo() {
-  const bars = Array.from({ length: 28 }, (_, i) => h('i', { style: `height:${20 + Math.round(60 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * .45)))}%` }));
-  const clip = (n) => h('figure', { class: `demo-clip c${n}` },
-    h('div', { class: 'demo-frame' }, h('b', { text: String(n) }), h('span', { class: 'demo-play' }), h('span', { class: 'demo-cap' }, h('i'), h('i'))),
-    h('figcaption', { text: t('demoClip' + n) }));
-  return h('div', { class: 'hero-demo', 'aria-hidden': 'true' },
-    h('div', { class: 'demo-row' },
-      h('figure', { class: 'demo-long' },
-        h('div', { class: 'demo-frame' }, h('span', { class: 'demo-play' }), h('div', { class: 'demo-wave' }, bars), h('div', { class: 'demo-bar' }, h('i'))),
-        h('figcaption', { text: t('demoLong') })),
-      h('span', { class: 'demo-arrow' }),
-      h('div', { class: 'demo-clips' }, clip(1), clip(2), clip(3))),
-    h('div', { class: 'hero-track' }, h('i'), h('i'), h('i'), h('i'), h('b')));
-}
-
-/**
- * Reel wall: a curved, slowly drifting row of tall reels (like the inside of a cylinder), draggable with a fling.
- * Each card shows a caption in one of the six languages and one of the caption fonts, so it shows what the site makes.
- * Drawn in CSS only (no stock video, no invented numbers). Paused off screen; static for reduced motion.
- */
-const REEL_SAMPLES = [
-  ['ar', 'kufi', 'أهم لحظة بالحلقة', 1], ['en', 'sans', 'The moment that matters', 3], ['es', 'bold', 'El momento clave', 2],
-  ['ar', 'ruqaa', 'الفكرة بجملة وحدة', 2], ['fr', 'sans', 'Le moment clé', 2], ['tr', 'bold', 'İşte o an', 2],
-  ['ar', 'amiri', 'اسمع هالجزء للآخر', 1], ['de', 'sans', 'Der entscheidende Moment', 2], ['ar', 'bold', 'من ساعة لدقيقة', 2],
-];
-// Our own drawings (scripts/scenes/make.cjs), one per sample reel, in the same order.
-const SCENES = ['podcast', 'dunes', 'stadium', 'alley', 'coffee', 'kitchen', 'sea', 'city', 'peaks'];
-const scene = (name) => h('img', { class: 'scene', src: `/media/scenes/${name}.jpg${ASSET_V}`, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
-function reelWall() {
-  const band = h('div', { class: 'reel-band', role: 'img', 'aria-label': t('reelWallTitle') });
-  const cards = REEL_SAMPLES.map(([lang, font, text, mark], i) => {
-    const words = text.split(' ');
-    const inner = h('div', { class: 'reel-inner' },
-      h('span', { class: 'reel-play' }),
-      h('p', { class: `reel-cap cap-font-${font}`, lang, dir: lang === 'ar' ? 'rtl' : 'ltr' },
-        ...words.flatMap((w, j) => [j ? ' ' : '', j === mark ? h('mark', { text: w }) : w])));
-    const card = h('div', { class: 'reel-card', style: `--k:var(--${['accent-text', 'blue', 'pink', 'c3', 'c2', 'green'][i % 6]})` }, scene(SCENES[i]), inner);
-    band.append(card);
-    return { card, inner };
-  });
-
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let scroll = 0, vel = 0, dragging = false, lastX = 0, last = performance.now(), running = false, visible = false;
-  const layout = () => {
-    const W = band.clientWidth; if (!W) return;
-    const u = W / (W <= 820 ? 640 : 1440);
-    const H = 420 * u; band.style.height = `${H}px`;
-    const pitch = 196 * u, span = pitch * cards.length, cx = W / 2, R = 706 * u, r = 15 * u;
-    cards.forEach(({ card, inner }, i) => {
-      let tt = ((i * pitch - scroll) % span + span) % span - span / 2;
-      const x = cx + tt * (1 + 0.083 * (tt / R) ** 2);
-      const d = Math.min(1, Math.abs(x - cx) / R);
-      const w = (170 + 48 * d * d) * u;
-      const edge = (ex) => (280 + 92 * Math.min(1, Math.abs(ex - cx) / R) ** 2.6) * u;
-      const hl = edge(x - w / 2), hr = edge(x + w / 2), yc = H / 2 + (6 - 12 * d * d) * u;
-      card.style.cssText += `;left:${x - w / 2}px;width:${w}px;height:${H}px`;
-      const a = yc - hl / 2, b = yc - hr / 2, c = yc + hr / 2, e = yc + hl / 2;
-      card.style.clipPath = `path('M ${r} ${a + r * (b - a) / w} L ${w - r} ${b - r * (b - a) / w} Q ${w} ${b} ${w} ${b + r} L ${w} ${c - r} Q ${w} ${c} ${w - r} ${c + r * (e - c) / w} L ${r} ${e - r * (e - c) / w} Q 0 ${e} 0 ${e - r} L 0 ${a + r} Q 0 ${a} ${r} ${a + r * (b - a) / w} Z')`;
-      const hm = Math.max(hl, hr);
-      inner.style.cssText = `top:${yc - hm / 2}px;height:${hm}px;font-size:${16 * u}px`;
-    });
-  };
-  const tick = (now) => {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!dragging) {
-      const W = band.clientWidth, u = W / (W <= 820 ? 640 : 1440);
-      vel *= Math.pow(0.05, dt);
-      scroll += (50 * u + vel) * dt;
-    }
-    layout();
-    if (running) requestAnimationFrame(tick);
-  };
-  const start = () => { if (running || reduced || !visible || document.hidden) return; running = true; last = performance.now(); requestAnimationFrame(tick); };
-  const stop = () => { running = false; };
-  band.addEventListener('pointerdown', (ev) => { dragging = true; lastX = ev.clientX; vel = 0; band.setPointerCapture(ev.pointerId); band.classList.add('grabbing'); });
-  band.addEventListener('pointermove', (ev) => {
-    if (!dragging) return;
-    const dx = ev.clientX - lastX; lastX = ev.clientX;
-    scroll -= dx; vel = -dx * 60;
-    if (!running) layout();
-  });
-  const release = () => { dragging = false; band.classList.remove('grabbing'); };
-  band.addEventListener('pointerup', release); band.addEventListener('pointercancel', release);
-  new ResizeObserver(() => layout()).observe(band);
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? start() : stop(); }).observe(band);
-  } else { visible = true; start(); }
-  document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
-
-  return h('section', { class: 'reel-wall' },
-    h('div', { class: 'section-head' }, h('h2', { text: t('reelWallTitle') }), h('p', { text: t('reelWallSub') })),
-    h('div', { class: 'reel-stage' },
-      band));
-}
-
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
 function explainerVideo() {
   const v = h('video', { class: 'explainer', src: '/media/explainer.mp4' + ASSET_V, poster: '/media/explainer.jpg' + ASSET_V, controls: true, muted: true,
@@ -521,68 +413,92 @@ async function renderLogin() {
   show(h('div', { class: 'login' },
     h('div', { class: 'login-art' },
       h('a', { class: 'login-back', href: '#/', text: t('loginBack') }),
-      h('div', { class: 'login-reel', 'aria-hidden': 'true' }, scene('podcast'), h('span', { class: 'login-cap', text: t('captionSample') }), h('span', { class: 'login-score ltr' }, h('b', { text: '9:16' }))),
+      h('div', { class: 'login-reel', 'aria-hidden': 'true' }, h('img', { class: 'scene', src: `/media/talk/r2.jpg${ASSET_V}`, alt: '' }), litCaption(t('lpCap'))),
       h('div', { class: 'login-copy' }, h('h1', { text: t('tagline') }), h('p', { text: t('loginLead') }))),
     h('div', { class: 'login-side' }, card)));
 }
 
+// ---- The first page: one long talk, and the piece cut out of it ----
+
+/** Pick the video right here; the trial page opens with the file already in place. */
+function heroTry() {
+  if (state.trial?.projectId) return h('div', { class: 'lp-try' }, h('a', { class: 'lp-btn', href: '#/try', text: t('tryOpen') }));
+  if (!state.trial?.open) return h('div', { class: 'lp-try' }, h('a', { class: 'lp-btn', href: '#/login', text: t('getStarted') }));
+  const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
+  file.addEventListener('change', () => { if (file.files[0]) { state.tryFile = file.files[0]; location.hash = '#/try'; } });
+  return h('div', { class: 'lp-try' },
+    h('div', { class: 'lp-row' }, h('button', { class: 'lp-btn', type: 'button', onclick: () => file.click() }, icon('upload'), h('span', { text: t('lpTry') })), file,
+      h('a', { class: 'lp-link', href: '#/try', text: t('lpOrLink') })),
+    h('p', { class: 'lp-small', text: trialText('lpNote') }));
+}
+
+/** A caption as the site writes it: the word being said is lit. */
+const litCaption = (text) => h('p', { class: 'lp-cap' }, text.split(' ').flatMap((w, i) => [i ? ' ' : '', h('span', { style: `--i:${i}`, text: w })]));
+
+/** The mark made real: a tall piece leaves the wide picture and the hole stays behind. Both show the same picture at the same place. */
+function theCut() {
+  return h('div', { class: 'lp-cut', role: 'img', 'aria-label': t('lpExample') },
+    h('div', { class: 'lp-wide' }), h('div', { class: 'lp-hole' }),
+    h('div', { class: 'lp-piece' }, litCaption(t('lpCap'))));
+}
+
+/** A talk to read. The marked lines are the ones that make a reel; press one and its reel stands beside it. */
+function talkSection() {
+  const frame = h('div', { class: 'lp-reel' }), why = h('p', { class: 'lp-why', role: 'status' });
+  const picks = [];
+  const choose = (n) => {
+    picks.forEach((el, i) => { el.classList.toggle('on', i === n); el.setAttribute('aria-pressed', String(i === n)); });
+    frame.replaceChildren(h('img', { src: `/media/talk/r${n + 1}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, decoding: 'async' }), litCaption(picks[n].textContent));
+    why.textContent = t(`lpWhy${n + 1}`);
+  };
+  // On a phone the reel stands under the talk, so bring it into sight.
+  const press = (n) => { choose(n); if (innerWidth <= 860) frame.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' }); };
+  const text = t('lpTalk').split('|').flatMap((line) => {
+    if (!line.startsWith('*')) return [line, ' '];
+    const n = picks.length;
+    const el = h('span', { class: 'lp-pick', role: 'button', tabindex: '0', text: line.slice(1), onclick: () => press(n),
+      onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); press(n); } } });
+    picks.push(el);
+    return [el, ' '];
+  });
+  choose(0);
+  return h('section', { class: 'lp-talk' },
+    h('div', { class: 'lp-words' }, h('h2', { text: t('lpTalkTitle') }), h('p', { class: 'lp-sub', text: t('lpTalkSub') }),
+      h('p', { class: 'lp-speech' }, text), h('p', { class: 'lp-small', text: t('lpHint') })),
+    h('figure', { class: 'lp-out' }, frame, h('figcaption', {}, why, h('span', { class: 'lp-small', text: t('lpExample') }))));
+}
+
+/** Who the site is for: people clipping for campaigns that pay per view. */
+function campaignBand() {
+  return h('section', { class: 'lp-band', id: 'clippers' }, h('div', { class: 'lp-in' },
+    h('div', {}, h('h2', { text: t('clipTitle') }), h('p', { text: t('clipLead') }),
+      h('a', { class: 'lp-link', href: `/${state.locale === 'ar' ? 'ar' : 'en'}/clipping-campaigns`, text: t('clipGuide') })),
+    h('ul', {}, ['clipOkSource', 'clipOkLength', 'clipOkWords', 'clipOkTags'].map((k) => h('li', {}, icon('check'), h('span', { text: t(k) }))))));
+}
+
 async function renderLanding() {
   const [signin] = await Promise.all([signinCard(), loadTrial()]);
-  const features = ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'landingF5', 'landingF6'];
-  const faqs = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'];
-
-  show(h('div', { class: 'landing lux' },
-    h('section', { class: 'hero' },
-      h('div', { class: 'hero-copy' },
-        markedHeading(t('tagline'), t('taglineMark')),
-        h('p', { class: 'lead', text: t('landingLead') }),
-        tryBar(),
-        h('div', { class: 'hero-cta' },
-          h('button', { class: `btn lg ${state.trial?.open || state.trial?.projectId ? 'secondary' : 'glow'}`, onclick: () => { scrollToId('signin'); document.getElementById('signin-input')?.focus(); } }, icon('send'), h('span', { text: t('getStarted') })),
-          h('button', { class: 'btn secondary lg', onclick: () => scrollToId('watch') }, icon('play'), h('span', { text: t('howItWorks') }))),
-        h('ul', { class: 'hero-points' }, [['film', 'note1', 'c3'], ['shield', 'note2', 'pink'], ['globe', 'note3', 'blue'], ['message', 'heroPill', 'c2']]
-          .map(([i, k, c]) => h('li', { style: `--k:var(--${c})` }, h('span', { class: 'pt-ico' }, icon(i)), h('span', { text: t(k) }))))),
-      signin),
-    reelWall(),
-    platformRow(),
-    clippersSection(),
-    h('dl', { class: 'lfacts' },
-      [['100%', 'statWhole'], ['5h', 'statLong'], ['6', 'statLangs'], ['4', 'statFormats']].map(([n, k], i) => h('div', { class: i ? 'fact' : 'fact lead' }, h('dt', { class: 'ltr', 'data-count': n, text: n }), h('dd', { text: t(k) })))),
-    h('section', { id: 'watch', class: 'watch' },
-      sectionHead(t('watchTitle'), t('watchSub')),
-      h('div', { class: 'vf' }, explainerVideo())),
-    h('section', { id: 'how' },
-      sectionHead(t('howItWorks'), t('howSub')),
-      howStage()),
-    h('section', {},
-      sectionHead(t('featuresTitle'), t('featuresSub')),
-      h('div', { class: 'features bento' }, features.map((key, i) =>
-        h('div', { class: `feature f${i + 1}` }, featureVisual(i), h('div', {}, h('h3', { text: t(key) }), h('p', { text: t(key + 'b') })))))),
+  const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
+  show(h('div', { class: 'lp' },
+    h('section', { class: 'lp-hero' }, theCut(),
+      h('div', { class: 'lp-in lp-say' }, h('div', {},
+        h('h1', {}, h('span', { text: before }), ' ', h('span', { class: 'lp-mark', text: mark })),
+        h('p', { class: 'lp-lead', text: t('landingLead') }), heroTry()))),
+    talkSection(),
+    campaignBand(),
+    h('section', { class: 'lp-how', id: 'how' }, h('h2', { text: t('howItWorks') }),
+      h('div', { class: 'lp-how-in' },
+        h('ol', {}, [1, 2, 3].map((n) => h('li', {}, h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) })))),
+        h('div', { id: 'watch' }, explainerVideo(), h('p', { class: 'lp-facts', text: t('lpFacts') })))),
     priceList(),
-    h('section', { class: 'faq-wrap' },
-      sectionHead(t('faqTitle')),
-      h('div', { class: 'faq' }, faqs.map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
-    h('section', { class: 'cta-band' },
-      h('h2', { text: t('ctaTitle') }), h('p', { text: t('ctaSub') }),
-      h('a', { class: 'btn lg glow', href: '#/login' }, icon('send'), h('span', { text: t('getStarted') })))
-  ));
-  landingDetails($app.querySelector('.landing'));
-  revealOnScroll($app.querySelector('.landing'));
+    h('section', { class: 'lp-faq' }, h('h2', { text: t('faqTitle') }),
+      h('div', { class: 'faq' }, ['faq7', 'faq1', 'faq2', 'faq3', 'faq5', 'faq4'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
+    h('section', { class: 'lp-end' }, h('div', {}, h('h2', { text: t('lpEnd') }), h('p', { class: 'lp-sub', text: t('lpEndSub') }), heroTry()), signin)));
 }
 
 // ---- Trying the site without signing in: one real video, up to two reels ----
 async function loadTrial() { state.trial = await api('/api/try').catch(() => null); }
 const trialText = (k) => t(k).replace('{m}', state.trial?.minutes).replace('{r}', state.trial?.reels).replace('{h}', state.trial?.hours);
-
-/** The headline says "paste a link", so the first page has the place to paste it. */
-function tryBar() {
-  if (state.trial?.projectId) return h('div', { class: 'try-bar open' }, h('a', { class: 'btn lg glow', href: '#/try' }, icon('play'), h('span', { text: t('tryOpen') })));
-  if (!state.trial?.open) return null;
-  const link = h('input', { type: 'url', class: 'ltr', inputmode: 'url', placeholder: t('tryPh'), 'aria-label': t('tryLink'), autocomplete: 'off' });
-  return h('form', { class: 'try-bar', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); state.tryLink = link.value.trim(); location.hash = '#/try'; } },
-    h('div', { class: 'try-field' }, icon('link'), link, h('button', { class: 'btn lg glow', type: 'submit', text: t('tryBtn') })),
-    h('p', { class: 'try-note' }, h('span', { text: trialText('tryNote') }), ' ', h('a', { href: '#/try', text: t('tryUpload') })));
-}
 
 async function renderTry() {
   await loadTrial();
@@ -655,6 +571,7 @@ function tryForm(source, refused) {
   drop.addEventListener('dragleave', (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); });
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); take(ev.dataTransfer.files[0]); });
   link.addEventListener('input', () => { if (link.value) { picked = null; file.value = ''; drop.classList.remove('picked'); hint.textContent = t('txDropHint'); } });
+  if (state.tryFile) { take(state.tryFile); state.tryFile = null; } // picked on the first page
   const note = h('p', { class: 'try-note', role: 'status', text: trialText('tryNote') });
   const go = h('button', { class: 'btn lg glow', type: 'submit', text: t('tryGo') });
   return h('form', { class: 'try-pane', novalidate: true, onsubmit: async (ev) => {
@@ -683,20 +600,6 @@ function tryForm(source, refused) {
     go, note);
 }
 
-/** The three steps on one stage: touch a step and its picture comes into focus. */
-function howStage() {
-  const views = [0, 1, 2].map((i) => h('div', { class: `how-view v${i + 1}`, 'aria-hidden': 'true' }, stepVisual(i)));
-  const items = ['step1', 'step2', 'step3'].map((k, i) => h('button', { type: 'button', class: 'how-step', onclick: () => pick(i) },
-    h('span', { class: 'num', text: String(i + 1) }), h('span', { class: 'how-name', text: t(k) }), h('span', { class: 'how-text', text: t(k + 'b') })));
-  const pick = (n) => [...items, ...views].forEach((el, j) => {
-    const on = j % 3 === n;
-    el.classList.toggle('on', on);
-    if (j < 3) el.setAttribute('aria-pressed', String(on));
-  });
-  pick(0);
-  return h('div', { class: 'how' }, h('div', { class: 'how-list' }, items), h('div', { class: 'how-screen' }, views));
-}
-
 const PRICE_HOURS = [5, 10, 15, 20, 25, 35, 45, 60, 80, 100, 150, 200, 300, 400];
 
 /** Every price and its main limits, before anyone signs in. */
@@ -706,7 +609,7 @@ function priceList() {
     h('div', { class: 'price' }, h('b', { class: 'ltr', text: `$${price}` }), h('span', { text: t('perMonth') })));
   const paid = [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']]
     .map(([tier, k]) => ({ tier, el: row(t(PAID_PLANS[tier]), [`${k}1`, `${k}2`], state.prices[tier]) }));
-  return h('section', { id: 'prices' }, sectionHead(t('plansTitle'), t('plansSub')),
+  return h('section', { id: 'prices', class: 'lp-prices' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'lp-sub', text: t('plansSub') }),
     state.planHours ? planFinder(paid) : null,
     h('div', { class: 'price-list' }, row(t('planFreeName'), ['pf1', 'pf2'], 0), paid.map((p) => p.el)));
 }
@@ -730,74 +633,6 @@ function planFinder(paid) {
   draw();
   return h('div', { class: 'plan-find' }, h('label', { for: 'plan-hours', text: t('planFind') }), hours, slider,
     h('p', {}, h('span', { text: t('planFits') }), name, price));
-}
-
-/** Who the site is for: people clipping for campaigns that pay per view. Beside it, what a clip check looks like. */
-function clippersSection() {
-  const guide = `/${state.locale === 'ar' ? 'ar' : 'en'}/clipping-campaigns`;
-  return h('section', { id: 'clippers', class: 'clippers' },
-    h('div', { class: 'clip-copy' },
-      h('h2', { text: t('clipTitle') }), h('p', { class: 'lead', text: t('clipLead') }),
-      h('ul', { class: 'clip-points' }, ['clipA', 'clipB', 'clipC'].map((k) => h('li', {}, h('h3', { text: t(k) }), h('p', { text: t(`${k}b`) })))),
-      h('a', { class: 'clip-guide', href: guide, text: t('clipGuide') })),
-    h('figure', { class: 'clip-check' },
-      h('figcaption', { text: t('clipSample') }),
-      h('div', { class: 'clip-check-body' },
-        h('div', { class: 'clip-frame' }, scene('stadium'), h('span', { text: t('captionSample') })),
-        h('ul', {}, ['clipOkSource', 'clipOkLength', 'clipOkWords', 'clipOkTags'].map((k) => h('li', {}, icon('check'), h('span', { text: t(k) })))))));
-}
-
-// ---- Landing details: small, quiet touches that make the page feel made by hand ----
-function sectionHead(title, sub) {
-  return h('div', { class: 'section-head' }, h('h2', { text: title }), sub ? h('p', { text: sub }) : null);
-}
-
-function platformRow() {
-  return h('div', { class: 'strip' }, [['link', 'Google Drive'], ['play', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['upload', t('uploadUpTo')]]
-    .map(([i, label]) => h('span', { class: 'has-i' }, icon(i), label)));
-}
-
-// A pseudo-random but fixed waveform, so it looks the same on every visit.
-const WAVE = Array.from({ length: 48 }, (_, i) => 18 + Math.round(70 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.43))));
-function waveBars(n = 48, hot = [[14, 20], [31, 36]]) {
-  return h('div', { class: 'wave' }, WAVE.slice(0, n).map((v, i) =>
-    h('i', { class: hot.some(([x, y]) => i >= x && i <= y) ? 'hot' : null, style: `--v:${v}%` })));
-}
-
-function stepVisual(i) {
-  if (i === 0) return h('div', { class: 'vis-link ltr' }, h('span', { class: 'vl-field' }, icon('link'), h('span', { text: 'drive.google.com/file/…' })), h('span', { class: 'vl-btn' }, icon('upload')));
-  if (i === 1) return waveBars(32, [[8, 13], [21, 25]]);
-  return h('div', { class: 'vis-reels' }, [0, 1, 2].map((k) => h('span', { style: `--r:${(k - 1) * 9}deg;--x:${(k - 1) * 30}px` }, scene(['alley', 'dunes', 'sea'][k]))));
-}
-
-function featureVisual(i) {
-  if (i === 0) return h('div', { class: 'f-vis', 'aria-hidden': 'true' },
-    h('div', { class: 'film' }, SCENES.map((n, k) => h('span', { class: k === 3 || k === 6 ? 'pick' : null }, scene(n)))), waveBars(), h('div', { class: 'f-time ltr' }, h('span', { text: '00:00' }), h('span', { text: '…' }), h('span', { text: '05:00:00' })));
-  if (i === 1) return h('div', { class: 'f-vis bars', 'aria-hidden': 'true' }, [38, 56, 44, 92, 61, 50, 72].map((v, k) => h('i', { class: k === 3 ? 'top' : null, style: `--v:${v}%` })));
-  if (i === 2) return h('div', { class: 'f-vis capdemo', 'aria-hidden': 'true' }, h('div', { class: 'cap-frame' }, scene('podcast'), h('span', { text: t('captionSample') })));
-  if (i === 5) return h('div', { class: 'f-vis srcs', 'aria-hidden': 'true' }, ['play', 'instagram', 'facebook', 'upload'].map((n) => h('span', {}, icon(n))));
-  if (i === 3) return h('div', { class: 'f-vis ratios ltr', 'aria-hidden': 'true' },
-    [['9:16', 9, 16], ['1:1', 1, 1], ['4:5', 4, 5], ['16:9', 16, 9]].map(([l, w, hh]) => h('span', { style: `aspect-ratio:${w}/${hh}` }, scene('sea'), h('b', { text: l }))));
-  if (i === 4) return h('div', { class: 'f-vis langs', 'aria-hidden': 'true' },
-    [['ar', 'العربية'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['tr', 'Türkçe']].map(([l, n]) => h('span', { lang: l, text: n })));
-  return null;
-}
-
-function landingDetails(root) {
-  if (!root) return;
-  revealOnScroll(root);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Numbers count up once when they come into view.
-  const facts = root.querySelectorAll('[data-count]');
-  if (still || !('IntersectionObserver' in window)) return;
-  const io = new IntersectionObserver((entries) => entries.forEach((en) => {
-    if (!en.isIntersecting) return; io.unobserve(en.target);
-    const el = en.target; const m = /^(\d+)(.*)$/.exec(el.dataset.count); if (!m) return;
-    const end = Number(m[1]); const t0 = performance.now();
-    const tick = (now) => { const k = Math.min(1, (now - t0) / 1400); el.textContent = Math.round(end * (1 - (1 - k) ** 3)) + m[2]; if (k < 1) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
-  }), { threshold: 0.6 });
-  facts.forEach((f) => io.observe(f));
 }
 
 function loadScript(src) {

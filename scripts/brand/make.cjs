@@ -19,14 +19,18 @@ const BASE = 'http://localhost:8080';
   for (const l of ['ar', 'en']) {
     const t = dictionary[l];
     const [a, z] = t.tagline.split(t.taglineMark);
+    // The same cut as the first page: the piece is exactly what the wide picture is missing.
+    const pic = `background:url(${BASE}/media/talk/wide.jpg) no-repeat;background-size:1250px auto;`;
+    const cap = t.lpCap;
     await p.setContent(`<!doctype html><html dir="${l === 'ar' ? 'rtl' : 'ltr'}" lang="${l}"><style>
-@font-face{font-family:Readex;src:url(${BASE}/fonts/readex-arabic.woff2);font-weight:160 700}@font-face{font-family:Readex;src:url(${BASE}/fonts/readex-latin.woff2);font-weight:160 700;unicode-range:U+0000-00FF}
-body{margin:0;width:1200px;height:630px;overflow:hidden;color:#17201b;font:400 30px/1.7 Readex;background:#f6f7f5}
-.c{position:absolute;inset-block:72px;inset-inline-start:72px;width:640px;display:flex;flex-direction:column;justify-content:space-between}.b{display:flex;gap:20px;align-items:center;font-weight:700;font-size:34px}
-h1{max-width:${l === 'ar' ? 640 : 560}px;font-size:${l === 'ar' ? 62 : 54}px;line-height:1.45;margin:0;font-weight:700}mark{background:none;color:#145c46}p{margin:0;color:#47534c}
-.r{position:absolute;width:250px;height:444px;border-radius:26px;object-fit:cover;box-shadow:0 0 0 2px #d8dfd9,0 50px 70px -30px #000}</style>
-<img class=r src="${BASE}/media/scenes/city.jpg" style="inset-inline-end:230px;top:120px;transform:rotate(-7deg);opacity:.75"><img class=r src="${BASE}/media/scenes/podcast.jpg" style="inset-inline-end:78px;top:84px;transform:rotate(5deg)">
-<div class=c><div class=b><img src="${BASE}/favicon.svg" width=72 height=72>${l === 'ar' ? wordmark : '<span style="font-size:46px">Qasreel</span>'}</div><h1>${a}<mark>${t.taglineMark}</mark>${z}</h1><p>${t.heroKicker}</p></div>`, { waitUntil: 'load' });
+@font-face{font-family:Alex;src:url(${BASE}/fonts/alexandria-arabic.woff2);font-weight:100 900;unicode-range:U+0600-06FF}@font-face{font-family:Alex;src:url(${BASE}/fonts/alexandria-latin.woff2);font-weight:100 900;unicode-range:U+0000-024F,U+2000-206F}
+body{margin:0;width:1200px;height:630px;overflow:hidden;background:#f6f7f5;color:#17201b;font-family:Alex;position:relative}
+.w,.c{position:absolute;top:0;height:390px}.w{left:0;right:0;${pic}background-position:0 -40px}.h{position:absolute;top:0;left:400px;width:220px;height:390px;background:#145c46}
+.c{left:400px;width:220px;${pic}background-position:-400px -40px;transform:translateY(104px)}.c p{position:absolute;inset:auto 10px 16px;margin:0;text-align:center;color:#fff;font-weight:800;font-size:22px;line-height:1.45;text-shadow:0 2px 0 #0008,0 0 14px #0008}
+.t{position:absolute;left:652px;right:48px;top:408px}h1{margin:0;font-size:${l === 'ar' ? 50 : 38}px;line-height:${l === 'ar' ? 1.42 : 1.22};font-weight:700}mark{display:block;background:none;color:#145c46}
+.b{position:absolute;left:48px;bottom:48px;display:flex;gap:14px;align-items:center;font-weight:700;font-size:38px;direction:ltr}</style>
+<div class=w></div><div class=h></div><div class=c><p>${cap}</p></div><div class=t><h1>${a}<mark>${t.taglineMark}</mark>${z}</h1></div>
+<div class=b><img src="${BASE}/favicon.svg" width=64 height=64>${l === 'ar' ? wordmark : 'Qasreel'}</div>`, { waitUntil: 'load' });
     await p.evaluate(() => document.fonts.ready);
     await p.screenshot({ path: path.join(out, `share-${l}.jpg`), type: 'jpeg', quality: 86 });
   }

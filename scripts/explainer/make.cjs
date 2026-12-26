@@ -87,7 +87,7 @@ async function record(browser, shots) {
     const mp4 = path.join(OUT, 'explainer.mp4'), jpg = path.join(OUT, 'explainer.jpg');
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '0.9', '-i', webm, '-c:v', 'libx264', '-preset', 'slow', '-crf', '24',
       '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', mp4]);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '2.5', '-i', mp4, '-frames:v', '1', '-q:v', '3', jpg]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '22', '-i', mp4, '-frames:v', '1', '-q:v', '3', jpg]);
     console.log('wrote', mp4, (fs.statSync(mp4).size / 1e6).toFixed(1) + ' MB', 'and', jpg);
   } finally { await browser.close(); }
 })().catch((e) => { console.error(e.message); process.exit(1); });
