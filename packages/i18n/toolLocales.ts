@@ -1,5 +1,5 @@
 /** The transcript tool's words. Merged last; every key exists in all six languages. */
-const KEYS = ['howSub', 'landingF6b', 'upStop', 'err_UPLOAD_STOPPED', 'planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'fastTip', 'keepTip', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
+const KEYS = ['linkWarn', 'howSub', 'landingF6b', 'upStop', 'err_UPLOAD_STOPPED', 'planFind', 'planFits', 'leftSoon', 'leftMinutes', 'navText', 'txTitle', 'txSub', 'txDrop', 'txDropHint', 'txOrLink', 'txStart', 'txNeedSource', 'txMine', 'txNone', 'txWorking', 'txWriting', 'txWords', 'txTranslate', 'txSearch', 'txFound', 'txPickHint', 'txPicked', 'txMakeReel', 'txReelMade', 'txFix', 'txClear', 'txDownload', 'txTimes', 'txCopyAll', 'txBest', 'txReels', 'txGone', 'txSummary', 'txPoints', 'txChapters', 'txChaptersCopy', 'txQuotes', 'txTitles', 'txPost', 'txNotesAsk', 'txWrite', 'txTranslateAsk', 'txDoTranslate', 'txFailed', 'txAiNote', 'txHome', 'txHomeSub', 'txAll', 'handPicked', 'err_TEXT_LIMIT', 'err_REELS_LIMIT', 'err_NO_VIDEO_TRACK', 'err_CAMPAIGN_FORBIDDEN_WORDS', 'err_TRANSCRIPT_MISSING', 'tryLink', 'tryBtn', 'tryPh', 'sourceUrlHint', 'err_SOURCE_BLOCKED_BY_PLATFORM', 'err_LINK_NOT_PUBLIC', 'err_LINK_IS_FOLDER', 'err_UNSUPPORTED_PROVIDER', 'err_UNSUPPORTED_URL_PATTERN', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'step1b', 'ytSection', 'ytHelp', 'ytStatusOff', 'ytStatusOn', 'tryGo', 'dropTitle', 'tryNote', 'tryUpload', 'fastTip', 'keepTip', 'tryTitle', 'trySub', 'tryWork', 'tryBack', 'tryReady', 'trySave', 'trySaveSub', 'trySaveBtn', 'tryOpen', 'tryNoReels', 'err_UPLOAD_RUNNING', 'err_TRY_FULL', 'err_SIGN_IN_NEEDED', 'err_SOURCE_TOO_LONG_TRY'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
@@ -82,7 +82,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_SOURCE_TOO_LONG_TRY: "التجربة بدون تسجيل لفيديوهات لحد 15 دقيقة. اختار فيديو أقصر، أو سجّل مجاناً للأطول.",
     tryGo: "اعمل الريلز",
     dropTitle: "اسحب الفيديو هنا أو اضغط للاختيار",
-    tryPh: "Google Drive, YouTube…",
+    tryPh: "Google Drive, Dropbox…",
+    linkWarn: "هالمنصة غالباً بترفض تعطي الفيديو لموقعنا. ارفعه كملف وبيمشي الشغل. إذا الفيديو من قناتك على يوتيوب، نزّله من YouTube Studio.",
     sourceUrlHint: "أضمن طريق: ملف من جهازك، أو رابط Google Drive أو Dropbox مفتوح لأي شخص معه الرابط. يوتيوب وإنستغرام وفيسبوك أحياناً بيمنعوا المواقع.",
     err_SOURCE_BLOCKED_BY_PLATFORM: "هالمنصة منعت موقعنا يجيب الفيديو. ارفعه كملف، أو حط رابطه من Google Drive أو Dropbox، وبنكمّل فوراً. إذا الفيديو لقناتك، بتنزّله من YouTube Studio.",
     err_LINK_NOT_PUBLIC: "هالملف مش مفتوح للكل. افتح «مشاركة» واختار «أي شخص لديه الرابط»، وجرّب مرة ثانية.",
@@ -178,7 +179,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_SOURCE_TOO_LONG_TRY: "Without signing in, videos can be up to 15 minutes. Pick a shorter one, or sign in free for longer videos.",
     tryGo: "Make the reels",
     dropTitle: "Drag a video here or click to choose",
-    tryPh: "Google Drive or YouTube link…",
+    tryPh: "Google Drive or Dropbox link…",
+    linkWarn: "This platform usually refuses to give our site the video. Upload it as a file instead. If it is from your own YouTube channel, download it from YouTube Studio.",
     sourceUrlHint: "The surest way: a file from your device, or a Google Drive or Dropbox link anyone can open. YouTube, Instagram and Facebook sometimes refuse websites.",
     err_SOURCE_BLOCKED_BY_PLATFORM: "This platform refused to give our site the video. Upload it as a file, or paste its Google Drive or Dropbox link, and we carry on at once. If it is from your own channel, you can download it in YouTube Studio.",
     err_LINK_NOT_PUBLIC: "This file is not open to everyone. Open Share, choose \"Anyone with the link\", and try again.",
@@ -274,7 +276,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_SOURCE_TOO_LONG_TRY: "Sin registro, el vídeo puede durar hasta 15 minutos. Elige uno más corto o entra gratis para vídeos más largos.",
     tryGo: "Crear los reels",
     dropTitle: "Arrastra un vídeo aquí o haz clic para elegirlo",
-    tryPh: "Enlace de Google Drive o YouTube…",
+    tryPh: "Enlace de Google Drive o Dropbox…",
+    linkWarn: "Esta plataforma suele negarse a darnos el vídeo. Súbelo como archivo. Si es de tu canal de YouTube, descárgalo desde YouTube Studio.",
     sourceUrlHint: "Lo más seguro: un archivo de tu dispositivo o un enlace de Google Drive o Dropbox que cualquiera pueda abrir. YouTube, Instagram y Facebook a veces rechazan a los sitios web.",
     err_SOURCE_BLOCKED_BY_PLATFORM: "Esta plataforma no nos dio el vídeo. Súbelo como archivo o pega su enlace de Google Drive o Dropbox y seguimos al momento. Si es de tu canal, puedes descargarlo en YouTube Studio.",
     err_LINK_NOT_PUBLIC: "Este archivo no está abierto a todos. Abre Compartir, elige «Cualquier persona con el enlace» y vuelve a intentarlo.",
@@ -370,7 +373,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_SOURCE_TOO_LONG_TRY: "Sans inscription, la vidéo peut durer jusqu’à 15 minutes. Choisissez-en une plus courte, ou connectez-vous gratuitement.",
     tryGo: "Créer les reels",
     dropTitle: "Glissez une vidéo ici ou cliquez pour choisir",
-    tryPh: "Lien Google Drive ou YouTube…",
+    tryPh: "Lien Google Drive ou Dropbox…",
+    linkWarn: "Cette plateforme refuse souvent de nous donner la vidéo. Envoyez-la en fichier. Si elle vient de votre chaîne YouTube, téléchargez-la depuis YouTube Studio.",
     sourceUrlHint: "Le plus sûr : un fichier de votre appareil, ou un lien Google Drive ou Dropbox que tout le monde peut ouvrir. YouTube, Instagram et Facebook refusent parfois les sites.",
     err_SOURCE_BLOCKED_BY_PLATFORM: "Cette plateforme n’a pas voulu nous donner la vidéo. Envoyez le fichier, ou collez son lien Google Drive ou Dropbox, et on continue aussitôt. Si elle vient de votre chaîne, téléchargez-la dans YouTube Studio.",
     err_LINK_NOT_PUBLIC: "Ce fichier n’est pas ouvert à tous. Ouvrez Partager, choisissez « Tous les utilisateurs disposant du lien », puis réessayez.",
@@ -466,7 +470,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_SOURCE_TOO_LONG_TRY: "Ohne Anmeldung darf das Video bis 15 Minuten lang sein. Nimm ein kürzeres oder melde dich kostenlos an.",
     tryGo: "Reels erstellen",
     dropTitle: "Video hierher ziehen oder klicken",
-    tryPh: "Google-Drive- oder YouTube-Link…",
+    tryPh: "Google-Drive- oder Dropbox-Link…",
+    linkWarn: "Diese Plattform gibt unserer Seite das Video meistens nicht. Lade es als Datei hoch. Ist es von deinem YouTube-Kanal, lade es in YouTube Studio herunter.",
     sourceUrlHint: "Am sichersten: eine Datei von deinem Gerät oder ein Link von Google Drive oder Dropbox, den jeder öffnen kann. YouTube, Instagram und Facebook lehnen Webseiten manchmal ab.",
     err_SOURCE_BLOCKED_BY_PLATFORM: "Diese Plattform hat uns das Video nicht gegeben. Lade es als Datei hoch oder füge den Link von Google Drive oder Dropbox ein, dann geht es sofort weiter. Videos deines eigenen Kanals bekommst du in YouTube Studio.",
     err_LINK_NOT_PUBLIC: "Diese Datei ist nicht für alle offen. Öffne „Teilen“, wähle „Jeder mit dem Link“ und versuche es erneut.",
@@ -562,7 +567,8 @@ export const TOOL_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
     err_SOURCE_TOO_LONG_TRY: "Kayıt olmadan video en fazla 15 dakika olabilir. Daha kısa bir video seç ya da ücretsiz giriş yap.",
     tryGo: "Reelleri oluştur",
     dropTitle: "Videoyu buraya sürükle ya da seçmek için tıkla",
-    tryPh: "Google Drive veya YouTube bağlantısı…",
+    tryPh: "Google Drive veya Dropbox bağlantısı…",
+    linkWarn: "Bu platform videoyu sitemize genellikle vermiyor. Dosya olarak yükle. Video kendi YouTube kanalındansa YouTube Studio'dan indir.",
     sourceUrlHint: "En garantisi: cihazından bir dosya ya da herkesin açabildiği bir Google Drive veya Dropbox bağlantısı. YouTube, Instagram ve Facebook bazen siteleri reddeder.",
     err_SOURCE_BLOCKED_BY_PLATFORM: "Bu platform videoyu sitemize vermedi. Dosya olarak yükle ya da Google Drive veya Dropbox bağlantısını yapıştır, hemen devam edelim. Kendi kanalındaysa YouTube Studio’dan indirebilirsin.",
     err_LINK_NOT_PUBLIC: "Bu dosya herkese açık değil. Paylaş’ı aç, “Bağlantıya sahip olan herkes”i seç ve tekrar dene.",

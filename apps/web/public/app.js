@@ -629,6 +629,15 @@ async function renderTry() {
   state.pollTimer = busy ? setTimeout(() => location.hash === '#/try' && renderTry().catch(fail), 4000) : null;
 }
 
+/** YouTube, Instagram and Facebook usually refuse our server: say so while the link is typed, not after a failed try. */
+function platformWarning(input, toFile) {
+  const box = h('div', { class: 'alert soft-fail', role: 'status', hidden: true }, icon('info'),
+    h('div', { class: 'stack' }, h('span', { text: t('linkWarn') }), h('button', { class: 'btn sm', type: 'button', text: `⬆ ${t('uploadInstead')}`, onclick: toFile })));
+  const check = () => { box.hidden = !/^\s*(https?:\/\/)?([\w-]+\.)?(youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch)\//i.test(input.value); };
+  input.addEventListener('input', check); check();
+  return box;
+}
+
 function tryForm(source, refused) {
   const link = h('input', { id: 'try-link', class: 'ltr', type: 'url', inputmode: 'url', placeholder: t('tryPh'), value: state.tryLink || (refused ? '' : source?.source_url) || '', 'aria-describedby': 'try-link-hint' });
   state.tryLink = '';
@@ -669,7 +678,7 @@ function tryForm(source, refused) {
     } catch (e) { fail(e); go.disabled = false; drop.classList.remove('sending'); note.textContent = trialText('tryNote'); }
   } },
     drop, file, h('small', { class: 'faint', text: t('fastTip') }),
-    h('label', { class: 'field', for: 'try-link' }, h('span', { text: t('tryLink') }), link, h('small', { class: 'faint', id: 'try-link-hint', text: t('sourceUrlHint') })),
+    h('label', { class: 'field', for: 'try-link' }, h('span', { text: t('tryLink') }), link, h('small', { class: 'faint', id: 'try-link-hint', text: t('sourceUrlHint') })), platformWarning(link, () => file.click()),
     h('label', { class: 'check', for: 'try-rights' }, rights, h('span', { text: t('rightsConfirm') })),
     go, note);
 }
@@ -1629,11 +1638,11 @@ async function renderProject(id) {
   drop.addEventListener('dragleave', (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); });
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files.length) { fileInput.files = ev.dataTransfer.files; pickFile(ev.dataTransfer.files); } });
 
-  let mode = source?.source_url && source.provider !== 'upload' ? 'link' : 'file'; // a file never gets refused, so it comes first
+  let mode = source?.source_url && source.provider !== 'upload' && latestJob?.error_code !== 'SOURCE_BLOCKED_BY_PLATFORM' ? 'link' : 'file'; // a file never gets refused, so it comes first
   const urlCheck = sourceCheckLine(() => campSel.value, urlInput);
   campSel.addEventListener('change', () => urlCheck.run());
   if (urlInput.value) urlCheck.run();
-  const linkPane = h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('sourceUrl') }), urlInput), urlCheck, h('small', { class: 'faint', text: t('sourceUrlHint') }));
+  const linkPane = h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('sourceUrl') }), urlInput), platformWarning(urlInput, () => { setMode('file'); fileInput.click(); }), urlCheck, h('small', { class: 'faint', text: t('sourceUrlHint') }));
   const filePane = h('div', { class: 'stack' }, drop, fileInput, h('small', { class: 'faint', text: `${t('fastTip')} ${t('keepTip')}` }));
   const tabLink = h('button', { type: 'button', text: `🔗 ${t('tabLink')}` });
   const tabFile = h('button', { type: 'button', text: `⬆ ${t('tabFile')}` });
