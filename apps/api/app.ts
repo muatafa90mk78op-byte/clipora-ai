@@ -1400,10 +1400,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // index.html names each script and stylesheet with a content hash (?v=…), so browsers keep those files for a year
   // and fetch new ones the moment a deploy changes them. The page itself is always re-checked.
   const assetVersion = crypto.createHash('sha256');
-  for (const f of ['app.js', 'styles.css', 'theme.js', 'media/explainer.mp4', 'media/explainer.jpg']) assetVersion.update(await fs.readFile(path.join(webRoot, f)).catch(() => Buffer.alloc(0)));
+  for (const f of ['app.js', 'styles.css', 'skins.css', 'theme.js', 'media/explainer.mp4', 'media/explainer.jpg']) assetVersion.update(await fs.readFile(path.join(webRoot, f)).catch(() => Buffer.alloc(0)));
   const version = assetVersion.digest('hex').slice(0, 12);
   const indexSource = (await fs.readFile(path.join(webRoot, 'index.html'), 'utf8'))
-    .replace(/(src|href)="\/(app\.js|styles\.css|theme\.js)"/g, `$1="/$2?v=${version}"`);
+    .replace(/(src|href)="\/(app\.js|styles\.css|skins\.css|theme\.js)"/g, `$1="/$2?v=${version}"`);
   // The words of the first screen are in the page itself, so search engines and AI assistants can read it without running the app.
   const site = { origin: config.APP_ORIGIN, google: config.GOOGLE_SITE_VERIFICATION, bing: config.BING_SITE_VERIFICATION };
   const indexFor = { ar: renderIndex(indexSource, 'ar', site), en: renderIndex(indexSource, 'en', site) };

@@ -18,7 +18,7 @@ const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v 
 const ICONS = {
   home: ['p:M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
   film: ['r:2,4,20,16,2', 'p:M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5'],
-  sparkles: ['p:M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', 'p:M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z'],
+  dots: ['c:5,12,1.2', 'c:12,12,1.2', 'c:19,12,1.2'],
   settings: ['c:12,12,3', 'p:M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
   gem: ['p:M6 3h12l4 6-10 12L2 9z', 'p:M2 9h20M12 21 8 9l2-6M12 21l4-12-2-6'],
   shield: ['p:M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z'],
@@ -67,7 +67,7 @@ const ICONS = {
   facebook: ['p:M15 3h-2.5A3.5 3.5 0 0 0 9 6.5V10H6.5v3.5H9V21h3.5v-7.5H15l.5-3.5h-3V7a1 1 0 0 1 1-1H15z'],
 };
 const EMOJI_ICON = {
-  '🏠': 'home', '🎬': 'film', '🎞': 'film', '🎥': 'film', '✨': 'sparkles', '⚙': 'settings', '💎': 'gem', '🛡': 'shield',
+  '🏠': 'home', '🎬': 'film', '🎞': 'film', '🎥': 'film', '✨': 'message', '⚙': 'settings', '💎': 'gem', '🛡': 'shield',
   '📨': 'inbox', '🔎': 'search', '📊': 'chart', '💬': 'message', '🌍': 'globe', '🔗': 'link', '▶': 'play', '⬆': 'upload',
   '⏳': 'clock', '⏱': 'clock', '⚠': 'alert', '📁': 'folder', '＋': 'plus', '✂': 'scissors', '✅': 'checkCircle', '✓': 'check',
   '💡': 'bulb', '↻': 'refresh', '🎣': 'zap', '🎟': 'ticket', '👥': 'users', '➤': 'send', '✕': 'x', '📸': 'camera',
@@ -194,9 +194,7 @@ function applyLocale() {
   document.documentElement.lang = state.locale;
   document.documentElement.dir = cfg.dir;
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
-  const themeBtn = document.getElementById('theme-btn');
-  themeBtn.title = t('themeToggle');
-  themeBtn.setAttribute('aria-label', t('themeToggle'));
+  skinPicker();
 }
 
 function statusBadge(status) {
@@ -256,8 +254,10 @@ const member = () => !!state.user && !state.user.guest;
 function renderNav() {
   const signedIn = member();
   document.body.classList.toggle('app-mode', signedIn);
-  themeSwitch();
-  document.getElementById('nav').replaceChildren(...(signedIn || location.hash === '#/login' ? [] : [h('a', { class: 'btn secondary sm nav-login', href: '#/login', text: t('loginNav') })]));
+  const front = !signedIn && !['#/login', '#/try'].includes(location.hash);
+  document.getElementById('nav').replaceChildren(...(front ? [['how', 'howItWorks'], ['prices', 'plansTitle'], ['questions', 'faqTitle']].map(([id, key]) =>
+    h('button', { class: 'nav-jump', type: 'button', text: t(key), onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth', block: 'start' }) })) : []),
+  ...(signedIn || location.hash === '#/login' ? [] : [h('a', { class: 'btn secondary sm nav-login', href: '#/login', text: t('loginNav') })]));
   const chip = document.getElementById('user-chip');
   chip.hidden = !signedIn;
   document.getElementById('user-name').textContent = state.user?.displayName ?? '';
@@ -274,12 +274,15 @@ function renderNav() {
 
   const side = document.getElementById('sidebar');
   side.hidden = !signedIn;
+  side.classList.remove('open');
   const fab = document.getElementById('assistant-fab');
   fab.setAttribute('aria-label', t('assistantName'));
   fab.hidden = !signedIn || (location.hash || '').startsWith('#/assistant');
   if (!signedIn) { closeAssistant(); return side.replaceChildren(); }
   const was = side.querySelector('.side-pill')?.getBoundingClientRect();
-  const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}` },
+  // On a phone the bar shows home, projects, a new video, campaigns, and "more" that opens the rest above it.
+  const DOCKED = ['#/', '#/projects', '#/campaigns'];
+  const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}${DOCKED.includes(href) ? '' : ' tucked'}` },
     navActive(href) ? h('i', { class: 'side-pill', 'aria-hidden': 'true' }) : null,
     h('span', { class: 'side-icon', text: icon }), h('span', { class: 'side-text', text: t(key) }),
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
@@ -288,7 +291,11 @@ function renderNav() {
     h('a', { class: 'side-brand', href: '#/', 'aria-label': 'قصريل Qasreel' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
     h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navMain') }),
-      NAV.map((n) => item(n))),
+      NAV.map((n) => item(n)),
+      h('a', { class: 'side-link dock-new', href: '#/new' }, h('span', { class: 'side-icon' }, icon('plus')), h('span', { class: 'side-text', text: t('dockNew') })),
+      h('button', { class: `side-link dock-more${NAV.some(([href]) => !DOCKED.includes(href) && navActive(href)) || navActive('#/admin') ? ' active' : ''}`, type: 'button', 'aria-expanded': 'false',
+        onclick: (ev) => { const open = side.classList.toggle('open'); ev.currentTarget.setAttribute('aria-expanded', String(open)); } },
+        h('span', { class: 'side-icon' }, icon('dots')), h('span', { class: 'side-text', text: t('dockMore') }))),
     ...(state.user.isOwner ? [h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navOwner') }),
       OWNER_NAV.map((n) => item(n, n[0] === '#/admin' && ((state.openReports || 0) + (state.pendingExt || 0)) ? String((state.openReports || 0) + (state.pendingExt || 0)) : null)))] : []),
@@ -316,20 +323,27 @@ const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email:
 // The server loads this file as app.js?v=<hash of the site files>; reuse it so a rebuilt video reaches visitors at once.
 const ASSET_V = new URL(import.meta.url).search;
 
-// Site colors the visitor can choose in Settings: [background, accent] for each swatch. Pine is the default.
-const PALETTES = { pine: ['#f6f7f5', '#145c46'], navy: ['#0b1220', '#22c3e6'], blue: ['#0a1020', '#2563eb'], gold: ['#0b0a08', '#d9a521'], teal: ['#071413', '#14b8a6'], white: ['#f6f8fc', '#2563eb'],
-  mono: ['#000000', '#fafafa'], crimson: ['#140709', '#e11d48'], cyan: ['#0a0d12', '#22d3ee'], emerald: ['#faf7f0', '#047857'] };
-const LIGHT_PALETTES = new Set(['pine', 'white', 'emerald']);
-const currentPalette = () => (PALETTES[localStorage.getItem('clipora.color')] ? localStorage.getItem('clipora.color') : 'pine');
-function setPalette(key) {
-  if (!PALETTES[key]) return;
-  localStorage.setItem('clipora.color', key);
-  if (key === 'pine') delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = key;
-  // Each set opens in the look it was designed for (white and cream are light, the rest dark); the theme switch still works afterwards.
-  const theme = LIGHT_PALETTES.has(key) ? 'light' : 'dark';
-  document.documentElement.dataset.theme = theme; localStorage.setItem('clipora.theme', theme);
-  const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || meta.content;
+// The six designs. Each one is a whole look (room, materials, layout), not only a color; skins.css holds them.
+const SKINS = ['green', 'blue', 'beige', 'wine', 'glass', 'night'];
+const currentSkin = () => document.documentElement.dataset.skin;
+function setSkin(key) {
+  if (!SKINS.includes(key)) return;
+  Object.assign(document.documentElement.dataset, { skin: key, theme: key === 'night' ? 'dark' : 'light' });
+  localStorage.setItem('clipora.skin', key);
+  document.querySelectorAll('[data-pick-skin]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pickSkin === key)));
+  tintBrowser();
+}
+/** The browser's own bar takes the color of the room. */
+const tintBrowser = () => { document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg0').trim(); };
+const skinChoices = () => h('div', { class: 'skins' }, SKINS.map((key) => h('button', { type: 'button', 'data-pick-skin': key, 'aria-pressed': String(key === currentSkin()), onclick: () => setSkin(key) },
+  h('span', { class: `sw sw-${key}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { text: t(`skin_${key}`) }))));
+/** The palette button in the top bar opens the six designs. */
+function skinPicker(open = false) {
+  const btn = document.getElementById('skin-btn'), box = document.getElementById('skin-picker');
+  btn.title = t('skinLabel'); btn.setAttribute('aria-label', t('skinLabel')); btn.setAttribute('aria-expanded', String(open));
+  box.hidden = !open; box.setAttribute('aria-label', t('skinLabel'));
+  box.replaceChildren(...(open ? [h('h2', { text: t('skinLabel') }), skinChoices()] : []));
+  if (open) box.querySelector('[aria-pressed=true]')?.focus();
 }
 
 /** The headline with one phrase marked like a highlighter stroke (the phrase comes from the dictionary, per language). */
@@ -418,82 +432,103 @@ async function renderLogin() {
     h('div', { class: 'login-side' }, card)));
 }
 
-// ---- The first page: one long talk, and the piece cut out of it ----
+// ---- The first page: the working table of a cut talk, laid out by the chosen design ----
 
 /** Pick the video right here; the trial page opens with the file already in place. */
-function heroTry() {
-  if (state.trial?.projectId) return h('div', { class: 'lp-try' }, h('a', { class: 'lp-btn', href: '#/try', text: t('tryOpen') }));
-  if (!state.trial?.open) return h('div', { class: 'lp-try' }, h('a', { class: 'lp-btn', href: '#/login', text: t('getStarted') }));
+function heroTry(withDrop = false) {
+  if (state.trial?.projectId) return h('div', { class: 'fp-try' }, h('a', { class: 'btn lg', href: '#/try', text: t('tryOpen') }));
+  if (!state.trial?.open) return h('div', { class: 'fp-try' }, h('a', { class: 'btn lg', href: '#/login', text: t('getStarted') }));
   const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
-  file.addEventListener('change', () => { if (file.files[0]) { state.tryFile = file.files[0]; location.hash = '#/try'; } });
-  return h('div', { class: 'lp-try' },
-    h('div', { class: 'lp-row' }, h('button', { class: 'lp-btn', type: 'button', onclick: () => file.click() }, icon('upload'), h('span', { text: t('lpTry') })), file,
-      h('a', { class: 'lp-link', href: '#/try', text: t('lpOrLink') })),
-    h('p', { class: 'lp-small', text: trialText('lpNote') }));
+  const go = (f) => { if (f) { state.tryFile = f; location.hash = '#/try'; } };
+  file.addEventListener('change', () => go(file.files[0]));
+  const drop = !withDrop ? null : h('div', { class: 'fp-drop', onclick: () => file.click(), ondragover: (ev) => { ev.preventDefault(); drop.classList.add('drag'); },
+    ondragleave: () => drop.classList.remove('drag'), ondrop: (ev) => { ev.preventDefault(); drop.classList.remove('drag'); go(ev.dataTransfer.files[0]); } },
+    icon('film'), h('span', { text: t('fpDrop') }));
+  return h('div', { class: 'fp-try' },
+    h('div', { class: 'fp-row' }, h('button', { class: 'btn lg', type: 'button', onclick: () => file.click() }, icon('upload'), h('span', { text: t('lpTry') })), file,
+      h('a', { class: 'btn lg ghost', href: '#/try' }, icon('link'), h('span', { text: t('fpLink') }))),
+    h('p', { class: 'fp-note', text: trialText('lpNote') }), drop);
 }
 
 /** A caption as the site writes it: the word being said is lit. */
-const litCaption = (text) => h('p', { class: 'lp-cap' }, text.split(' ').flatMap((w, i) => [i ? ' ' : '', h('span', { style: `--i:${i}`, text: w })]));
+const litCaption = (text) => h('p', { class: 'cap' }, text.split(' ').flatMap((w, i) => [i ? ' ' : '', h('span', { style: `--i:${i}`, text: w })]));
 
-/** The mark made real: a tall piece leaves the wide picture and the hole stays behind. Both show the same picture at the same place. */
-function theCut() {
-  return h('div', { class: 'lp-cut', role: 'img', 'aria-label': t('lpExample') },
-    h('div', { class: 'lp-wide' }), h('div', { class: 'lp-hole' }),
-    h('div', { class: 'lp-piece' }, litCaption(t('lpCap'))));
+/** Small drawings made of numbers only (never of text someone typed). */
+function draw(markup) {
+  const box = document.createElement('template');
+  box.innerHTML = markup;
+  return box.content.firstElementChild;
+}
+/** One value, drawn as a ring, a metal dial or a row of bars: each design shows the one that suits it. */
+function gauge(part, big, small) {
+  const v = Math.max(0, Math.min(1, Number(part) || 0)), at = (deg, r) => [100 + r * Math.cos(deg * Math.PI / 180), 100 + r * Math.sin(deg * Math.PI / 180)].map((n) => n.toFixed(1));
+  const marks = Array.from({ length: 41 }, (_, i) => { const deg = 135 + i * 6.75, [x1, y1] = at(deg, i % 5 ? 79 : 73), [x2, y2] = at(deg, 84); return `<line ${i % 5 ? '' : 'class="M"'} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }).join('');
+  return h('div', { class: 'gz' },
+    h('div', { class: 'hring', style: `--v:${(v * 100).toFixed(1)}` }, h('div', {}, h('b', { class: 'ltr', text: big }), h('small', { text: small }))),
+    draw(`<svg class="dial" viewBox="0 0 200 200" aria-hidden="true"><circle class="rim" cx="100" cy="100" r="96"/><circle class="face" cx="100" cy="100" r="89"/>${marks}<g transform="rotate(${(135 + v * 270).toFixed(1)} 100 100)"><path class="nd" d="M84 100l72-1.600a1.600 1.600 0 0 1 0 3.200z"/></g><circle class="hub" cx="100" cy="100" r="7"/></svg>`),
+    h('div', { class: 'segs', 'aria-hidden': 'true' }, Array.from({ length: 30 }, (_, i) => h('i', { class: i < Math.round(v * 30) ? 'on' : '' }))),
+    h('p', { class: 'dial-read' }, h('b', { class: 'ltr', text: big }), ' ', h('span', { text: small })));
 }
 
-/** A talk to read. The marked lines are the ones that make a reel; press one and its reel stands beside it. */
-function talkSection() {
-  const frame = h('div', { class: 'lp-reel' }), why = h('p', { class: 'lp-why', role: 'status' });
-  const picks = [];
+const EXAMPLE_SCORES = [92, 88, 84]; // of the sample talk only; the page labels it as an example
+
+/** The sample talk: its sound, the three pieces cut from it, and why the chosen one was picked. */
+function sampleTalk() {
+  const lines = t('lpTalk').split('|'), picks = lines.filter((l) => l.startsWith('*')).map((l) => l.slice(1));
+  const why = h('p', { role: 'status' }), meter = h('div'), reels = [], bars = [], said = [];
   const choose = (n) => {
-    picks.forEach((el, i) => { el.classList.toggle('on', i === n); el.setAttribute('aria-pressed', String(i === n)); });
-    frame.replaceChildren(h('img', { src: `/media/talk/r${n + 1}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, decoding: 'async' }), litCaption(picks[n].textContent));
+    [reels, said].forEach((set) => set.forEach((el, i) => { el.classList.toggle('on', i === n); el.setAttribute('aria-pressed', String(i === n)); }));
+    bars.forEach((el) => el.classList.toggle('on', Number(el.dataset.n) === n));
     why.textContent = t(`lpWhy${n + 1}`);
+    meter.replaceChildren(gauge(EXAMPLE_SCORES[n] / 100, String(EXAMPLE_SCORES[n]), t('hookPower')));
   };
-  // On a phone the reel stands under the talk, so bring it into sight.
-  const press = (n) => { choose(n); if (innerWidth <= 860) frame.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' }); };
-  const text = t('lpTalk').split('|').flatMap((line) => {
+  const spots = [14, 42, 70];
+  const wave = h('div', { class: 'wave', 'aria-hidden': 'true' }, Array.from({ length: 96 }, (_, i) => {
+    const n = spots.findIndex((a) => i >= a && i < a + 11), tall = Math.abs(Math.sin(i * 1.7) * .55 + Math.sin(i * .43) * .45);
+    const bar = h('i', { style: `height:${Math.round(n < 0 ? 14 + tall * 46 : 56 + tall * 44)}%`, ...(n < 0 ? {} : { class: 'cut', 'data-n': String(n) }) });
+    if (n >= 0) bars.push(bar);
+    return bar;
+  }));
+  picks.forEach((text, n) => reels.push(h('button', { class: 'fp-reel', type: 'button', onclick: () => choose(n) },
+    h('span', { class: 'ph' }, h('img', { src: `/media/talk/r${n + 1}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, decoding: 'async' }), h('span', { class: 'sc ltr', text: String(EXAMPLE_SCORES[n]) }), litCaption(text)))));
+  let k = 0;
+  const speech = h('p', { class: 'fp-speech' }, lines.flatMap((line) => {
     if (!line.startsWith('*')) return [line, ' '];
-    const n = picks.length;
-    const el = h('span', { class: 'lp-pick', role: 'button', tabindex: '0', text: line.slice(1), onclick: () => press(n),
-      onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); press(n); } } });
-    picks.push(el);
+    const n = k++, el = h('span', { class: 'fp-pick', role: 'button', tabindex: '0', text: line.slice(1), onclick: () => choose(n), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(n); } } });
+    said.push(el);
     return [el, ' '];
-  });
+  }));
   choose(0);
-  return h('section', { class: 'lp-talk' },
-    h('div', { class: 'lp-words' }, h('h2', { text: t('lpTalkTitle') }), h('p', { class: 'lp-sub', text: t('lpTalkSub') }),
-      h('p', { class: 'lp-speech' }, text), h('p', { class: 'lp-small', text: t('lpHint') })),
-    h('figure', { class: 'lp-out' }, frame, h('figcaption', {}, why, h('span', { class: 'lp-small', text: t('lpExample') }))));
-}
-
-/** Who the site is for: people clipping for campaigns that pay per view. */
-function campaignBand() {
-  return h('section', { class: 'lp-band', id: 'clippers' }, h('div', { class: 'lp-in' },
-    h('div', {}, h('h2', { text: t('clipTitle') }), h('p', { text: t('clipLead') }),
-      h('a', { class: 'lp-link', href: `/${state.locale === 'ar' ? 'ar' : 'en'}/clipping-campaigns`, text: t('clipGuide') })),
-    h('ul', {}, ['clipOkSource', 'clipOkLength', 'clipOkWords', 'clipOkTags'].map((k) => h('li', {}, icon('check'), h('span', { text: t(k) }))))));
+  return {
+    sound: h('section', { class: 'card fp-ep' }, h('header', {}, h('img', { src: `/media/talk/wide-m.jpg${ASSET_V}`, alt: '', width: 120, height: 68 }), h('h2', { text: t('lpTalkTitle') }), h('span', { class: 'chip', text: t('lpExample') })), wave),
+    reels: h('div', { class: 'fp-reels' }, reels),
+    why: h('section', { class: 'card fp-why' }, meter, why),
+    speech,
+  };
 }
 
 async function renderLanding() {
   const [signin] = await Promise.all([signinCard(), loadTrial()]);
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
-  show(h('div', { class: 'lp' },
-    h('section', { class: 'lp-hero' }, theCut(),
-      h('div', { class: 'lp-in lp-say' }, h('div', {},
-        h('h1', {}, h('span', { text: before }), ' ', h('span', { class: 'lp-mark', text: mark })),
-        h('p', { class: 'lp-lead', text: t('landingLead') }), heroTry()))),
-    talkSection(),
-    campaignBand(),
-    h('section', { class: 'lp-how', id: 'how' }, h('h2', { text: t('howItWorks') }),
-      h('div', { class: 'lp-how-in' },
-        h('ol', {}, [1, 2, 3].map((n) => h('li', {}, h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) })))),
-        h('div', { id: 'watch' }, explainerVideo(), h('p', { class: 'lp-facts', text: t('lpFacts') })))),
+  const talk = sampleTalk();
+  const step = (n, ...more) => h('li', { class: `card fp-step s${n}${n === 2 ? ' jewel' : ''}` }, h('span', { class: 'num', text: String(n) }), h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) }), ...more);
+  show(h('div', { class: 'fp' },
+    h('div', { class: 'fp-hero' },
+      h('section', { class: 'card fp-say' }, h('h1', {}, h('span', { text: before }), ' ', h('em', { text: mark })), h('p', { class: 'fp-lead', text: t('landingLead') }), heroTry(true)),
+      talk.sound, talk.reels, talk.why),
+    h('section', { class: 'fp-sec', id: 'how' }, h('h2', { text: t('howItWorks') }),
+      h('ol', { class: 'fp-how' }, step(1, h('div', { class: 'fp-file', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/wide-m.jpg${ASSET_V}`, alt: '', loading: 'lazy' }), h('span', { class: 'segs' }, Array.from({ length: 12 }, (_, i) => h('i', { class: i < 8 ? 'on' : '' }))))),
+        step(2, talk.speech, h('p', { class: 'fp-hint', text: t('lpHint') })),
+        step(3, h('div', { class: 'fp-fan', 'aria-hidden': 'true' }, [2, 3, 1].map((n) => h('img', { src: `/media/talk/r${n}.jpg${ASSET_V}`, alt: '', loading: 'lazy' }))))),
+      h('div', { class: 'fp-two' },
+        h('div', { class: 'card fp-watch', id: 'watch' }, explainerVideo(), h('p', { text: t('lpFacts') })),
+        h('div', { class: 'card fp-camp', id: 'clippers' }, h('h3', { text: t('clipTitle') }), h('p', { text: t('clipLead') }),
+          h('ul', { class: 'rules' }, ['clipOkSource', 'clipOkLength', 'clipOkWords', 'clipOkTags'].map((k) => h('li', {}, icon('check'), h('span', { text: t(k) })))),
+          h('a', { class: 'fp-more', href: `/${state.locale === 'ar' ? 'ar' : 'en'}/clipping-campaigns`, text: t('clipGuide') })))),
     priceList(),
-    h('section', { class: 'lp-faq' }, h('h2', { text: t('faqTitle') }),
-      h('div', { class: 'faq' }, ['faq7', 'faq1', 'faq2', 'faq3', 'faq5', 'faq4'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) })), h('p', { text: t(k + 'a') }))))),
-    h('section', { class: 'lp-end' }, h('div', {}, h('h2', { text: t('lpEnd') }), h('p', { class: 'lp-sub', text: t('lpEndSub') }), heroTry()), signin)));
+    h('section', { class: 'fp-sec', id: 'questions' }, h('h2', { text: t('faqTitle') }),
+      h('div', { class: 'fp-faq' }, ['faq7', 'faq1', 'faq2', 'faq3', 'faq5', 'faq4'].map((k) => h('details', { class: 'card' }, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
+    h('section', { class: 'fp-end' }, h('div', { class: 'card jewel fp-last' }, h('h2', { text: t('lpEnd') }), h('p', { text: t('lpEndSub') }), heroTry()), signin)));
 }
 
 // ---- Trying the site without signing in: one real video, up to two reels ----
@@ -539,7 +574,7 @@ async function renderTry() {
   }
   const watching = [...$app.querySelectorAll('video')].some((v) => !v.paused);
   if (!(watching && state.pollTimer)) {
-    show(h('div', { class: 'landing lux try' }, body));
+    show(h('div', { class: 'landing try' }, body));
   }
   clearTimeout(state.pollTimer);
   state.pollTimer = busy ? setTimeout(() => location.hash === '#/try' && renderTry().catch(fail), 4000) : null;
@@ -602,22 +637,22 @@ function tryForm(source, refused) {
 
 const PRICE_HOURS = [5, 10, 15, 20, 25, 35, 45, 60, 80, 100, 150, 200, 300, 400];
 
-/** Every price and its main limits, before anyone signs in. */
+/** Every price and its main limits, before anyone signs in: say how much video you have, or press a plan. */
 function priceList() {
   if (!state.prices) return null;
-  const row = (name, limits, price) => h('div', { class: 'price-row' }, h('h3', { text: name }), limits.map((k) => h('p', { text: t(k) })),
-    h('div', { class: 'price' }, h('b', { class: 'ltr', text: `$${price}` }), h('span', { text: t('perMonth') })));
-  const paid = [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']]
-    .map(([tier, k]) => ({ tier, el: row(t(PAID_PLANS[tier]), [`${k}1`, `${k}2`], state.prices[tier]) }));
-  return h('section', { id: 'prices', class: 'lp-prices' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'lp-sub', text: t('plansSub') }),
-    state.planHours ? planFinder(paid) : null,
-    h('div', { class: 'price-list' }, row(t('planFreeName'), ['pf1', 'pf2'], 0), paid.map((p) => p.el)));
+  const paid = [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']].map(([tier, k]) => ({ tier, k, el: null }));
+  const price = (n) => h('span', { class: 'price' }, h('b', { class: 'ltr', text: `$${n}` }), h('span', { text: t('perMonth') }));
+  const words = (k) => [h('strong', { text: k.name }), ...k.limits.map((l) => h('span', { text: t(l) }))];
+  const find = state.planHours ? planFinder(paid) : null;
+  paid.forEach((p) => { p.el = h('button', { class: 'card fp-plan', type: 'button', onclick: () => find?.go(p.tier) }, ...words({ name: t(PAID_PLANS[p.tier]), limits: [`${p.k}1`, `${p.k}2`] }), price(state.prices[p.tier])); });
+  find?.draw();
+  return h('section', { id: 'prices', class: 'fp-sec' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'fp-sub', text: t('plansSub') }),
+    h('div', { class: 'fp-prices' }, find?.el, h('div', { class: 'fp-plans' }, h('div', { class: 'card fp-plan free' }, ...words({ name: t('planFreeName'), limits: ['pf1', 'pf2'] }), price(0)), paid.map((p) => p.el))));
 }
 
-/** Say how much video you have; the smallest plan that covers it lights up in the list. */
+/** The slider: the smallest plan that covers the hours picked lights up in the list. */
 function planFinder(paid) {
-  const hours = h('output', { class: 'ltr', for: 'plan-hours' });
-  const name = h('b'), price = h('span', { class: 'ltr' });
+  const hours = h('output', { class: 'ltr', for: 'plan-hours' }), name = h('h3'), price = h('b', { class: 'ltr' });
   const slider = h('input', { id: 'plan-hours', type: 'range', min: 0, max: PRICE_HOURS.length - 1, step: 1, value: 2 });
   const draw = () => {
     const need = PRICE_HOURS[Number(slider.value)];
@@ -627,12 +662,12 @@ function planFinder(paid) {
     price.textContent = `$${state.prices[fit.tier]}`;
     slider.style.setProperty('--at', `${(Number(slider.value) / (PRICE_HOURS.length - 1)) * 100}%`);
     slider.setAttribute('aria-valuetext', `${need}, ${name.textContent}, ${price.textContent}`);
-    paid.forEach((p) => p.el.classList.toggle('fit', p === fit));
+    paid.forEach((p) => { p.el.classList.toggle('fit', p === fit); p.el.setAttribute('aria-pressed', String(p === fit)); });
   };
   slider.addEventListener('input', draw);
-  draw();
-  return h('div', { class: 'plan-find' }, h('label', { for: 'plan-hours', text: t('planFind') }), hours, slider,
-    h('p', {}, h('span', { text: t('planFits') }), name, price));
+  const go = (tier) => { const i = PRICE_HOURS.findLastIndex((n) => n <= state.planHours[tier]); slider.value = String(i); draw(); };
+  return { draw, go, el: h('div', { class: 'card jewel fp-pickplan' }, h('label', { for: 'plan-hours', text: t('planFind') }), hours, slider,
+    h('p', { text: t('planFits') }), name, h('div', { class: 'price' }, price, h('span', { text: t('perMonth') })), h('a', { class: 'btn lg', href: '#/login', text: t('getStarted') })) };
 }
 
 function loadScript(src) {
@@ -743,8 +778,21 @@ function projectCard(p) {
       statusBadge(p.status), h('span', { text: p.status === 'completed' ? (p.purpose === 'text' && !p.clip_count ? '📝' : '🎬') : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
     h('div', { class: 'project-body' },
       h('h3', { text: p.title }),
-      h('div', { class: 'meta' }, h('span', { text: `${p.clip_count} ${t('clips')}` }), h('span', { text: fmtDate(p.updated_at || p.created_at) })),
+      h('div', { class: 'meta' }, h('span', { text: t('reelsN').replace('{n}', p.clip_count) }), h('span', { text: fmtDate(p.updated_at || p.created_at) })),
       h('span', { class: 'card-open', text: t('openProject') })));
+}
+
+/** A project with the user's own default settings; returns its id. */
+async function createProject(title) {
+  const d = loadDefaults();
+  const settings = { outputLanguage: state.locale };
+  for (const k of ['minDuration', 'maxDuration', 'targetCount']) if (Number.isInteger(d[k])) settings[k] = d[k];
+  for (const k of ['aspectRatio', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'quality']) if (typeof d[k] === 'string') settings[k] = d[k];
+  for (const k of ['captions', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
+  settings.tighten = d.tighten !== false;
+  settings.captionStyle = d.captionStyle ?? 'highlight';
+  settings.logo = d.logo ?? (state.user?.hasLogo ? 'tr' : 'off');
+  return (await api('/api/projects', { method: 'POST', body: { title, settings } })).project.id;
 }
 
 function newProjectCard() {
@@ -752,16 +800,7 @@ function newProjectCard() {
   const create = async () => {
     if (!title.value.trim()) return flagEmpty(title);
     try {
-      const d = loadDefaults();
-      const settings = { outputLanguage: state.locale };
-      for (const k of ['minDuration', 'maxDuration', 'targetCount']) if (Number.isInteger(d[k])) settings[k] = d[k];
-      for (const k of ['aspectRatio', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'quality']) if (typeof d[k] === 'string') settings[k] = d[k];
-      for (const k of ['captions', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
-      settings.tighten = d.tighten !== false;
-      settings.captionStyle = d.captionStyle ?? 'highlight';
-      settings.logo = d.logo ?? (state.user?.hasLogo ? 'tr' : 'off');
-      const { project } = await api('/api/projects', { method: 'POST', body: { title: title.value.trim(), settings } });
-      location.hash = `#/p/${project.id}`;
+      location.hash = `#/p/${await createProject(title.value.trim())}`;
     } catch (e) { fail(e); }
   };
   title.addEventListener('keydown', (ev) => ev.key === 'Enter' && create());
@@ -771,76 +810,132 @@ function newProjectCard() {
     h('div', { class: 'new-project' }, title, h('button', { class: 'btn', text: `＋ ${t('createProject')}`, onclick: create })));
 }
 
-/** The strongest opening the user has so far, with its reel's cover: the hook is what the site is for, so it leads. */
-function bestHookCard(c) {
-  const power = Math.round(Number(c.hook_score ?? c.score) || 0);
-  return h('a', { class: `best-hook${c.cover_aspect ? '' : ' plain'}`, href: `#/p/${c.project_id}` },
-    c.cover_aspect ? h('div', { class: 'best-cover' }, h('img', { src: coverUrl(c.project_id, c.id, c.cover_aspect), alt: '', decoding: 'async',
-      onerror: (ev) => { ev.target.closest('.best-hook').classList.add('plain'); ev.target.parentElement.remove(); } }), h('span', { class: 'best-play', 'aria-hidden': 'true' }, icon('play'))) : null,
-    h('div', { class: 'best-copy' },
-      h('span', { class: 'best-tag', text: t('bestHook') }),
-      h('h2', { dir: 'auto', text: c.hook_text || c.title || '' }),
-      h('div', { class: 'best-power' },
-        h('b', { class: 'ltr', text: power }), h('div', {}, h('span', { text: t('hookPower') }), h('div', { class: 'gauge', 'aria-hidden': 'true' }, Array.from({ length: 24 }, (_, i) => h('i', { class: i < Math.round(power / 100 * 24) ? 'on' : '' }))))),
-      h('span', { class: 'card-open', text: t('openProject') })));
+// The home page is one set of cards; each design places them in its own order (--areas in skins.css).
+const cardHead = (title, href, more) => h('header', {}, h('h2', { text: title }), href ? h('a', { href, text: more }) : null);
+const smallEmpty = (text, href, label) => h('div', { class: 'small-empty' }, h('p', { text }), href ? h('a', { class: 'btn secondary sm', href, text: label }) : null);
+
+/** Give a video from the home page: it opens a project with the file or the link already in place. */
+function newVideoCard() {
+  const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
+  const link = h('input', { type: 'url', class: 'ltr', placeholder: t('fpLink'), 'aria-label': t('sourceUrl') });
+  let going = false;
+  const start = async (given) => {
+    if (going) return;
+    going = true;
+    try {
+      const id = await createProject((given.file?.name.replace(/\.[^.]+$/, '') || `${t('dockNew')} ${fmtDate(Date.now())}`).slice(0, 200));
+      state.incoming = { id, ...given };
+      location.hash = `#/p/${id}`;
+    } catch (e) { going = false; fail(e); }
+  };
+  file.addEventListener('change', () => file.files[0] && start({ file: file.files[0] }));
+  const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } },
+    ondragover: (ev) => { ev.preventDefault(); drop.classList.add('drag'); }, ondragleave: (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); },
+    ondrop: (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files[0]) start({ file: ev.dataTransfer.files[0] }); } },
+    h('span', { class: 'round big', 'aria-hidden': 'true' }, icon('upload')), h('strong', { text: t('dropTitle') }), h('small', { text: t('dropHint') }));
+  return h('section', { class: 'card new' }, cardHead(t('dockNew')), drop, file,
+    h('form', { class: 'paste', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = link.value.trim(); if (!url) return flagEmpty(link); start({ link: url }); } },
+      icon('link'), link, h('button', { class: 'btn sm', type: 'submit', text: t('pasteGo') })));
 }
 
-/** The last seven days, today in ink, each day marked by how many projects moved; under it, the latest ones. */
+/** The project that matters now: the one being worked on, else the one with the strongest opening, else the last touched. */
+function leadCard(p, best) {
+  if (!p) return h('section', { class: 'card jewel lead' }, h('div', { class: 'lt' }, h('h2', { text: t('noProjects') }), h('ol', { class: 'lead-how' }, [1, 2, 3].map((n) => h('li', {}, h('i', { text: String(n) }), h('span', { text: t(`step${n}`) })))),
+    h('div', { class: 'acts' }, h('a', { class: 'btn', href: '#/new', text: t('dockNew') }))));
+  const at = p.status === 'completed' ? STAGES.length : STAGES.findIndex(([, list]) => list.includes(p.status));
+  const top = best?.project_id === p.id ? best : null;
+  const power = top && (top.hook_score ?? top.score) != null ? Math.round(Number(top.hook_score ?? top.score)) : null;
+  return h('section', { class: 'card jewel lead' }, h('div', { class: 'lt' },
+    h('span', { class: 'chip' }, h('i', { 'aria-hidden': 'true' }), t(`status_${p.status}`)),
+    h('h2', { dir: 'auto', text: p.title }),
+    h('p', { class: 'facts' }, p.duration ? h('span', { title: t('duration') === 'duration' ? '' : t('duration') }, icon('clock'), h('span', { class: 'ltr', text: fmtTime(p.duration) })) : null,
+      p.clip_count ? h('span', {}, icon('film'), t('reelsN').replace('{n}', p.clip_count)) : null),
+    top ? h('p', { class: 'said' }, h('span', { text: `${t('bestHook')}: ` }), h('b', { dir: 'auto', text: top.hook_text || top.title || '' })) : null,
+    at < 0 ? h('p', { class: 'said', text: p.status === 'draft' ? t('draftHint') : '' })
+      : h('ol', { class: 'stages' }, STAGES.map(([key], i) => h('li', { class: i < at ? 'd' : i === at ? 'c' : '' }, h('i', {}, i < at ? icon('check') : null), h('span', { text: t(`stage_${key}`) })))),
+    h('div', { class: 'acts' }, h('a', { class: 'btn', href: `#/p/${p.id}`, text: t('openProject') }), h('a', { class: 'btn ghost', href: '#/projects', text: t('viewAll') }))),
+  power == null ? null : gauge(power / 100, String(power), t('hookPower')));
+}
+
+/** A line through real counts; nothing is drawn when there is not enough to show. */
+function spark(values) {
+  const max = Math.max(...values), min = Math.min(...values);
+  if (values.length < 3 || max === min) return null;
+  return draw(`<svg class="spark" viewBox="0 0 80 27" preserveAspectRatio="none" aria-hidden="true"><polyline points="${values.map((v, i) => `${(i * 78 / (values.length - 1) + 1).toFixed(1)},${(25 - 22 * (v - min) / (max - min)).toFixed(1)}`).join(' ')}"/></svg>`);
+}
+
+/** What is left of the plan; an account without limits sees how many of its reels are ready. */
+function usageCard(ready, total) {
+  const l = state.user.limits ?? {}, one = (n) => String(Math.round(n * 10) / 10);
+  const [title, used, of, note] = state.user.isOwner || (l.monthlyMinutes == null && l.dailyProcessing == null) ? [t('useReels'), ready, total, t('useReady')]
+    : l.monthlyMinutes != null ? [t('useHours'), l.minutesUsed / 60, l.monthlyMinutes / 60, t('monthLeft').replace('{m}', String(Math.max(0, l.monthlyMinutes - l.minutesUsed)))]
+    : [t('useToday'), l.usedToday, l.dailyProcessing, allowance()?.querySelector('span')?.textContent ?? ''];
+  return h('section', { class: 'card use' }, cardHead(title, '#/plans', t('navPlans')), gauge(of ? used / of : 0, one(used), t('ofN').replace('{n}', one(of))), h('p', { class: 'use-note', text: note }));
+}
+
+/** The last seven days: how many projects moved on each. */
 function weekCard(projects) {
-  const day = (d) => new Date(d).toDateString();
-  const perDay = projects.reduce((m, p) => m.set(day(p.updated_at || p.created_at), (m.get(day(p.updated_at || p.created_at)) || 0) + 1), new Map());
-  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
-  return h('section', { class: 'week' },
-    h('div', { class: 'week-head' }, h('h2', { text: t('yourWeek') }), h('span', { text: new Date().toLocaleDateString(state.locale, { month: 'long', year: 'numeric' }) })),
-    h('ol', { class: 'week-days' }, days.map((d, i) => {
-      const n = perDay.get(d.toDateString()) || 0;
-      return h('li', { class: `${i === 6 ? 'now' : ''}${n ? ' has' : ''}`, title: `${n} ${t('kpiProjects')}` },
-        h('small', { text: d.toLocaleDateString(state.locale, { weekday: 'short' }) }), h('b', { text: d.toLocaleDateString(state.locale, { day: 'numeric' }).replace(/[^\p{N}]/gu, '') }), h('i', { 'aria-hidden': 'true' }));
-    })),
-    h('div', { class: 'week-list' }, projects.slice(0, 3).map((p) => h('a', { href: `#/p/${p.id}` }, h('b', { text: p.title }), statusBadge(p.status)))));
+  const key = (d) => new Date(d).toDateString();
+  const perDay = projects.reduce((m, p) => m.set(key(p.updated_at || p.created_at), (m.get(key(p.updated_at || p.created_at)) || 0) + 1), new Map());
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return [d, perDay.get(d.toDateString()) || 0]; });
+  const top = Math.max(1, ...days.map(([, n]) => n));
+  return h('section', { class: 'card wk' }, h('header', {}, h('h2', { text: t('yourWeek') }), h('span', { class: 'chip', text: `${days.reduce((n, d) => n + d[1], 0)} ${t('kpiProjects')}` })),
+    h('ol', { class: 'week' }, days.map(([d, n], i) => h('li', { class: i === 6 ? 'now' : '' }, h('span', { class: 'bar' }, h('i', { style: `height:${n ? Math.max(14, n / top * 100) : 5}%` })), h('b', { text: String(n) }),
+      h('small', { text: d.toLocaleDateString(state.locale, { weekday: 'short' }).replace(/^ال/, '') })))));
+}
+
+function readyReels(clips) {
+  return h('section', { class: 'card rl' }, cardHead(t('reelsTitle'), clips.length ? '#/clips' : null, t('viewAll')),
+    clips.length ? h('div', { class: 'reel-row' }, clips.slice(0, 4).map((c) => {
+      const cover = c.renders.find((r) => r.cover && r.aspectRatio === '9:16') ?? c.renders.find((r) => r.cover), file = c.renders[0], words = c.hook_text || c.title || '';
+      return h('article', {}, h('a', { class: `ph${cover ? '' : ' plain'}`, href: `#/p/${c.project_id}`, 'aria-label': words },
+        cover ? h('img', { src: coverUrl(c.project_id, c.id, cover.aspectRatio), alt: '', loading: 'lazy', decoding: 'async', onerror: (ev) => { ev.target.parentElement.classList.add('plain'); ev.target.remove(); } }) : null,
+        c.score == null ? null : h('span', { class: 'sc ltr', text: String(Math.round(Number(c.score))) }), h('span', { class: 'cap', dir: 'auto', text: words })),
+      h('p', {}, h('span', { class: 'ltr', text: fmtTime(Number(c.end_time) - Number(c.start_time)) }),
+        file ? h('a', { class: 'round', href: `/api/projects/${c.project_id}/clips/${c.id}/download?aspectRatio=${encodeURIComponent(file.aspectRatio)}`, 'aria-label': `${t('downloadReel')}: ${words}` }, icon('download')) : null));
+    })) : smallEmpty(t('noClipsYet')));
 }
 
 async function renderHome() {
-  const [{ projects: recent, counts, totalClips }, { best }] = await Promise.all([api('/api/projects?limit=20'), api('/api/clips?limit=1')]);
-  const projects = recent.slice(0, 6);
+  const none = (k) => () => ({ [k]: [] });
+  const [{ projects: recent, counts, totalClips }, { clips, best, ready }, { campaigns }, { projects: texts }] = await Promise.all([
+    api('/api/projects?limit=20'), api('/api/clips?limit=4'), api('/api/campaigns?limit=3').catch(none('campaigns')), api('/api/projects?limit=2&purpose=text').catch(none('projects'))]);
   const [busy, failed] = await Promise.all([
     counts.busy ? api('/api/projects?status=busy&limit=10').then((r) => r.projects) : [],
     counts.failed ? api('/api/projects?status=failed&limit=1').then((r) => r.projects) : [],
   ]);
-  const done = counts.completed;
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('goodMorning') : hour < 18 ? t('goodAfternoon') : t('goodEvening');
+  const reelProjects = recent.filter((p) => p.purpose !== 'text');
+  const lead = busy[0] ?? reelProjects.find((p) => p.id === best?.project_id) ?? reelProjects[0];
+  const made = reelProjects.slice(0, 8).reverse();
 
   show(
-    h('div', { class: 'hero-banner' },
-      h('div', {},
-        h('h1', {}, `${greet}${/^ar/.test(state.locale) ? '،' : ','} `, h('span', { text: state.user.displayName })),
-        h('p', { text: t('homeSub') }))),
-    allowance(),
-    h('div', { id: 'quick-create' }, newProjectCard()),
-    h('a', { class: 'tool-strip', href: '#/text' }, h('span', { class: 'section-icon', text: '📝' }), h('span', {}, h('b', { text: t('txHome') }), h('small', { text: t('txHomeSub') })), h('span', { class: 'card-open', text: t('txStart') })),
-    best ? h('div', { class: 'today' }, bestHookCard(best), weekCard(recent)) : null,
-    // The clips are what people come for, so they lead; the other three stand beside them.
-    h('div', { class: 'kpis four' },
-      [[totalClips, 'kpiClips', '#/clips'], [counts.all, 'kpiProjects', '#/projects'], [counts.busy, 'kpiBusy', '#/projects?f=busy'], [done, 'kpiDone', '#/projects?f=completed']].map(([n, k, href]) =>
-        h('a', { class: 'kpi', href }, h('b', { text: n }), h('span', { text: t(k) })))),
-    busy.length ? h('div', { class: 'card' },
-      h('div', { class: 'card-title' }, h('h2', { text: `⏳ ${t('nowProcessing')}` })),
-      h('div', { class: 'activity' }, busy.map((p) => h('a', { class: 'activity-row', href: `#/p/${p.id}` },
-        h('span', { class: 'dot pulse' }), h('b', { text: p.title }), h('span', { class: 'grow' }), statusBadge(p.status))))) : null,
-    failed.length ? h('div', { class: 'alert', style: 'margin-bottom:16px' },
+    h('div', { class: 'hello' },
+      h('div', {}, h('h1', {}, `${greet}${/^ar/.test(state.locale) ? '،' : ','} `, h('span', { text: state.user.displayName })), h('p', { text: t('homeSub') })),
+      allowance(), h('a', { class: 'btn', href: '#/new' }, icon('plus'), h('span', { text: t('dockNew') }))),
+    failed.length ? h('div', { class: 'alert' },
       h('span', { text: `⚠️ ${t('someFailed')} ` }),
-      h('button', { class: 'btn ghost sm', type: 'button', text: `✨ ${t('askWhy')}`, onclick: () => openAssistant(t('whyFailedPrompt').replace('{title}', failed[0].title)) })) : null,
+      h('button', { class: 'btn ghost sm', type: 'button', text: t('askWhy'), onclick: () => openAssistant(t('whyFailedPrompt').replace('{title}', failed[0].title)) })) : null,
+    h('div', { class: 'home' },
+      leadCard(lead, best), newVideoCard(),
+      h('div', { class: 'kpis' }, [[totalClips, 'kpiClips', '#/clips', 'film', made.map((p) => p.clip_count)], [counts.all, 'kpiProjects', '#/projects', 'folder', []], [counts.busy, 'kpiBusy', '#/projects?f=busy', 'clock', []], [counts.completed, 'kpiDone', '#/projects?f=completed', 'check', []]].map(([n, k, href, ic, line], i) =>
+        h('a', { class: `card kpi k${i}`, href }, h('span', { class: 'lb' }, icon(ic), h('span', { text: t(k) })), h('b', { text: n }), spark(line)))),
+      readyReels(clips), weekCard(recent), usageCard(ready, totalClips),
+      h('section', { class: 'card cm' }, cardHead(t('navCampaigns'), campaigns.length ? '#/campaigns' : null, t('viewAll')),
+        campaigns.length ? h('ul', { class: 'lines' }, campaigns.map((c) => h('li', {}, icon('target'), h('a', { href: `#/campaigns/${c.id}` }, h('b', { dir: 'auto', text: c.name }), h('small', { text: `${c.project_count} ${t('campProjects')}` })))))
+          : smallEmpty(t('campaignsEmpty'), '#/campaigns/new', t('campNew'))),
+      h('section', { class: 'card tx' }, cardHead(t('navText'), texts.length ? '#/text' : null, t('viewAll')),
+        texts.length ? h('ul', { class: 'lines' }, texts.map((p) => h('li', {}, icon('text'), h('a', { href: `#/t/${p.id}` }, h('b', { dir: 'auto', text: p.title }), h('small', { text: t(`status_${p.status}`) })))))
+          : smallEmpty(t('txHomeSub'), '#/text', t('txStart')))),
     h('section', { class: 'home-block' },
       h('div', { class: 'card-title' }, h('h2', { text: t('recentProjects') }), h('a', { class: 'btn ghost sm', href: '#/projects', text: t('viewAll') })),
-      projects.length ? h('div', { class: 'projects' }, projects.slice(0, 6).map(projectCard))
-        : h('div', { class: 'empty' }, h('p', { text: t('noProjects') }))),
+      recent.length ? h('div', { class: 'projects' }, recent.slice(0, 6).map(projectCard)) : h('div', { class: 'empty' }, h('p', { text: t('noProjects') }))),
     h('section', { class: 'home-block' },
       h('div', { class: 'card-title' }, h('h2', { text: t('tipsTitle') })),
       h('ul', { class: 'tips' }, ['tip1', 'tip2', 'tip3', 'tip4'].map((k) => h('li', { text: t(k) })))));
 }
 
-/** Every reel from every project in one place (opened from the dashboard's "clips found" card). */
 async function renderAllClips() {
   const first = await api('/api/clips?limit=20');
   const { clips } = first;
@@ -1101,7 +1196,7 @@ async function renderCampaignEditor(id) {
   const terms = h('textarea', { dir: 'auto', rows: '10', class: 'prose', placeholder: t('campRulesPh'), 'aria-label': t('campRules') });
   terms.value = c.rules_text || '';
 
-  const save = h('button', { class: 'btn lg', type: 'button', text: `✨ ${t('campSaveAnalyze')}`, onclick: async () => {
+  const save = h('button', { class: 'btn lg', type: 'button', text: t('campSaveAnalyze'), onclick: async () => {
     if (!name.value.trim()) return flagEmpty(name);
     const links = [...new Set(sources.value.split(/\s+/).map((l) => l.trim()).filter(Boolean))];
     const bad = links.filter((l) => !MEDIA_LINK_RE.test(l));
@@ -1131,7 +1226,7 @@ async function renderCampaignEditor(id) {
     step(3, t('campTerms'), t('campTermsHelp'),
       terms,
       h('div', { class: 'row' }, docButton((r) => { terms.value = [terms.value.trim(), r.text].filter(Boolean).join('\n\n'); addLinks(r.links); }))),
-    h('div', { class: 'card ai-note' }, h('span', { text: '✨' }), h('p', { text: t('campAiNote') })),
+    h('div', { class: 'card ai-note' }, h('span', { text: 'ℹ️' }), h('p', { text: t('campAiNote') })),
     h('div', { class: 'row', style: 'justify-content:center' }, save)));
 }
 
@@ -1484,6 +1579,12 @@ async function renderProject(id) {
   const setMode = (m) => { mode = m; tabLink.className = m === 'link' ? 'on' : ''; tabFile.className = m === 'file' ? 'on' : ''; linkPane.hidden = m !== 'link'; filePane.hidden = m !== 'file'; };
   tabLink.onclick = () => setMode('link'); tabFile.onclick = () => setMode('file');
   setMode(mode);
+  if (state.incoming?.id === id) { // the file or link given on the home page
+    const { file, link } = state.incoming;
+    state.incoming = null;
+    if (file) { const box = new DataTransfer(); box.items.add(file); fileInput.files = box.files; pickFile(fileInput.files); setMode('file'); }
+    else { urlInput.value = link; setMode('link'); urlInput.dispatchEvent(new Event('input')); urlCheck.run(); }
+  }
 
   const uploadNote = h('small', { class: 'faint' });
   const saveAndStart = h('button', { class: 'btn', style: 'width:100%', disabled: busy, text: `▶ ${source ? t('saveAndRestart') : t('saveAndStart')}`, onclick: async () => {
@@ -1722,7 +1823,7 @@ async function renderProject(id) {
   // More reels from the same video: new moments only, the ones already made stay.
   const moreCount = h('select', { 'aria-label': t('moreCount') }, [3, 5, 8, 10].map((n) => h('option', { value: String(n), text: String(n), selected: n === 5 })));
   const moreBar = clips.length && !busy ? h('div', { class: 'more-bar' },
-    h('div', {}, h('b', { text: `✨ ${t('moreTitle')}` }), h('small', { class: 'muted', text: t('moreSub') })),
+    h('div', {}, h('b', { text: `＋ ${t('moreTitle')}` }), h('small', { class: 'muted', text: t('moreSub') })),
     h('div', { class: 'row' }, moreCount,
       h('button', { class: 'btn sm', type: 'button', text: t('moreBtn'), onclick: async (ev) => {
         const btn = ev.currentTarget; btn.disabled = true;
@@ -2503,9 +2604,6 @@ function renderSettings() {
   const capStyle = captionStylePicker(d.captionFont, d.captionColor, d.captionStyle ?? 'highlight');
   const autoExport = h('input', { type: 'checkbox', id: 'def-auto', checked: d.autoExport !== false });
   const tighten = h('input', { type: 'checkbox', id: 'def-tighten', checked: d.tighten !== false });
-  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-  const seg = (current, options, onPick) => h('div', { class: 'segmented' }, options.map(([v, label]) =>
-    h('button', { type: 'button', class: v === current ? 'on' : '', text: label, onclick: () => onPick(v) })));
   const lang = h('select', {}, Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: code === state.locale })));
   lang.addEventListener('change', () => { const sel = document.getElementById('locale-select'); sel.value = lang.value; sel.dispatchEvent(new Event('change')); });
 
@@ -2522,13 +2620,7 @@ function renderSettings() {
         h('button', { class: 'btn ghost', type: 'button', style: 'margin-top:16px', text: t('signOut'), onclick: () => document.getElementById('logout-btn').click() })),
       h('div', { class: 'card' },
         h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎨' }), h('h2', { text: t('appearance') }))),
-        h('label', { class: 'field' }, h('span', { text: t('themeLabel') }),
-          seg(theme, [['dark', `🌙 ${t('themeDark')}`], ['light', `☀️ ${t('themeLight')}`]], (v) => {
-            document.documentElement.dataset.theme = v; localStorage.setItem('clipora.theme', v); themeSwitch(); renderSettings(); })),
-        h('div', { class: 'field', style: 'margin-top:14px', role: 'group', 'aria-labelledby': 'palette-label' }, h('span', { id: 'palette-label', text: t('paletteLabel') }),
-          h('div', { class: 'palettes' }, Object.entries(PALETTES).map(([key, [bg, acc]]) => h('button', {
-            type: 'button', class: 'palette', 'aria-pressed': String(currentPalette() === key), style: `--sw-bg:${bg};--sw-acc:${acc}`,
-            onclick: () => { setPalette(key); themeSwitch(); renderSettings(); } }, h('span', { class: 'sw', 'aria-hidden': 'true' }), h('span', { text: t('palette_' + key) }))))),
+        h('div', { class: 'field', role: 'group', 'aria-label': t('skinLabel') }, h('span', { text: t('skinLabel') }), skinChoices()),
         h('label', { class: 'field', style: 'margin-top:14px' }, h('span', { text: t('interfaceLanguage') }), lang),
         h('label', { class: 'check', for: 'dhikr-on', style: 'margin-top:16px' },
           h('input', { type: 'checkbox', id: 'dhikr-on', checked: dhikrOn(), onchange: (ev) => localStorage.setItem('clipora.dhikr', ev.target.checked ? 'on' : 'off') }),
@@ -2715,7 +2807,9 @@ async function showRoute() {
     if (hash === '#/plans') return renderPlans();
     const m = hash.match(/^#\/p\/([0-9a-f-]{36})$/i);
     if (m) return await renderProject(m[1]);
-    return await renderHome();
+    await renderHome();
+    if (hash === '#/new') { const el = document.querySelector('.new'); el?.scrollIntoView({ block: 'center' }); el?.querySelector('.dropzone').focus({ preventScroll: true }); }
+    return;
   } catch (e) {
     if (e.status === 401) { state.user = null; renderNav(); return renderLanding(); }
     if (e.status === 402) { state.user = (await api('/api/me').catch(() => ({ user: null }))).user; renderNav(); return state.user ? renderTrialEnded() : renderLanding(); }
@@ -2828,13 +2922,6 @@ async function boot(asked) {
   refreshOwnerBadges();
 }
 
-/** The sun-and-moon switch in the top bar follows the theme, wherever it was changed. */
-function themeSwitch() {
-  const b = document.getElementById('theme-btn');
-  b.setAttribute('aria-checked', String(document.documentElement.dataset.theme !== 'light'));
-  b.setAttribute('aria-label', t('themeDark')); b.title = t('themeLabel');
-}
-
 async function init() {
   const me = api('/api/me').catch(() => null); // asked for at the same time as the words, not after them
   await loadWords(state.locale);
@@ -2850,12 +2937,13 @@ async function init() {
     route();
     if (!document.getElementById('assistant-drawer').hidden) openAssistant();
   });
-  document.getElementById('theme-btn').addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('clipora.theme', next);
-    themeSwitch();
+  tintBrowser();
+  document.getElementById('skin-btn').addEventListener('click', () => skinPicker(document.getElementById('skin-picker').hidden));
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#skin-picker, #skin-btn') && !document.getElementById('skin-picker').hidden) skinPicker(false);
+    if (!e.target.closest('#sidebar')) document.getElementById('sidebar').classList.remove('open');
   });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('skin-picker').hidden) { skinPicker(false); document.getElementById('skin-btn').focus(); } });
   document.getElementById('logout-btn').addEventListener('click', async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
     state.user = null;

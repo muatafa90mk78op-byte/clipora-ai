@@ -54,8 +54,8 @@ async function captureScreens(browser) {
 
   await open('#/p/' + done.id);
   await shoot('analysis', 'done.png', '.project-center > .card', 0);
-  await shoot('ranked', 'done.png', '.project-center > .card', 1, ([x, y]) => [x + 24, y + 183, 606, 200]);
-  await shoot('download', 'done.png', '.project-center > .card', 1, ([x, y]) => [x + 24, y + 407, 606, 420]);
+  await shoot('ranked', 'done.png', '.project-center > .card', 1, ([x, y]) => [x + 8, y + 205, 640, 180]);
+  await shoot('download', 'done.png', '.project-center > .card', 1, ([x, y]) => [x + 8, y + 422, 640, 440]);
   // The colored room is a fixed layer: a window as tall as the page lets it light all of it.
   await p.setViewportSize({ width: 1440, height: await p.evaluate(() => document.documentElement.scrollHeight) }); await p.waitForTimeout(700);
   await p.screenshot({ path: path.join(WORK, 'done.png'), fullPage: true });

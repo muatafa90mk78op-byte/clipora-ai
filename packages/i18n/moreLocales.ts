@@ -81,9 +81,6 @@ signedInWithCode|Entraste con un código de acceso|Connecté avec un code d’ac
 settingsSub|Tu cuenta, el aspecto del sitio y los ajustes de tus clips.|Votre compte, l’apparence du site et les réglages par défaut des clips.|Dein Konto, das Aussehen der Seite und die Standardwerte für Clips.|Hesabın, sitenin görünümü ve varsayılan klip ayarları.
 accountTitle|Cuenta|Compte|Konto|Hesap
 appearance|Apariencia|Apparence|Aussehen|Görünüm
-themeLabel|Tema|Thème|Design|Tema
-themeDark|Oscuro|Sombre|Dunkel|Koyu
-themeLight|Claro|Clair|Hell|Açık
 interfaceLanguage|Idioma del sitio|Langue du site|Sprache der Seite|Site dili
 clipDefaults|Ajustes predeterminados de clips|Réglages par défaut des clips|Standardwerte für Clips|Varsayılan klip ayarları
 clipDefaultsSub|Se aplican a cada proyecto nuevo. Puedes cambiarlos dentro de cada proyecto.|Appliqués à chaque nouveau projet. Vous pouvez les modifier dans chaque projet.|Gelten für jedes neue Projekt. Du kannst sie in jedem Projekt ändern.|Her yeni projeye uygulanır. Her projenin içinde değiştirebilirsin.
@@ -222,7 +219,6 @@ bd_hook|Gancho|Accroche|Einstieg|Giriş
 bd_completeness|Idea completa|Idée complète|Vollständigkeit|Bütünlük
 bd_clarity|Claridad|Clarté|Klarheit|Netlik
 bd_standalone|Valor propio|Autonomie|Eigenständigkeit|Tek başına anlaşılırlık
-themeToggle|Cambiar entre claro y oscuro|Passer du clair au sombre|Zwischen hell und dunkel wechseln|Açık ve koyu arasında geçiş
 ytUpdated|Última actualización|Dernière mise à jour|Zuletzt aktualisiert|Son güncelleme
 ytPaste|Pega aquí el contenido de cookies.txt|Collez ici le contenu de cookies.txt|Inhalt von cookies.txt hier einfügen|cookies.txt içeriğini buraya yapıştır
 ytChooseFile|o elige un archivo cookies.txt|ou choisissez un fichier cookies.txt|oder eine cookies.txt-Datei wählen|ya da bir cookies.txt dosyası seç
