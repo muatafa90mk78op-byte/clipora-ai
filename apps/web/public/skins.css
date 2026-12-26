@@ -394,3 +394,9 @@ body.app-mode .topbar-actions { justify-content: flex-end; }
 @media (max-width: 760px) { body.app-mode .sidebar.open .side-link:not(.tucked) { grid-row: 2; } [dir] body.app-mode .side-link .side-text { width: 100%; text-align: center; flex: none; } }
 @media (min-width: 1101px) { [data-skin=green] .fp-why > div, [data-skin=green] .fp-why > div > .gz { display: contents; } [data-skin=green] .fp-why .hring { width: 124px; } [data-skin=green] .fp-why .segs i { height: 40px; } }
 @media (max-width: 760px) { [dir] body.app-mode .side-link { grid-template-columns: minmax(0, 1fr); padding-inline: 2px; } }
+/* narrow phones, and phones with a large display size */
+@media (max-width: 379px) {
+  body:not(.app-mode) #locale-select { width: 44px; min-width: 0; padding-inline: 5px; }
+  body:not(.app-mode) .topbar-inner { gap: 6px; }
+  [lang^=ar] body.app-mode .side-link .side-text { font-size: 10px; letter-spacing: 0; overflow: visible; text-overflow: clip; }
+}
