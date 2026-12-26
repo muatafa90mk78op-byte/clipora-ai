@@ -377,13 +377,15 @@ async function signinCard() {
   if (cfg.googleClientId) {
     const host = h('div', { class: 'google-host' });
     googleSlot.append(h('div', { class: 'google-box' }, host));
-    loadScript('https://accounts.google.com/gsi/client').then(() => {
+    loadScript('https://accounts.google.com/gsi/client').then(async () => {
+      // The card may not be on the page yet when Google's script comes from the cache: wait for it, or the width reads 0.
+      for (let i = 0; i < 20 && !host.isConnected; i++) await new Promise((r) => setTimeout(r, 50));
       window.google.accounts.id.initialize({
         client_id: cfg.googleClientId, nonce: cfg.nonce,
         callback: async ({ credential }) => { try { await api('/api/auth/google', { method: 'POST', body: { credential } }); await boot(); } catch (e) { fail(e); } },
       });
       // As wide as the card allows (Google caps it at 400px), so it is the first thing people see.
-      const width = Math.max(240, Math.min(400, Math.floor(host.getBoundingClientRect().width || 320)));
+      const width = Math.max(200, Math.min(400, Math.floor(host.getBoundingClientRect().width || Math.min(320, innerWidth - 90))));
       window.google.accounts.id.renderButton(host, { theme: 'filled_blue', size: 'large', shape: 'pill', width, text: 'continue_with', logo_alignment: 'left', locale: state.locale });
     }).catch(() => {});
   }
