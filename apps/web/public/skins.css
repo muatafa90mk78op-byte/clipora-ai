@@ -376,7 +376,7 @@ body .site-footer :is(.site-footer-inner, .footer-faith, .footer-link, strong, s
 
 /* ---------- corrections ---------- */
 .sidebar .side-label, body.app-mode .sidebar .side-label { color: var(--sideink); opacity: .85; }
-[data-skin=wine] body.app-mode .k2 { --tx: #fff4f0; --mut: #ffdcd2; --spk: #ffc2a6; } [data-skin=wine] body.app-mode .k2 .lb span { color: #fff4f0; }
+[data-skin=wine] body.app-mode .k2 { --tx: #fff4f0; --mut: #ffdcd2; --spk: #ffc2a6; } [data-skin=wine] body.app-mode .k2 .lb, [data-skin=wine] body.app-mode .k2 .lb span { color: #fff4f0; }
 [data-skin=black] { --front: "say say say say say say ep ep ep ep ep ep" "say say say say say say reels reels reels reels reels reels" "why why why why why why why why why why why why"; }
 @media (max-width: 1100px) { [data-skin=black] { --front: "say say say say say say say say say say say say" "ep ep ep ep ep ep ep ep ep ep ep ep" "reels reels reels reels reels reels reels reels why why why why"; } }
 :is([data-skin=wine], [data-skin=glass]) #app > :is(.muted, .faint, .empty), :is([data-skin=wine], [data-skin=glass]) .home-block > :is(.muted, .faint, .empty) { width: fit-content; background: var(--panebg); color: var(--tx); border-radius: 16px; padding: 12px 18px; }
@@ -521,3 +521,6 @@ body { overflow-wrap: break-word; }
   .side-text { font-size: 11px !important; }
   .topbar .btn, .topbar select, .topbar .brand { font-size: 15px !important; } .topbar .btn { white-space: nowrap; padding-inline: 10px; }
 }
+/* The framing choices are whole sentences: they get two places in the row. */
+@media (min-width: 900px) { .form-grid.three { grid-auto-flow: dense; } :is(.form-grid.three, .fields) > .field:has(> select.framing) { grid-column: span 2; } }
+.late { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }

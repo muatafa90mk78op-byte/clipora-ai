@@ -264,7 +264,7 @@ function uploadForm(path, body, onProgress, drop) {
     stop = h('button', { class: 'btn secondary upload-stop', type: 'button', text: t('upStop'), onclick: () => x.abort() });
     drop.after(stop);
     drop.inert = true; // another file waits until this one is sent or stopped
-    document.getElementById('toast').hidden = true; // what went wrong with the last file no longer counts
+    $toast.hidden = true; // what went wrong with the last file no longer counts
     x.onabort = () => reject(new Error('UPLOAD_STOPPED'));
     x.open('POST', path); x.responseType = 'json';
     x.upload.onprogress = (e) => { 
@@ -282,8 +282,14 @@ function uploadForm(path, body, onProgress, drop) {
   }).finally(() => { stop.remove(); drop.inert = false; state.upload = null; window.removeEventListener('beforeunload', leaving); });
 }
 
+const $toast = document.getElementById('toast');
+/** An open dialog covers the page, so its messages are shown inside it. */
 function toast(msg, isError = false) {
-  const el = document.getElementById('toast');
+  const el = $toast, dlg = [...document.querySelectorAll('dialog[open]')].at(-1);
+  if (el.parentNode !== (dlg ?? document.body)) {
+    (dlg ?? document.body).append(el);
+    dlg?.addEventListener('close', () => document.body.append(el), { once: true });
+  }
   el.classList.toggle('error', isError);
   el.hidden = false; // shown first: screen readers skip words written into something hidden
   setText(el, msg);
@@ -291,6 +297,43 @@ function toast(msg, isError = false) {
   toast.timer = setTimeout(() => (el.hidden = true), isError ? 9000 : 4500);
 }
 const fail = (e) => { const k = 'err_' + e.message; const v = t(k); if (!state.i18n) return toast(state.locale === 'ar' ? 'ما قدرنا نحمّل الصفحة. استنى دقيقة وحدّثها.' : 'The page could not load. Wait a minute and refresh.', true); if (v === k) console.warn(e.message); toast(errorText(e.message), e.message !== 'UPLOAD_STOPPED'); };
+
+/** Asks again while work runs. A lost connection or a busy server slows it down; it never stops it. */
+function keepAsking(busy, here, draw, ms) {
+  clearTimeout(state.pollTimer);
+  let told = false;
+  const ask = async () => {
+    if (location.hash !== here) return;
+    try { await draw(); } catch (e) {
+      if (location.hash !== here) return;
+      if (e.message !== 'NETWORK' && e.status !== 429 && !(e.status >= 500)) return route();
+      if (!told) fail(e);
+      told = true;
+      state.pollTimer = setTimeout(ask, 5000);
+    }
+  };
+  state.pollTimer = busy ? setTimeout(ask, ms) : null;
+}
+
+/** "clip.mp4 · 3.4 MB" */
+const fileText = (f) => `${f.name} · ${(f.size / 1048576).toFixed(f.size < 10485760 ? 1 : 0)} MB`;
+
+// A download on a bad connection, or when the server says "wait": the reason in words, and the page stays where it is.
+document.addEventListener('click', async (e) => {
+  const link = e.target.closest?.('a[href^="/api/"]');
+  if (!link || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || link.target) return;
+  e.preventDefault();
+  try { await api('/api/me'); location.assign(link.href); } catch (err) { fail(err); }
+});
+
+// A video that did not load is asked for again, a few times and when the connection is back.
+document.addEventListener('error', (e) => {
+  const v = e.target;
+  if (v.tagName !== 'VIDEO' || !$app.contains(v)) return;
+  const n = v.dataset.tries = Number(v.dataset.tries || 0) + 1;
+  if (n <= 3) setTimeout(() => v.isConnected && v.error && v.load(), 4000 * n);
+}, true);
+window.addEventListener('online', () => $app.querySelectorAll('video').forEach((v) => { if (v.error) v.load(); }));
 
 function applyLocale() {
   const cfg = state.i18n.locales[state.locale] || state.i18n.locales.ar;
@@ -701,8 +744,7 @@ async function renderTry() {
     show(h('div', { class: 'landing try' }, body));
   }
   if (made && !busy && state.pollTimer) announce(t('tryReady'));
-  clearTimeout(state.pollTimer);
-  state.pollTimer = busy ? setTimeout(() => location.hash === '#/try' && renderTry().catch(fail), 4000) : null;
+  keepAsking(busy, '#/try', renderTry, 4000);
 }
 
 /** YouTube, Instagram and Facebook usually refuse our server: say so while the link is typed, not after a failed try. */
@@ -721,8 +763,8 @@ function tryForm(source, refused) {
   const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1' });
   const rights = h('input', { type: 'checkbox', id: 'try-rights' });
   const hint = h('small', { text: t('txDropHint') });
-  let picked = null, projectId = null; // one project for the whole form: stopping and starting again must not use up the visitor's tries
-  const take = (f) => { if (!f) return; picked = f; hint.textContent = `${f.name} · ${Math.max(1, Math.round(f.size / 1048576))} MB`; drop.classList.add('picked'); link.value = ''; link.dispatchEvent(new Event('input')); };
+  let picked = null, sent = null, projectId = null; // one project for the whole form: stopping and starting again must not use up the visitor's tries
+  const take = (f) => { if (!f) return; picked = f; hint.textContent = fileText(f); drop.classList.add('picked'); link.value = ''; link.dispatchEvent(new Event('input')); };
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
     h('strong', { class: 'drop-idle', text: t('dropTitle') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), hint,
@@ -745,11 +787,11 @@ function tryForm(source, refused) {
     try {
       projectId ??= (await api('/api/try', { method: 'POST', body: { locale: state.locale } })).projectId;
       if (!state.user) state.user = (await api('/api/me')).user;
-      if (picked) {
+      if (picked && picked === sent) { /* the video is on the server: only the start failed */ } else if (picked) {
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part
         fd.append('file', picked);
-        await uploadForm(`/api/projects/${projectId}/source/upload`, fd, (f, left) => { drop.classList.add('sending'); drop.style.setProperty('--p', `${Math.round(f * 100)}%`); note.textContent = uploadText(f, left); }, drop);
+        await uploadForm(`/api/projects/${projectId}/source/upload`, fd, (f, left) => { drop.classList.add('sending'); drop.style.setProperty('--p', `${Math.round(f * 100)}%`); note.textContent = uploadText(f, left); }, drop); sent = picked;
       } else await api(`/api/projects/${projectId}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
       await api(`/api/projects/${projectId}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       if (location.hash === '#/try') { await renderTry(); scrollTo(0, 0); refocus(); }
@@ -832,7 +874,7 @@ function captionStylePicker(font = 'sans', color = 'white', look = 'plain') {
 }
 
 function framingSelect(value) {
-  return h('select', {}, [['fill', 'framingFill'], ['blur', 'framingBlur'], ['split', 'framingSplit'], ['fit', 'framingFit']]
+  return h('select', { class: 'framing' }, [['fill', 'framingFill'], ['blur', 'framingBlur'], ['split', 'framingSplit'], ['fit', 'framingFit']]
     .map(([v, k]) => h('option', { value: v, text: t(k), selected: (value || 'fill') === v })));
 }
 
@@ -1276,7 +1318,7 @@ async function renderProject(id) {
     h('strong', { class: 'drop-idle', text: t('dropTitle') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), fileLabel,
     h('div', { class: 'drop-bar', 'aria-hidden': 'true' }, h('b')));
   const dropProgress = (f, left) => { drop.classList.toggle('sending', f !== null); drop.style.setProperty('--p', `${Math.round((f ?? 0) * 100)}%`); if (f !== null) uploadNote.textContent = uploadText(f, left); };
-  const pickFile = (f) => { if (!f) return; fileInput.files = f instanceof FileList ? f : fileInput.files; fileLabel.textContent = `${f[0]?.name ?? f.name} · ${((f[0]?.size ?? f.size) / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); };
+  const pickFile = (f) => { if (!f) return; fileInput.files = f instanceof FileList ? f : fileInput.files; fileLabel.textContent = fileText(f[0] ?? f); drop.classList.add('picked'); };
   fileInput.addEventListener('change', () => pickFile(fileInput.files));
   drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('drag'); });
   drop.addEventListener('dragleave', (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); });
@@ -1298,22 +1340,25 @@ async function renderProject(id) {
   } else if (!source) { keepLink(urlInput, id); if (urlInput.value) { setMode('link'); urlInput.dispatchEvent(new Event('input')); } }
 
   const uploadNote = h('small', { class: 'faint' });
+  let sentFile = null;
   const saveAndStart = h('button', { class: 'btn', style: 'width:100%', disabled: busy, text: `▶ ${source ? t('saveAndRestart') : t('saveAndStart')}`, onclick: async () => {
-    if (mode === 'file' && !fileInput.files[0]) { toast(t('txNeedSource'), true); return; }
+    // A file that already went up (only the start failed) is not asked for again.
+    const there = mode === 'file' && (fileInput.files[0] ? fileInput.files[0] === sentFile : source?.provider === 'upload');
+    if (mode === 'file' && !fileInput.files[0] && !there) { toast(t('txNeedSource'), true); return; }
     if (mode === 'link' && !readLink(urlInput)) return;
     if (!numbersOk(minD, maxD, count)) return;
     if (!rights.checked) return askRights(rights);
     saveAndStart.disabled = true;
     try {
       await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: formSettings() } });
-      if (mode === 'file') {
+      if (there) { /* the video is on the server */ } else if (mode === 'file') {
         const maxMb = state.user?.limits?.maxUploadMb;
         if (maxMb && fileInput.files[0].size > maxMb * 1024 * 1024) { toast(errorText('FILE_TOO_LARGE'), true); saveAndStart.disabled = false; return; }
         dropProgress(0);
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part
         fd.append('file', fileInput.files[0]);
-        await uploadForm(`/api/projects/${id}/source/upload`, fd, dropProgress, drop);
+        await uploadForm(`/api/projects/${id}/source/upload`, fd, dropProgress, drop); sentFile = fileInput.files[0];
         uploadNote.textContent = '';
       } else {
         await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url: urlInput.value.trim(), rightsConfirmed: true } });
@@ -1566,8 +1611,7 @@ async function renderProject(id) {
     if (at >= 0) $app.querySelectorAll(stops)[at]?.focus({ preventScroll: true });
   }
 
-  clearTimeout(state.pollTimer);
-  state.pollTimer = busy ? setTimeout(() => location.hash === `#/p/${id}` && renderProject(id).catch(fail), 3000) : null;
+  keepAsking(busy, `#/p/${id}`, () => renderProject(id), 3000);
 }
 
 // ---------------- montage ----------------
@@ -1584,7 +1628,7 @@ async function renderMontage() {
     if (!f) return;
     const long = await videoSeconds(f) > MONTAGE_SECONDS;
     if (long) { picked = null; file.value = ''; drop.classList.remove('picked'); hint.textContent = t('moDropHint'); return toast(errorText('MONTAGE_TOO_LONG'), true); }
-    picked = f; hint.textContent = `${f.name} · ${(f.size / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); link.value = ''; link.dispatchEvent(new Event('input'));
+    picked = f; hint.textContent = fileText(f); drop.classList.add('picked'); link.value = ''; link.dispatchEvent(new Event('input'));
   };
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),

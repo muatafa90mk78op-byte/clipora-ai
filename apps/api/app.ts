@@ -225,6 +225,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     };
     if (err.message in known) return reply.code(known[err.message]).send({ error: err.message });
     const status = (err as { statusCode?: number }).statusCode;
+    if (status === 429 && req.headers['sec-fetch-dest'] === 'document') return reply.code(429).type('text/html; charset=utf-8').send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>قصريل</title><p dir="rtl">طلبات كتيرة بوقت قصير. استنى دقيقة وارجع للصفحة.</p><p dir="ltr">Too many requests in a short time. Wait a minute, then go back.</p><p><a href="/">قصريل · Qasreel</a></p>');
     if (status === 429) return reply.code(429).send({ error: err.message === 'TRY_FULL' ? 'TRY_FULL' : 'RATE_LIMITED' });
     if (status && status < 500) return reply.code(status).send({ error: err.code ?? 'BAD_REQUEST' });
     req.log.error({ err: { message: scrubText(err.message), stack: err.stack && scrubText(err.stack) } }, 'request failed');
