@@ -59,7 +59,7 @@ suite('integration: API + media pipeline', () => {
 
   beforeAll(async () => {
     Object.assign(process.env, {
-      NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN, ACCESS_PASSWORD: 'correct horse battery',
+      NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN, ACCESS_PASSWORD: 'correct horse battery', DORMANT_FEATURES: 'true',
       TIKTOK_CLIENT_KEY: 'tt-key', TIKTOK_CLIENT_SECRET: 'tt-secret',
     });
     pool = new pg.Pool({ connectionString: DB_URL });
@@ -1210,10 +1210,10 @@ suite('integration: API + media pipeline', () => {
       montageDirector: { pick: async (lines: string[]) => { asked.push(lines); return [{ line: 0, words: 'أكبر غلطة', icon: 'cross' }]; } },
       downloadRemote: async () => { throw new Error('not used'); }, maxSourceMinutes: 60, ffmpegPreset: 'ultrafast', renderMaxSide: 640,
     } as any;
-    const make = async (seconds: number) => {
+    const make = async (seconds: number, size = '320x180') => {
       const id = (await app.inject({ method: 'POST', url: '/api/projects', remoteAddress: '10.9.9.9', headers: sam, payload: { title: 'فيديو قصير', settings: { purpose: 'montage', outputLanguage: 'ar', captionStyle: 'highlight' } } })).json().project.id;
       const file = path.join(storageDir, `montage-${seconds}.mp4`);
-      execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `testsrc=s=320x180:r=10:d=${seconds}`, '-f', 'lavfi', '-i', `sine=frequency=440:duration=${seconds}`,
+      execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `testsrc=s=${size}:r=${size === '320x180' ? 10 : 1}:d=${seconds}`, '-f', 'lavfi', '-i', `sine=frequency=440:duration=${seconds}`,
         '-af', "volume=enable='between(t,4,6)':volume=0", '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file]);
       const body = Buffer.concat([Buffer.from('--b\r\nContent-Disposition: form-data; name="rightsConfirmed"\r\n\r\ntrue\r\n--b\r\nContent-Disposition: form-data; name="file"; filename="m.mp4"\r\nContent-Type: video/mp4\r\n\r\n'), await fs.readFile(file), Buffer.from('\r\n--b--\r\n')]);
       expect((await app.inject({ method: 'POST', url: `/api/projects/${id}/source/upload`, payload: body, headers: { ...sam, 'content-type': 'multipart/form-data; boundary=b' } })).statusCode).toBe(200);
@@ -1238,6 +1238,12 @@ suite('integration: API + media pipeline', () => {
     const tooLong = await make(303);
     await run(tooLong, 'ingest').catch(() => {});
     expect((await app.inject({ method: 'GET', url: `/api/projects/${tooLong}`, headers: sam })).json().project.status).toBe('failed');
+
+    // A picture bigger than the server's memory can take is refused before anything opens it.
+    const huge = await make(1, '6000x3400');
+    await run(huge, 'ingest').catch(() => {});
+    const refused = (await app.inject({ method: 'GET', url: `/api/projects/${huge}`, headers: sam })).json();
+    expect([refused.project.status, refused.jobs[0].error_code]).toEqual(['failed', 'VIDEO_TOO_BIG_PICTURE']);
   });
 
   it('writes down a whole video, corrects it, translates it, and cuts a reel out of the text', async () => {

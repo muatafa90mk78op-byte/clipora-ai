@@ -148,6 +148,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const validateMediaUrl = deps.validateMediaUrl ?? validateAndResolveMediaUrl;
   const secureCookies = config.NODE_ENV === 'production';
 
+  // Reels and covers open from the private storage, through signed links: it is the only other place pictures and videos come from.
+  const store = config.S3_ENDPOINT ? new URL(config.S3_ENDPOINT) : null;
+  const storeHost = store ? `${store.protocol}//${config.S3_FORCE_PATH_STYLE ? '' : `${config.S3_BUCKET_PRIVATE}.`}${store.host}` : 'https:';
+
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? false : {
       level: 'info',
@@ -184,7 +188,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (config.NODE_ENV === 'production') reply.header('Strict-Transport-Security', 'max-age=31536000');
     reply.header(
       'Content-Security-Policy',
-      "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob: https:"
+      `default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.googleusercontent.com ${storeHost}; media-src 'self' blob: ${storeHost}`
     );
 
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -1436,12 +1440,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   // ---------- Campaign Mode: saved campaigns, linked social accounts, publishing ----------
-  registerCampaignRoutes(app, { db, requireUser, aiAllowed, analyzer: deps.campaignAnalyzer });
+  if (config.DORMANT_FEATURES) registerCampaignRoutes(app, { db, requireUser, aiAllowed, analyzer: deps.campaignAnalyzer });
   registerCaptionRoutes(app, { db, requireUser, aiAllowed, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
   registerLogoRoutes(app, { db, requireUser });
-  registerTranscriptRoutes(app, { db, queue: deps.queue, requireUser, assertEditable, assertJobAllowed, inTurn, aiAllowed, maxReels: (user) => limitsFor(user, isOwner(user), config).maxReels });
+  if (config.DORMANT_FEATURES) registerTranscriptRoutes(app, { db, queue: deps.queue, requireUser, assertEditable, assertJobAllowed, inTurn, aiAllowed, maxReels: (user) => limitsFor(user, isOwner(user), config).maxReels });
   registerEditorRoutes(app, { db, requireUser, assertEditable, presignDownload: deps.storage.presignDownload });
-  registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
+  if (config.DORMANT_FEATURES) registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
 
   return app;
 }

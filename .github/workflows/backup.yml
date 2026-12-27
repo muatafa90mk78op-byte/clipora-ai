@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install PostgreSQL 17 client (matches Supabase)
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -39,7 +39,7 @@ jobs:
           for i in $(seq 1 30); do docker exec restore-check pg_isready -U postgres && break; sleep 2; done
           TARGET_DATABASE_URL=postgres://postgres:check@localhost:5433/postgres scripts/restore-db.sh backups/*.gpg
       # The repository is public, so the file is encrypted; it is kept 30 days, then GitHub deletes it.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: clipora-db-${{ github.run_number }}
           path: backups/*.gpg

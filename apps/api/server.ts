@@ -51,7 +51,7 @@ if (config.RUN_WORKER_IN_PROCESS) {
 
   // Campaign Mode: sends scheduled social posts when their time comes.
   const { startSocialPublisher } = await import('../../workers/media-worker/socialPublisher');
-  stopPublisher = startSocialPublisher({
+  if (config.DORMANT_FEATURES) stopPublisher = startSocialPublisher({
     db: getPool(),
     config,
     downloadToFile,

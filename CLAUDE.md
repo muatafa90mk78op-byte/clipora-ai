@@ -106,3 +106,5 @@ No line above the headline, no gradient text, no middle dots between facts, no s
   plain text field, and the owner's password is on `#/owner`. Keep it that way, and keep the `signSafe` line and the
   privacy link beside the Google button.
 - Never ask visitors to turn off an ad blocker or any protection.
+- Campaign, social and transcript addresses are registered only with `DORMANT_FEATURES=true` (tests set it; the live site does not).
+- The page's security header names the storage host for pictures and videos: reel covers arrive from there by redirect.

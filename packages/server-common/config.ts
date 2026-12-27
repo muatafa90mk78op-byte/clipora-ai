@@ -26,6 +26,8 @@ const EnvSchema = z.object({
 
   GOOGLE_CLIENT_ID: z.string().optional(),
   DEV_AUTH: bool,
+  // Campaigns, linked social accounts and the transcript tool: no page uses them any more, so their addresses stay closed.
+  DORMANT_FEATURES: bool,
   // Owner sign-in with a password (for a private deployment before Google sign-in is set up).
   ACCESS_PASSWORD: z.string().min(12).optional(),
   OWNER_EMAIL: z.string().email().default('owner@clipora.local'),

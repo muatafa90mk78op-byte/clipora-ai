@@ -152,6 +152,9 @@ async function loadProject(db: Queryable, projectId: string) {
   return project;
 }
 
+/** The largest picture opened, in dots: a little above what phones and action cameras film (5.3K). */
+const MAX_PICTURE = 5400 * 3100;
+
 /** Brings the source into private storage, probes it, and transcribes it. */
 export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promise<void> {
   const { db } = deps;
@@ -213,6 +216,8 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     } catch {
       throw new PermanentJobError('INVALID_OR_CORRUPT_VIDEO');
     }
+    // A picture this big needs more memory than the server has: one such file would stop the site for everyone.
+    if (probe.width * probe.height > MAX_PICTURE) throw new PermanentJobError('VIDEO_TOO_BIG_PICTURE');
     if (!probe.hasAudio) throw new PermanentJobError('NO_AUDIO_TRACK');
     if (probe.durationSeconds > deps.maxSourceMinutes * 60) throw new PermanentJobError('SOURCE_TOO_LONG');
     if (project.settings_json?.purpose === 'montage' && probe.durationSeconds > MONTAGE_MAX_SECONDS + 1) throw new PermanentJobError('MONTAGE_TOO_LONG');

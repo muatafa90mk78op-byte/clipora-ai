@@ -49,6 +49,29 @@ describe('hardening', () => {
     expect(ok('a', 'u', 2)).toBe(true);
   });
 
+  it('keeps features no page uses closed, and lets pictures in only from our own storage', async () => {
+    const { buildApp } = await import('../apps/api/app');
+    const { getConfig } = await import('../packages/server-common/config');
+    const app = await buildApp({
+      config: { ...getConfig(), NODE_ENV: 'test', DORMANT_FEATURES: false, S3_ENDPOINT: 'https://files.example.com/storage/v1/s3', S3_FORCE_PATH_STYLE: true },
+      db: { query: async () => ({ rows: [], rowCount: 0 }) } as any, queue: {} as any, storage: {} as any, verifyGoogleIdToken: async () => { throw new Error('no'); },
+    });
+    for (const url of ['/api/campaigns', '/api/posts', '/api/social/accounts', '/api/social/callback/tiktok', '/api/social/media/x.mp4', '/api/projects/1/transcript']) {
+      expect((await app.inject({ url })).statusCode, url).toBe(404);
+    }
+    const csp = String((await app.inject({ url: '/' })).headers['content-security-policy']);
+    expect(csp).toContain("img-src 'self' data: blob: https://*.googleusercontent.com https://files.example.com;");
+    expect(csp).toContain("media-src 'self' blob: https://files.example.com");
+    expect(csp).not.toContain('https: ');
+    await app.close();
+  });
+
+  it('pins every GitHub action to an exact version', async () => {
+    for (const f of await fs.readdir('.github/workflows')) {
+      for (const [, ref] of (await fs.readFile(path.join('.github/workflows', f), 'utf8')).matchAll(/uses: \S+@(\S+)/g)) expect(ref, f).toMatch(/^[0-9a-f]{40}$/);
+    }
+  });
+
   (process.env.TEST_DATABASE_URL ? it : it.skip)('keeps every table closed to the hosted web API', async () => {
     const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
     try {
