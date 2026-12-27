@@ -14,7 +14,7 @@ const RING = (r: number, cx = 50, cy = 50, hole = false) => {
   const path = hole ? [...q].reverse() : q;
   return `m ${p(...path[0])} b ${path.slice(1).map((c) => p(...c)).join(' ')}`;
 };
-const SHAPES = {
+export const SHAPES = {
   check: 'm 16 52 l 28 40 42 54 72 24 84 36 42 78',
   cross: 'm 26 14 l 50 38 74 14 86 26 62 50 86 74 74 86 50 62 26 86 14 74 38 50 14 26',
   up: 'm 50 12 l 84 48 62 48 62 88 38 88 38 48 16 48',
@@ -89,6 +89,12 @@ const holy = (text: string): 0 | 1 | 2 => {
 const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]/;
 const LONGEST_WORD = 26;
 
+/** For every line: may nothing be drawn for it? */
+export function sacredLines(cues: CaptionCue[]): boolean[] {
+  const marks = cues.map((c) => holy(c.text));
+  return cues.map((c, i) => marks[i] > 0 || marks[i - 1] === 2 || marks[i + 1] === 2 || UNSPACED.test(c.text));
+}
+
 /** One sign at a time, with air between them, so the person stays the subject. */
 const GAP = 2.4, SHOW = 1.9, MAX_SIGNS = 80;
 
@@ -101,8 +107,7 @@ export function planMontage(cues: CaptionCue[], duration: number, picks: Montage
     const words = wordsOf(c.text);
     return { cue: c, words, at: c.words?.length === words.length ? c.words : spreadWords(c.text, c.start, c.end) };
   });
-  const marks = cues.map((c) => holy(c.text));
-  const bare = (i: number) => marks[i] > 0 || marks[i - 1] === 2 || marks[i + 1] === 2 || UNSPACED.test(cues[i].text);
+  const marks = sacredLines(cues), bare = (i: number) => marks[i];
   const wanted: (Sign & { rank: number })[] = [];
   for (const p of picks) {
     const line = lines[p.line], ask = wordsOf(p.words).map(fold).filter(Boolean);

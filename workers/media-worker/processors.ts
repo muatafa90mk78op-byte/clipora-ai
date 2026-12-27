@@ -21,7 +21,7 @@ import { CAPTION_LANGUAGES } from '../../packages/shared-types/captionLanguages'
 import { MONTAGE_PAUSE, cutFilters, cutTotal, findPauses, planCuts, shiftCues, shiftTime, type Cut, realPauses, spokenTimes } from './speechCleanup';
 import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
 import { CAPTION_FONTS, CAPTION_STYLES, buildAssSubtitles, buildCaptionCues, mapCue, withText, type CaptionCue } from './captions';
-import { keyWords, planPro, PRO_COLOUR, proAudio, proSounds, withPro, type ProPlan } from './proMontage';
+import { planPro, PRO_COLOUR, PRO_VOICE, proAss, shotFilter, type ProDirector, type ProPlan } from './proMontage';
 import { planMontage, pushFilter, withSigns, type MontageDirector, type MontagePlan } from './montage';
 import type { CaptionTranslator } from './captionTranslator';
 import { writeNotes, writeTranslation, type TranscriptWriter } from './transcriptWriter';
@@ -54,6 +54,8 @@ export interface WorkerDeps {
   captionTranslator?: CaptionTranslator;
   /** Chooses the words that get a sign in a montage; without it a built-in word list does. */
   montageDirector?: MontageDirector;
+  /** Chooses the scenes of the professional montage; without it they are read from the words themselves. */
+  proDirector?: ProDirector;
   /** Summary, chapters, quotes and translations of a whole transcript. */
   transcriptWriter?: TranscriptWriter;
   /** Returns the downloaded file, and what is known of who published it (older callers return the path only). */
@@ -549,24 +551,23 @@ async function renderClipAsset(
     .map((c) => mapCue(c, (t) => Math.min(end, Math.max(start, t)) - start))
     .filter((c) => c.end - c.start > 0.05 && c.text.trim());
   if (cuts.length) shown = shiftCues(shown, cuts);
-  let plan: MontagePlan | null = null;
+  let plan: MontagePlan | null = null, proPlan: ProPlan | null = null;
   if (montage) {
-    // A failed choice never loses the export: the built-in word list takes over.
-    const picks = await deps.montageDirector?.pick(shown.map((c) => c.text)).catch((err) => { console.error(`montage choice failed for clip ${clip.id}: ${(err as Error).message}`); return []; }) ?? [];
-    plan = planMontage(shown, length, picks, cuts.map((c) => shiftTime(c.to, cuts)));
+    // A failed choice never loses the export: what plain reading finds in the words takes over.
+    const failed = (err: unknown) => { console.error(`montage choice failed for clip ${clip.id}: ${(err as Error).message}`); return []; };
+    const lines = shown.map((c) => c.text), joins = cuts.map((c) => shiftTime(c.to, cuts));
+    if (pro) proPlan = planPro(shown, length, await deps.proDirector?.beats(lines).catch(failed) ?? [], joins);
+    else plan = planMontage(shown, length, await deps.montageDirector?.pick(lines).catch(failed) ?? [], joins);
   }
-  const proPlan: ProPlan | null = pro && plan ? planPro(plan, length) : null;
-  const sounds = proPlan && proPlan.signs.length + proPlan.moments.length ? path.join(dir, 'sounds.wav') : undefined;
-  if (proPlan && sounds) await fs.writeFile(sounds, proSounds(proPlan, length));
+  const language = translating && !shown.some((c) => c.raw) ? target : spoken;
   const captionsText = (w: number, h: number) =>
       buildAssSubtitles(burned ? shown : [], w, h, {
-        language: translating && !shown.some((c) => c.raw) ? target : spoken,
+        language,
         font: settings.captionFont in CAPTION_FONTS ? settings.captionFont : 'sans',
         color: settings.captionColor === 'black' ? 'black' : 'white',
         style: CAPTION_STYLES.includes(settings.captionStyle) ? settings.captionStyle : 'plain',
-        key: proPlan ? keyWords(proPlan) : undefined,
       });
-  const captionsFor = proPlan ? (w: number, h: number) => withPro(captionsText(w, h), proPlan, length, w, h) : plan?.signs.length ? (w: number, h: number) => withSigns(captionsText(w, h), plan!.signs, w, h)
+  const captionsFor = proPlan ? (w: number, h: number) => proAss(proPlan!, w, h, { captions: burned, language }) : plan?.signs.length ? (w: number, h: number) => withSigns(captionsText(w, h), plan!.signs, w, h)
     : burned && shown.length ? captionsText : undefined;
 
   // The user's own logo. Never on a campaign's reels: campaigns want the clip clean.
@@ -593,9 +594,9 @@ async function renderClipAsset(
     framing: campaign ? 'fill' : ['blur', 'fill', 'fit', 'split'].includes(settings.framing) ? settings.framing : 'fill',
     maxSide: qualitySide(settings.quality, deps.renderMaxSide),
     captions: captionsFor,
-    pushes: plan ? (w, h) => pushFilter(plan!.pushes, w, h) : undefined,
+    pushes: proPlan ? (w, h) => shotFilter(proPlan!, w, h) : plan ? (w, h) => pushFilter(plan!.pushes, w, h) : undefined,
     colour: proPlan ? PRO_COLOUR : undefined,
-    sound: proPlan ? proAudio(sounds) : undefined,
+    sound: proPlan ? PRO_VOICE : undefined,
     logo,
     cuts: cuts.length ? cutFilters(cuts) : undefined,
     coverPath: coverFile,

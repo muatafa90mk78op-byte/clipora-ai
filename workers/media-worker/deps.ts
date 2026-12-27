@@ -7,6 +7,7 @@ import { ClaudeClipScorer } from './claudeScorer';
 import { GroqClipScorer } from './groqScorer';
 import { GroqCaptionTranslator } from './captionTranslator';
 import { groqMontageDirector } from './montage';
+import { groqProDirector } from './proMontage';
 import { groqTranscriptWriter } from './transcriptWriter';
 import { HttpWhisperTranscriber } from './transcriber';
 import { downloadRemoteSource } from './sourceDownloader';
@@ -45,6 +46,7 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
       }),
     captionTranslator: new GroqCaptionTranslator({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
     montageDirector: groqMontageDirector({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
+    proDirector: groqProDirector({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
     transcriptWriter: groqTranscriptWriter({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
     maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
     smallPlanMaxMb: cfg.TRIAL_MAX_UPLOAD_MB,

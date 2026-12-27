@@ -5,56 +5,79 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
-import { buildAssSubtitles, type CaptionCue } from '../workers/media-worker/captions';
-import { planMontage } from '../workers/media-worker/montage';
-import { keyWords, planPro, proAudio, proSounds, withPro, PRO_COLOUR } from '../workers/media-worker/proMontage';
+import { type CaptionCue } from '../workers/media-worker/captions';
+import { planPro, proAss, PRO_COLOUR, PRO_VOICE, shotFilter, type BeatPick } from '../workers/media-worker/proMontage';
+import { textWidth } from '../workers/media-worker/textWidth';
 import { probeMediaFile, renderClipMp4 } from '../workers/media-worker/mediaPipeline';
 import { hasProMontage } from '../packages/server-common/plans';
 import { claimNextJob, postgresQueue, processOneJob } from '../workers/media-worker/pgWorker';
 
 const cue = (start: number, end: number, text: string) => ({ start, end, text }) as CaptionCue;
-const cues = [cue(0, 2, 'أكبر غلطة عملتها'), cue(3, 5, 'دفعت 500 دولار'), cue(7, 9, 'قال رسول الله 40'), cue(12, 14, 'ممنوع تستنى'), cue(16, 18, 'وصلت 1000 مشاهدة')];
-const plan = () => planPro(planMontage(cues, 20), 20);
+const cues = [cue(0, 2, 'أكبر غلطة عملتها'), cue(3, 5, 'دفعت 500 دولار'), cue(6, 7, 'وبعدين فهمت'), cue(8, 10, 'قال رسول الله 40'), cue(10.5, 12, 'كملت شغلي'), cue(13, 15, 'مش الكاميرا بس الفكرة'), cue(18, 20, 'بدك إضاءة وصوت'), cue(20, 22, 'وكلام واضح'), cue(25, 27, 'شو السر؟'), cue(27, 29, 'ابدأ اليوم')];
+const picks: BeatPick[] = [{ kind: 'number', line: 1, items: ['500', 'دولار'] }, { kind: 'versus', line: 5, items: ['الكاميرا', 'الفكرة'] }, { kind: 'list', line: 6, items: ['إضاءة', 'وصوت', 'وكلام واضح'] }];
+const plan = () => planPro(cues, 30, picks);
+const drawn = (ass: string) => ass.split('\n').filter((l) => l.startsWith('Dialogue')).map((l) => ({ from: l.split(',')[1], to: l.split(',')[2], text: l.split(',').slice(9).join(',').replace(/\{[^}]*\}|\u200f/g, '') }));
 
 describe('professional montage', () => {
   it('comes with subscriptions and codes, not with the free ways in', () => {
     expect((['guest', 'free', 'trial', 'starter', 'pro', 'max', 'full', 'owner'] as const).filter(hasProMontage)).toEqual(['starter', 'pro', 'max', 'full', 'owner']);
   });
-  it('gives the picture to a few strong words, apart from each other, and never to sacred text', () => {
+  it('makes scenes from what was said, with the speaker between them, and never on sacred text', () => {
     const p = plan();
-    expect(p.moments.length).toBeGreaterThan(0);
-    p.moments.slice(1).forEach((m, i) => expect(m.at - p.moments[i].at).toBeGreaterThanOrEqual(9));
-    for (const s of [...p.moments, ...p.signs]) expect(s.at >= 5 && s.at < 12, s.text).toBe(false);
-    for (const m of p.moments) for (const s of p.signs) expect(s.at < m.end && s.end > m.at).toBe(false);
+    expect(p.scenes.map((s) => s.kind)).toEqual(expect.arrayContaining(['number', 'versus', 'list']));
+    p.scenes.slice(1).forEach((s, i) => expect(s.from - p.scenes[i].to).toBeGreaterThan(0.29));
+    for (const s of p.scenes) { expect(s.from < 10 && s.to > 8.2, s.kind).toBe(false); expect(s.to).toBeLessThanOrEqual(30); }
+const over = proAss(p, 1080, 1920, { captions: true }).split('\n').filter((l) => /^Dialogue: \d+,0:00:0[89]/.test(l));
+    expect(over.length).toBeGreaterThan(0); // the words themselves are written, and nothing is coloured or drawn over them
+    for (const l of over) { expect(l).not.toContain('&H2A1FE7&'); expect(l).not.toContain('\\p1'); }
   });
-  it('keeps key words lit and a little larger, only where they are said', () => {
-    const p = plan(), key = keyWords(p);
-    expect(key(cues[4], 1)).toBe(true);
-    expect(key(cues[4], 0)).toBe(false);
-    expect(buildAssSubtitles([cues[4]], 1080, 1920, { style: 'highlight', key })).toMatch(/\\fs\d+\}1000/);
-    expect(buildAssSubtitles([cues[4]], 1080, 1920, { style: 'highlight' })).not.toContain('\\fs');
+  it('refuses words that were not said, a list out of order, and a number that is not one', () => {
+    const kinds = (list: BeatPick[]) => planPro([cue(2, 4, 'بدك إضاءة وصوت'), cue(4, 6, 'وكلام واضح')], 20, list).scenes.map((s) => s.kind);
+    expect(kinds([{ kind: 'list', line: 0, items: ['إضاءة', 'مليون'] }])).not.toContain('list');
+    expect(kinds([{ kind: 'list', line: 0, items: ['وصوت', 'إضاءة'] }])).not.toContain('list');
+    expect(kinds([{ kind: 'number', line: 0, items: ['إضاءة'] }])).not.toContain('number');
+    expect(kinds([{ kind: 'list', line: 0, items: ['إضاءة', 'وصوت'] }])).toContain('list');
+  });
+  it('reads scenes from plain words when the AI does not answer', () => {
+    const kinds = planPro(cues, 30).scenes.map((s) => s.kind);
+    expect(kinds).toEqual(expect.arrayContaining(['number', 'versus']));
+  });
+  it('covers the whole reel with shots, none too long, and changes the size at each cut', () => {
+    const { shots } = plan();
+    expect(shots[0].from).toBe(0);
+    expect(shots[shots.length - 1].to).toBeCloseTo(30, 1);
+    shots.slice(1).forEach((s, i) => { expect(s.from).toBeCloseTo(shots[i].to, 3); expect(s.zoom !== shots[i].zoom || s.aside !== shots[i].aside).toBe(true); });
+    for (const s of shots) if (!s.aside) expect(s.to - s.from).toBeLessThanOrEqual(5.01);
+  });
+  it('counts to the number and lands on it', () => {
+    const texts = drawn(proAss(plan(), 1080, 1920, { captions: false })).map((e) => e.text), at = texts.indexOf('500');
+    expect(at).toBeGreaterThan(3);
+    const counting = texts.slice(0, at).filter((t) => /^\d+$/.test(t)).map(Number);
+    expect(counting).toEqual([...counting].sort((a, b) => a - b));
+  });
+  it('shows every word once at a time: no caption under a line that is written large', () => {
+    const p = planPro([cue(0, 2, 'أكبر غلطة عملتها'), cue(2, 4, 'إني استنيت كتير')], 8, [{ kind: 'punch', line: 0, items: ['أكبر غلطة'] }]);
+    expect(p.scenes[0].kind).toBe('punch');
+    expect(drawn(proAss(p, 1080, 1920, { captions: true })).filter((e) => e.text === 'غلطة').length).toBe(1);
+  });
+  it('knows how wide joined Arabic comes out', () => {
+    expect(textWidth('لألف مشاهدة', 1732)).toBeCloseTo(7223, -2);
+    expect(textWidth('500 دولار', 1732)).toBeCloseTo(4783, -2);
   });
   it('cannot be used to write drawing commands into the picture', () => {
-    const ass = withPro(buildAssSubtitles([], 1080, 1920), { signs: [], pushes: [], moments: [{ at: 1, end: 2, icon: 'word', text: '{\\p1}x\nDialogue: 0' }] }, 5, 1080, 1920);
-    expect(ass).not.toContain('{\\p1}x');
-    expect(ass.split('\n').filter((l) => l.startsWith('Dialogue')).length).toBe(4);
-    expect(() => proAudio("/tmp/a';x.wav")).toThrow();
-  });
-  it('makes its sounds only where something moves, and quietly', () => {
-    const p = plan(), wav = proSounds(p, 20), at = (t: number) => { let top = 0; for (let i = Math.round(t * 24000); i < (t + 0.05) * 24000; i++) top = Math.max(top, Math.abs(wav.readInt16LE(44 + i * 2))); return top; };
-    expect(wav.length).toBe(44 + 20 * 24000 * 2);
-    expect(at(p.moments[0].at)).toBeGreaterThan(500);
-    expect(at(p.moments[0].at)).toBeLessThan(12000);
-    expect(at(10)).toBe(0);
+    const p = planPro([cue(0, 2, '{\\p1}x\nDialogue: 0,0 كلمة')], 5);
+    const lines = proAss(p, 1080, 1920, { captions: true }).split('\n').filter((l) => l.startsWith('Dialogue'));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) { expect(l).toMatch(/^Dialogue: \d+,\d:\d\d/); expect(l).not.toContain('{\\p1}x'); }
   });
   it('renders: same length, 30 pictures a second from a 60 one, and a quiet voice made louder', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pro-')), input = path.join(dir, 'in.mp4'), out = path.join(dir, 'out.mp4'), sounds = path.join(dir, 's.wav');
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=320x180:r=60:d=6', '-f', 'lavfi', '-i', 'sine=f=300:d=6', '-af', 'volume=0.1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', input]);
-    const p = planPro(planMontage(cues.slice(0, 2), 6), 6);
-    await fs.writeFile(sounds, proSounds(p, 6));
-    await renderClipMp4({ workDir: dir, inputPath: input, outputPath: out, startSeconds: 0, endSeconds: 6, aspectRatio: '9:16', maxSide: 640, preset: 'ultrafast', colour: PRO_COLOUR, sound: proAudio(sounds), captions: (w, h) => withPro(buildAssSubtitles(cues.slice(0, 2), w, h, { style: 'highlight' }), p, 6, w, h) });
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pro-')), input = path.join(dir, 'in.mp4'), out = path.join(dir, 'out.mp4');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=320x180:r=60:d=8', '-f', 'lavfi', '-i', 'sine=f=300:d=8', '-af', 'volume=0.1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', input]);
+    const p = planPro(cues.slice(0, 2), 8, picks);
+    expect(p.scenes.some((s) => s.layout === 'split')).toBe(true);
+    await renderClipMp4({ workDir: dir, inputPath: input, outputPath: out, startSeconds: 0, endSeconds: 8, aspectRatio: '9:16', maxSide: 640, preset: 'ultrafast', colour: PRO_COLOUR, sound: PRO_VOICE, pushes: (w, h) => shotFilter(p, w, h), captions: (w, h) => proAss(p, w, h, { captions: true }) });
     const made = await probeMediaFile(out);
-    expect(Math.abs(made.durationSeconds - 6)).toBeLessThan(0.15);
+    expect(Math.abs(made.durationSeconds - 8)).toBeLessThan(0.15);
     expect(Math.round(made.fps)).toBe(30);
     const loud = (f: string) => Number(/mean_volume: (-[\d.]+)/.exec(execFileSync('sh', ['-c', `ffmpeg -hide_banner -i ${f} -af volumedetect -vn -f null - 2>&1`]).toString())![1]);
     expect(loud(out)).toBeGreaterThan(loud(input) + 6);
