@@ -44,7 +44,7 @@ export interface MontagePick { line: number; words: string; icon: SignIcon }
 /** Reads the lines and says which words deserve a sign. */
 export interface MontageDirector { pick(lines: string[]): Promise<MontagePick[]> }
 
-const fold = (w: string) => w.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}$%]/gu, '').toLowerCase();
+export const fold = (w: string) => w.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}$%]/gu, '').toLowerCase();
 
 /** Without the AI, plain words still earn their sign. Whole words only (with «ال», «و», «ب» and the like in front). */
 const WORDS: [SignIcon, string][] = [

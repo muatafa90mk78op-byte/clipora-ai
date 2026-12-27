@@ -1204,6 +1204,24 @@ suite('integration: API + media pipeline', () => {
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: before })).statusCode).toBe(401);
   });
 
+  it('opens the professional montage to subscribers only', async () => {
+    const kim = { ...(await login('kim-pro@example.com')), origin: ORIGIN };
+    const ask = () => app.inject({ method: 'POST', url: '/api/projects', remoteAddress: '10.9.9.8', headers: kim, payload: { title: 'x', settings: { purpose: 'montage', proMontage: true } } });
+    const may = async () => (await app.inject({ method: 'GET', url: '/api/me', headers: kim })).json().user.limits.proMontage;
+    const set = (sql: string) => pool.query(`UPDATE users SET ${sql} WHERE email = 'kim-pro@example.com'`);
+    await set(`access_until = NOW() + INTERVAL '2 days', plan_tier = NULL`);
+    expect(await may()).toBe(false);
+    expect((await ask()).json().error).toBe('PRO_MONTAGE_PLAN');
+    await set(`plan_tier = 'starter'`);
+    expect(await may()).toBe(true);
+    const made = await ask();
+    expect(made.statusCode).toBe(201);
+    // A subscription that ended closes it again, on a project that already has it too.
+    await set(`access_until = NOW() - INTERVAL '1 hour'`);
+    expect((await app.inject({ method: 'PATCH', url: `/api/projects/${made.json().project.id}`, headers: kim, payload: { settings: { purpose: 'montage', proMontage: true } } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PATCH', url: `/api/projects/${made.json().project.id}`, headers: kim, payload: { settings: { purpose: 'montage' } } })).statusCode).toBe(200);
+  });
+
   it('edits a short video as one reel: silences out, signs in, nothing ranked', async () => {
     const sam = { ...(await login('sam-montage@example.com')), origin: ORIGIN };
     const { runJob } = await import('../workers/media-worker/processors');

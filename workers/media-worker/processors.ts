@@ -16,11 +16,12 @@ import {
 import { checkSource, findForbiddenWords } from '../../packages/shared-types/campaignKit';
 import { loadCampaign, type CampaignRow } from '../../packages/server-common/campaignStore';
 import { isVideoGone, type DownloadedSource } from './sourceDownloader';
-import { PLAN_RULES, planOf } from '../../packages/server-common/plans';
+import { hasProMontage, PLAN_RULES, planOf } from '../../packages/server-common/plans';
 import { CAPTION_LANGUAGES } from '../../packages/shared-types/captionLanguages';
 import { MONTAGE_PAUSE, cutFilters, cutTotal, findPauses, planCuts, shiftCues, shiftTime, type Cut, realPauses, spokenTimes } from './speechCleanup';
 import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
 import { CAPTION_FONTS, CAPTION_STYLES, buildAssSubtitles, buildCaptionCues, mapCue, withText, type CaptionCue } from './captions';
+import { keyWords, planPro, PRO_COLOUR, proAudio, proSounds, withPro, type ProPlan } from './proMontage';
 import { planMontage, pushFilter, withSigns, type MontageDirector, type MontagePlan } from './montage';
 import type { CaptionTranslator } from './captionTranslator';
 import { writeNotes, writeTranslation, type TranscriptWriter } from './transcriptWriter';
@@ -65,6 +66,8 @@ export interface WorkerDeps {
   renderMaxSide?: number;
   /** Seconds of silence at a clip's start (tests replace it). */
   leadingSilence?(inputPath: string, startSeconds: number): Promise<number>;
+  /** Lets one waiting job of another person through (between two reels of a batch). */
+  letOthers?(ownerId: string): Promise<void>;
   findPauses?(inputPath: string, startSeconds: number, durationSeconds: number, minPause?: number): Promise<Cut[]>;
 }
 
@@ -486,7 +489,9 @@ async function renderClipAsset(
   if (lead >= 0.15 && end - start - lead >= shortest) start += lead;
   const tr = await db.query(`SELECT segments, language FROM transcripts WHERE project_id = $1`, [project.id]);
   // Dead air in the middle of the reel is cut too. Never for a campaign: its rules may ask for the clip as it was said.
-  const montage = (settings.montage === true || settings.purpose === 'montage') && !campaign;
+  // The professional montage is made only while the account is subscribed; otherwise the reel gets the usual montage.
+  const pro = settings.proMontage === true && !campaign && hasProMontage(planOf({ accessUntil: project.access_until, planTier: project.plan_tier, guest: project.is_guest }));
+  const montage = (settings.montage === true || settings.proMontage === true || settings.purpose === 'montage') && !campaign;
   const cuts = (settings.tighten === true || montage) && !campaign
     ? planCuts(realPauses(await (deps.findPauses ?? findPauses)(input, start, end - start, montage ? MONTAGE_PAUSE : undefined).catch(() => [] as Cut[]), spokenTimes(tr.rows[0]?.segments ?? [], start, end)), end - start,
         settings.purpose === 'montage' ? 3 : Math.max(shortest, Math.min(end - start, Number(settings.minDuration) || 0)), montage)
@@ -550,14 +555,18 @@ async function renderClipAsset(
     const picks = await deps.montageDirector?.pick(shown.map((c) => c.text)).catch((err) => { console.error(`montage choice failed for clip ${clip.id}: ${(err as Error).message}`); return []; }) ?? [];
     plan = planMontage(shown, length, picks, cuts.map((c) => shiftTime(c.to, cuts)));
   }
+  const proPlan: ProPlan | null = pro && plan ? planPro(plan, length) : null;
+  const sounds = proPlan && proPlan.signs.length + proPlan.moments.length ? path.join(dir, 'sounds.wav') : undefined;
+  if (proPlan && sounds) await fs.writeFile(sounds, proSounds(proPlan, length));
   const captionsText = (w: number, h: number) =>
       buildAssSubtitles(burned ? shown : [], w, h, {
         language: translating && !shown.some((c) => c.raw) ? target : spoken,
         font: settings.captionFont in CAPTION_FONTS ? settings.captionFont : 'sans',
         color: settings.captionColor === 'black' ? 'black' : 'white',
         style: CAPTION_STYLES.includes(settings.captionStyle) ? settings.captionStyle : 'plain',
+        key: proPlan ? keyWords(proPlan) : undefined,
       });
-  const captionsFor = plan?.signs.length ? (w: number, h: number) => withSigns(captionsText(w, h), plan!.signs, w, h)
+  const captionsFor = proPlan ? (w: number, h: number) => withPro(captionsText(w, h), proPlan, length, w, h) : plan?.signs.length ? (w: number, h: number) => withSigns(captionsText(w, h), plan!.signs, w, h)
     : burned && shown.length ? captionsText : undefined;
 
   // The user's own logo. Never on a campaign's reels: campaigns want the clip clean.
@@ -585,6 +594,8 @@ async function renderClipAsset(
     maxSide: qualitySide(settings.quality, deps.renderMaxSide),
     captions: captionsFor,
     pushes: plan ? (w, h) => pushFilter(plan!.pushes, w, h) : undefined,
+    colour: proPlan ? PRO_COLOUR : undefined,
+    sound: proPlan ? proAudio(sounds) : undefined,
     logo,
     cuts: cuts.length ? cutFilters(cuts) : undefined,
     coverPath: coverFile,
@@ -676,6 +687,7 @@ export async function processRenderBatch(deps: WorkerDeps, data: MediaJobData): 
         console.error(`batch render failed for clip ${res.rows[i].id}: ${(err as Error).message}`);
       }
       await setJob(db, data.jobId, { progress: 10 + Math.round(((i + 1) / res.rows.length) * 90) });
+      if (i + 1 < res.rows.length) await deps.letOthers?.(project.owner_user_id);
     }
   });
   if (failed === res.rows.length) throw new Error('RENDER_FAILED');

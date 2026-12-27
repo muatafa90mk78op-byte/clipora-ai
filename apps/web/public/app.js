@@ -454,7 +454,7 @@ function renderNav() {
       h('div', { class: 'side-plan-head' }, h('b', { text: planName() }),
         state.user.access?.stopped || state.user.access?.ended ? null : h('span', { class: 'badge completed', text: t('codeActive') })),
       state.user.access?.stopped ? null : h('p', { text: state.user.isOwner ? t('planOwnerSub')
-        : state.user.access?.limited ? (state.user.access.ended ? t('trialEndedShort') : t('trialDaysLeft').replace('{n}', String(state.user.access.daysLeft)))
+        : state.user.access?.limited ? (state.user.access.ended ? t('trialEndedShort') : t(state.user.limits?.proMontage ? 'paidDaysLeft' : 'trialDaysLeft').replace('{n}', String(state.user.access.daysLeft)))
         : retentionText() }),
       limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / (state.user.limits?.monthlyMinutes == null ? 3 : 30) * 100))}%` })) : null,
       h('a', { class: 'btn secondary sm', href: '#/plans', text: t('viewPlans') })));
@@ -686,7 +686,7 @@ async function renderLanding() {
       h('div', { class: 'lx-said' }, h('h2', { text: t('lpTalkTitle') }), talk.speech, h('p', { class: 'lx-hint', text: t('lpHint') })), talk.why,
       h('ol', { class: 'lx-steps', 'aria-label': t('howItWorks') }, [1, 2, 3].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true', text: String(n) }), h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) })))))),
     h('section', { class: 'lx-in lx-mo', id: 'montage' }, montageShot(), h('div', {}, h('h2', { text: t('moLand') }), h('p', { class: 'lx-lead', text: t('moSub') }),
-      h('ul', {}, ['mo1', 'mo2', 'mo3', 'mo4'].map((k) => h('li', { text: t(k) }))), h('a', { class: 'btn lg secondary', href: '#/login', text: t('moGo'), onclick: () => goAfter('#/montage') }))),
+      h('ul', {}, ['mo1', 'mo2', 'mo3', 'mo4'].map((k) => h('li', { text: t(k) }))), h('p', { class: 'lx-pro' }, h('b', { text: t('proName') }), h('span', { text: t('proNeed') })), h('a', { class: 'btn lg secondary', href: '#/login', text: t('moGo'), onclick: () => goAfter('#/montage') }))),
     h('section', { class: 'lx-in', id: 'watch' }, explainerVideo(), h('p', { class: 'lx-facts', text: t('lpFacts') })),
     priceList(),
     h('section', { class: 'lx-in lx-faq', id: 'questions' }, h('h2', { text: t('faqTitle') }),
@@ -1248,7 +1248,7 @@ function scoreBars(b) {
 }
 
 /** The saved settings the API accepts (optionally only some keys), so a partial save never drops the others. */
-const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'captionStyle', 'framing', 'quality', 'autoExport', 'tighten', 'logo', 'purpose', 'montage'];
+const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'captionStyle', 'framing', 'quality', 'autoExport', 'tighten', 'logo', 'purpose', 'montage', 'proMontage'];
 const settingsFrom = (s, keys = SETTING_KEYS) => Object.fromEntries(keys.filter((k) => s[k] !== undefined && s[k] !== null).map((k) => [k, s[k]]));
 
 // ---------------- the reel's own words ----------------
@@ -1407,11 +1407,14 @@ async function renderProject(id) {
   const autoExport = h('input', { type: 'checkbox', id: 'auto-export', checked: s.autoExport !== false });
   const tighten = h('input', { type: 'checkbox', id: 'tighten', checked: s.tighten === true });
   const signs = h('input', { type: 'checkbox', id: 'signs', checked: montage || s.montage === true });
+  // Subscribers only; the server checks it too.
+  const canPro = state.user?.limits?.proMontage === true;
+  const pro = h('input', { type: 'checkbox', id: 'pro-montage', checked: canPro && s.proMontage === true, disabled: !canPro });
   function formSettings() {
     return {
       minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
       aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
-      ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, logo: logo.value, purpose: montage ? 'montage' : 'reels', montage: signs.checked,
+      ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, logo: logo.value, purpose: montage ? 'montage' : 'reels', montage: signs.checked, proMontage: canPro && pro.checked,
     };
   }
   const saveOnly = h('button', { class: 'btn ghost sm', type: 'button', text: t('saveSettings'), disabled: busy, onclick: async () => {
@@ -1436,6 +1439,7 @@ async function renderProject(id) {
     h('div', { class: 'checks' },
       h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
       montage ? null : h('label', { class: 'check', for: 'signs' }, signs, h('span', { text: t('signsOn') })),
+      h('div', { class: 'check-pro' }, h('label', { class: 'check', for: 'pro-montage' }, pro, h('span', { text: t('proOn') })), canPro ? null : h('a', { href: '#/plans', text: t('proPlans') })),
       montage ? null : h('label', { class: 'check', for: 'tighten' }, tighten, h('span', { text: t('tightenOn') })),
       montage ? null : h('label', { class: 'check', for: 'auto-export' }, autoExport, h('span', { text: t('autoExportOn') })),
       h('label', { class: 'check', for: 'rights' }, rights, h('span', { text: t('rightsConfirm') }))),
@@ -1643,6 +1647,13 @@ async function renderMontage() {
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); take(ev.dataTransfer.files[0]); });
   link.addEventListener('input', () => { if (link.value) { picked = null; file.value = ''; drop.classList.remove('picked'); hint.textContent = t('moDropHint'); } });
   const go = h('button', { class: 'btn lg', type: 'submit', text: t('moStart') });
+  const canPro = state.user?.limits?.proMontage === true;
+  const kind = (value) => h('input', { type: 'radio', name: 'mo-kind', value, id: `mo-${value}`, checked: value === (canPro ? 'pro' : 'plain'), disabled: value === 'pro' && !canPro });
+  const plain = kind('plain'), pro = kind('pro');
+  const kinds = h('fieldset', { class: 'mo-kinds' }, h('legend', { class: 'sr-only', text: t('navMontage') }),
+    h('label', { class: 'mo-kind', for: 'mo-plain' }, plain, h('span', {}, h('b', { text: t('moPlain') }), h('small', { text: t('moPlainSub') }))),
+    h('div', { class: `mo-kind${canPro ? '' : ' locked'}` }, pro, h('label', { for: 'mo-pro' }, h('b', { text: t('proName') }), h('small', { text: canPro ? t('pro1') : t('proNeed') })),
+      canPro ? null : h('a', { class: 'btn secondary sm', href: '#/plans', text: t('proPlans') })));
   const start = async (ev) => {
     ev.preventDefault();
     let url = null;
@@ -1654,7 +1665,7 @@ async function renderMontage() {
     let id = null, sent = false;
     try {
       const title = (picked ? picked.name.replace(/\.[^.]+$/, '') : `${t('navMontage')} ${fmtDate(Date.now())}`).slice(0, 200) || t('navMontage');
-      id = await createProject(title, { purpose: 'montage', aspectRatio: shape.value, captions: true, captionStyle: 'highlight' });
+      id = await createProject(title, { purpose: 'montage', aspectRatio: shape.value, captions: true, captionStyle: 'highlight', ...(pro.checked ? { proMontage: true, captionFont: 'bold' } : {}) });
       if (picked) {
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part
@@ -1677,11 +1688,12 @@ async function renderMontage() {
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('moTitle') }), h('p', { text: t('moSub') }))),
     allowance(),
     h('div', { class: 'card mo' },
-      h('form', { class: 'stack', novalidate: true, onsubmit: start }, drop, file,
+      h('form', { class: 'stack', novalidate: true, onsubmit: start }, kinds, drop, file,
         h('label', { class: 'field' }, h('span', { text: t('fpLink') }), link), platformWarning(link, () => file.click()),
         h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), shape),
         h('label', { class: 'check', for: 'mo-rights' }, rights, h('span', { text: t('rightsConfirm') })), go),
-      h('ul', { class: 'mo-does' }, ['mo1', 'mo2', 'mo3', 'mo4'].map((k) => h('li', { text: t(k) })))),
+      h('div', { class: 'mo-side' }, h('div', { class: 'mo-pro' }, h('figure', {}, h('img', { src: `/media/talk/pro.jpg${ASSET_V}`, alt: t('proAlt'), width: 540, height: 960, loading: 'lazy' }), h('figcaption', { class: 'faint', text: t('lpExample') })),
+        h('div', {}, h('h2', { text: t('proName') }), h('small', { class: 'muted', text: t('proSub') }), h('ul', { class: 'mo-does' }, ['pro1', 'pro2', 'pro3', 'pro4', 'pro5'].map((k) => h('li', { text: t(k) }))))))),
     mine.length ? h('section', { class: 'home-block' }, h('div', { class: 'card-title' }, h('h2', { text: t('moMine') })), h('div', { class: 'projects' }, mine.map(projectCard))) : null);
 }
 const MONTAGE_SECONDS = 301;
@@ -2297,6 +2309,8 @@ function openPayDialog(planTitle, amount, per) {
   dlg.showModal();
 }
 
+/** What every subscription has and a free account does not. */
+const SUBSCRIBERS = ['proName', 'planTurn'];
 function renderPlans() {
   const mine = state.user.limits?.plan, prices = state.user.planPrices;
   const plan = (tier, features) => {
@@ -2322,12 +2336,12 @@ function renderPlans() {
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: ended ? t('freeNowTitle') : t('plansTitle') }), h('p', { text: ended ? t('freeNowBody') : t('plansSub') }))),
     allowance() ? h('div', { class: 'row center' }, allowance()) : null,
     h('div', { class: 'plans' },
-      plan('pro', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5']),
-      plan('starter', ['ps1', 'ps2', 'ps3', 'ps4', 'pp5']),
-      plan('business', ['pb1', 'pb2', 'pb3']),
-      plan('agency', ['pa1', 'pa2', 'pb3']),
-      plan('company', ['pc1', 'pc2', 'pb3']),
-      plan('max', ['pm1', 'pm2', 'pb3']),
+      plan('pro', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5', ...SUBSCRIBERS]),
+      plan('starter', ['ps1', 'ps2', 'ps3', 'ps4', 'pp5', ...SUBSCRIBERS]),
+      plan('business', ['pb1', 'pb2', 'pb3', ...SUBSCRIBERS]),
+      plan('agency', ['pa1', 'pa2', 'pb3', ...SUBSCRIBERS]),
+      plan('company', ['pc1', 'pc2', 'pb3', ...SUBSCRIBERS]),
+      plan('max', ['pm1', 'pm2', 'pb3', ...SUBSCRIBERS]),
       h('div', { class: 'card plan-free' },
         h('div', {}, h('h3', { text: t('planFreeName') }), h('p', { class: 'muted', text: t('planFreeSub') })),
         h('ul', { class: 'plan-list' }, ['pf2', 'pf3', 'pf4'].map((f) => h('li', { text: t(f) }))),

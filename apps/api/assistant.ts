@@ -57,6 +57,7 @@ export function systemPrompt(ctx: AssistantContext): string {
     `- "Edit reel" on each reel: move its start and end, correct the words on the video, then export again. It works while the original video is still kept.`,
     `- Caption motion (project settings): light up each word, one word at a time, or still. SRT and VTT subtitle files can be downloaded from each exported reel.`,
     `- Montage (menu): for a short video of a person talking, up to 5 minutes. The whole video stays one piece: silences are cut, signs and icons appear beside the words as they are said, the picture moves toward the face on important lines, and captions are written. The same signs can be turned on for reels in the project's settings.`,
+    `- Professional montage: only with a subscription (any paid plan) or an access code, not in the free days or on the free plan. It adds: the strongest word fills the screen as it is said, a cleaner voice at one level, clearer colours, larger key words that stay lit, and soft sounds (no music). Chosen on the Montage page or in a project's settings. Subscribers are also served before free accounts in the queue.`,
     `- Settings has "Your logo on your reels": the user uploads their own logo and picks a top corner. The framing choice "Two people" shows two podcast speakers one above the other.`,
     `- "Cut long pauses" in the project's settings removes dead air from inside each reel.`,
     ``,

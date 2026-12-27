@@ -95,7 +95,13 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - `settings.purpose: 'montage'`: one video up to 5 minutes (`MONTAGE_MAX_SECONDS`), kept whole as one clip with no score. `workers/media-worker/montage.ts` plans it: silences from 0.38 s are cut, a sign comes up at the word it belongs to, and the picture steps closer at a cut so the jump does not show. `settings.montage: true` puts the same signs on normal reels.
 - A sign never shows a word that was not said (`planMontage` checks the AI's choice against the captions). Without the AI a built-in word list chooses. Never a sign on sacred text.
 - Speech to text stays: reels, captions and montage are all built on it. Hand-cut reels have no score, so every place that shows a score must accept `null`.
+- **Professional montage** (`settings.proMontage`, `workers/media-worker/proMontage.ts`) is for subscribers and access codes only (`hasProMontage`). The API refuses it (`PRO_MONTAGE_PLAN`) and the worker checks again, so a subscription that ended falls back to the normal montage. Its sounds are made by arithmetic: no music, no sound files.
 - Words: `packages/i18n/montageLocales.ts` (merged last).
+
+## Several people at once
+- Turns come from `packages/server-common/queueTurn.ts` (10 minutes later for each other job of the same person, half an hour earlier for subscribers); the number shown to a waiting person uses the same rule.
+- Between two reels of a batch the worker lets one job of another person through. Steps that only wait for the AI have their own line (`light`). Imports stay in the heavy line because of the 512 MB of memory.
+- ffmpeg is started through `quietExec`, at a lower priority than the web pages.
 
 ## First page rules (December 2026)
 No line above the headline, no gradient text, no middle dots between facts, no sparkle icons. The page (`renderLanding`, classes `.lx-*` and `.tl-*` in skins.css) has one idea and no cards: a huge headline, then the whole talk as an editor's strip across the full screen with a red line walking over it; the three reels stand on the parts it picked and light up as the line passes. Then the talk as large text with the picked lines marked, montage, the explainer, prices as plain rows, questions, one ending. Bands go black, warm white, black. Pressing a reel or a marked line picks it everywhere at once. One main action: try it on your own video. Pictures in `media/talk/` are Pexels photos 36917949, 36917956 and 36917944 (free licence); they are an example, always labelled so, never presented as a customer. `planFinder()` lights up the smallest plan that covers the hours picked (hours come from `planHours` in `/api/auth/config`, never typed by hand). Touch targets 44px, fields 16px, `dvh` after `vh`.

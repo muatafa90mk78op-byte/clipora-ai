@@ -32,7 +32,7 @@ if (cfg.QUEUE_DRIVER === 'bullmq') {
   worker.on('failed', (job, err) => console.error(`job ${job?.id} (${job?.name}) failed: ${err.message}`));
   stop = () => worker.close();
 } else {
-  stop = startPgWorker(deps, { concurrency: cfg.WORKER_CONCURRENCY }).stop;
+  stop = startPgWorker(deps, { concurrency: cfg.WORKER_CONCURRENCY, light: true }).stop;
 }
 console.log(`media worker started (queue driver: ${cfg.QUEUE_DRIVER})`);
 

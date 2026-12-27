@@ -15,10 +15,10 @@ describe('hardening', () => {
   });
 
   it('starts every program with that short environment', async () => {
-    const files = ['workers/media-worker/mediaPipeline.ts', 'workers/media-worker/sourceDownloader.ts', 'workers/media-worker/campaignAnalyzer.ts', 'workers/media-worker/ytdlpUpdater.ts', 'apps/api/docText.ts'];
+    const files = ['workers/media-worker/mediaPipeline.ts', 'workers/media-worker/speechCleanup.ts', 'workers/media-worker/sourceDownloader.ts', 'workers/media-worker/campaignAnalyzer.ts', 'workers/media-worker/ytdlpUpdater.ts', 'apps/api/docText.ts'];
     for (const f of files) {
       const src = await fs.readFile(f, 'utf8');
-      expect((src.match(/env: childEnv\(\)/g) ?? []).length, f).toBe((src.match(/(?<!function )(?:execFileAsync|execFile)\(\s*['"\w]/g) ?? []).length);
+      expect((src.match(/env: childEnv\(\)/g) ?? []).length, f).toBe((src.match(/(?<!function )(?:execFileAsync|execFile|quietExec)\(\s*['"\w]/g) ?? []).length);
     }
   });
 

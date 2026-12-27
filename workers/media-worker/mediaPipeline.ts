@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process';
 import { childEnv } from '../../packages/server-common/childEnv';
-import { promisify } from 'node:util';
+import { quietExec } from '../../packages/server-common/quietExec';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const execFileAsync = promisify(execFile);
 
 /**
  * Container formats ffmpeg/ffprobe may open from user files. Playlist-style demuxers (hls, concat, …) are excluded:
@@ -20,13 +18,17 @@ export interface ProbeResult {
   height: number;
   /** The largest picture inside the file, in dots: a file can hold several, and any of them may be the one that is opened. */
   dots: number;
+  /** Pictures a second (0 when the file does not say). */
+  fps: number;
   hasAudio: boolean;
   videoCodec: string;
 }
 
+const rate = (r: unknown) => { const [a, b] = String(r ?? '').split('/').map(Number); return a > 0 && b > 0 ? a / b : 0; };
+
 /** `audioOk`: a sound file without a picture is fine (width 0). */
 export async function probeMediaFile(filePath: string, audioOk = false): Promise<ProbeResult> {
-  const { stdout } = await execFileAsync(
+  const { stdout } = await quietExec(
     'ffprobe',
     ['-v', 'error', '-format_whitelist', INPUT_FORMAT_WHITELIST, '-print_format', 'json', '-show_format', '-show_streams', filePath],
     { env: childEnv(), timeout: 15_000, maxBuffer: 5 * 1024 * 1024 }
@@ -47,6 +49,7 @@ export async function probeMediaFile(filePath: string, audioOk = false): Promise
     width: Number(videoStream?.width ?? 0),
     height: Number(videoStream?.height ?? 0),
     dots: Math.max(0, ...streams.filter((s) => s.codec_type === 'video').map((s) => Number(s.width ?? 0) * Number(s.height ?? 0))),
+    fps: rate(videoStream?.avg_frame_rate),
     hasAudio: Boolean(audioStream),
     videoCodec: String(videoStream?.codec_name ?? 'unknown'),
   };
@@ -71,6 +74,9 @@ export async function renderClipMp4(params: {
   cuts?: { video: string; audio: string };
   /** Montage: pushes toward the face, timed in the shortened clip (see montage.ts). Starts with a comma or is empty. */
   pushes?: (width: number, height: number) => string;
+  /** Professional montage: colour filters (start with a comma) and what is done to the sound after the cuts. */
+  colour?: string;
+  sound?: string;
   /** The user's own logo (a PNG) in a top corner. */
   logo?: { path: string; corner: 'tr' | 'tl' };
   /** When given, a JPEG cover is written here: the most typical frame of the reel's opening, same framing, no captions. */
@@ -88,11 +94,13 @@ export async function renderClipMp4(params: {
     framing === 'fill' || framing === 'split'
       ? await detectCropTrack(params.inputPath, params.startSeconds, duration, dims.w / dims.h, framing === 'split').catch(() => 0.5)
       : 0.5;
-  const source = framing === 'fill' ? await probeMediaFile(params.inputPath).catch(() => null) : null;
+  const source = await probeMediaFile(params.inputPath).catch(() => null);
   // A video smaller than the reel is sharpened before it is enlarged: the same look on far fewer pixels.
-  const enlarging = !!source && source.width > 0 && source.height > 0 && Math.max(dims.w / source.width, dims.h / source.height) > 1;
-  let vfFilter = framingFilter(framing, dims.w, dims.h, focus, enlarging);
+  const enlarging = framing === 'fill' && !!source && source.width > 0 && source.height > 0 && Math.max(dims.w / source.width, dims.h / source.height) > 1;
+  let vfFilter = framingFilter(framing, dims.w, dims.h, focus, enlarging) + (params.colour ?? '');
   const framedOnly = vfFilter;
+  // Phones often film 60 pictures a second. Reels are watched at 30, and half the pictures is half the work.
+  if (source && source.fps > 31) vfFilter = `fps=30,${vfFilter}`;
   // After framing (which counts in the original time), before the captions (which count in the shortened time).
   if (params.cuts) vfFilter += `,${params.cuts.video}`;
   vfFilter += params.pushes?.(dims.w, dims.h) ?? '';
@@ -108,7 +116,7 @@ export async function renderClipMp4(params: {
   if (params.logo) vfFilter += logoFilter(params.logo, dims.w, dims.h);
 
   try {
-    await execFileAsync(
+    await quietExec(
       'ffmpeg',
       [
         '-y',
@@ -118,7 +126,7 @@ export async function renderClipMp4(params: {
         ...safeInput(params.inputPath),
         '-filter_threads', '1',
         '-vf', vfFilter,
-        ...(params.cuts ? ['-af', params.cuts.audio] : []),
+        ...(params.cuts || params.sound ? ['-af', [params.cuts?.audio, params.sound].filter(Boolean).join(',')] : []),
         '-c:v', 'libx264',
         '-preset', params.preset ?? 'medium',
         '-pix_fmt', 'yuv420p',
@@ -152,7 +160,7 @@ export async function renderClipMp4(params: {
 export async function extractCoverJpeg(params: { inputPath: string; outputPath: string; startSeconds: number; durationSeconds: number; filter: string }): Promise<void> {
   const span = Math.max(1, Math.min(10, params.durationSeconds));
   const frames = Math.max(2, Math.round(span * 2));
-  await execFileAsync(
+  await quietExec(
     'ffmpeg',
     [
       '-y',
@@ -261,7 +269,7 @@ const MAX_LEAD_SECONDS = 1.5;
 
 /** Seconds of silence before the first word: a reel must open on speech, not on a breath. 0 when it already does. */
 export async function leadingSilence(inputPath: string, startSeconds: number): Promise<number> {
-  const { stderr } = await execFileAsync(
+  const { stderr } = await quietExec(
     'ffmpeg',
     ['-hide_banner', '-nostats', '-ss', startSeconds.toFixed(3), '-t', '3', ...safeInput(inputPath), '-vn', '-af', 'silencedetect=noise=-35dB:d=0.25', '-f', 'null', '-'],
     { env: childEnv(), timeout: 60_000, maxBuffer: 2 * 1024 * 1024 }
@@ -288,7 +296,7 @@ export async function extractAudioMp3(params: {
   if (params.startSeconds !== undefined) args.push('-ss', params.startSeconds.toFixed(3));
   if (params.durationSeconds !== undefined) args.push('-t', params.durationSeconds.toFixed(3));
   args.push(...safeInput(params.inputPath), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', params.outputPath);
-  await execFileAsync('ffmpeg', args, { env: childEnv(), timeout: 30 * 60_000, maxBuffer: 10 * 1024 * 1024 });
+  await quietExec('ffmpeg', args, { env: childEnv(), timeout: 30 * 60_000, maxBuffer: 10 * 1024 * 1024 });
 }
 
 export async function sha256File(filePath: string): Promise<string> {
@@ -316,7 +324,7 @@ export interface CropShot {
  */
 export async function detectCropTrack(inputPath: string, startSeconds: number, durationSeconds: number, outAspect: number, pairs = false): Promise<CropShot[]> {
   const fps = Math.min(10, Math.max(0.5, 600 / Math.max(1, durationSeconds)));
-  const { stdout } = await execFileAsync(
+  const { stdout } = await quietExec(
     'ffmpeg',
     [
       '-v', 'error',

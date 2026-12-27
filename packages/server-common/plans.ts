@@ -40,6 +40,9 @@ export const PLAN_RULES: Record<Plan, PlanRules> = {
   max: { dailyProcessing: 150, maxSourceMinutes: null, monthlyMinutes: 24000, maxReels: null },
 };
 
+/** The professional montage comes with every subscription (and with access codes); not with the free days or the free plan. */
+export const hasProMontage = (plan: Plan) => !['guest', 'free', 'trial'].includes(plan);
+
 export function planOf(user: { accessUntil: string | Date | null; planTier?: PaidTier | null; guest?: boolean }, owner = false, now = Date.now()): Plan {
   if (owner) return 'owner';
   if (user.guest) return 'guest';

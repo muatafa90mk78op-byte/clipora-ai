@@ -1,6 +1,6 @@
 import type { Queryable } from './jobsService';
 import type { SessionUser } from './sessions';
-import { PLAN_RULES, planOf, type Plan } from '../../packages/server-common/plans';
+import { hasProMontage, PLAN_RULES, planOf, type Plan } from '../../packages/server-common/plans';
 
 /**
  * Fair-use limits per plan, so one account can't fill the queue or burn the free AI quota for everyone.
@@ -26,11 +26,13 @@ export interface PlanLimits {
   maxSourceMinutes: number | null;
   monthlyMinutes: number | null;
   maxReels: number | null;
+  /** The professional montage is for subscribers. */
+  proMontage: boolean;
 }
 
 export function limitsFor(user: SessionUser, owner: boolean, config: LimitsConfig): PlanLimits {
   const plan = planOf(user, owner);
-  const rules = PLAN_RULES[plan];
+  const rules = { ...PLAN_RULES[plan], proMontage: hasProMontage(plan) };
   if (plan === 'owner') return { plan, ...rules, maxUploadMb: config.MAX_UPLOAD_MB, maxActiveJobs: null };
   if (plan === 'guest') return { plan, ...rules, maxUploadMb: Math.min(config.GUEST_MAX_UPLOAD_MB, config.MAX_UPLOAD_MB), maxActiveJobs: 1 };
   const small = plan === 'trial' || plan === 'free';

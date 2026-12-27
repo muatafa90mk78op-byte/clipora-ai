@@ -1,10 +1,8 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { childEnv } from '../../packages/server-common/childEnv';
+import { quietExec } from '../../packages/server-common/quietExec';
 import { safeInput } from './mediaPipeline';
 import { mapCue, type CaptionCue } from './captions';
 
-const execFileAsync = promisify(execFile);
 
 /** A stretch of the clip (seconds from its start) that is taken out. */
 export interface Cut { from: number; to: number }
@@ -18,7 +16,7 @@ export const MONTAGE_PAUSE = 0.38;
 
 /** Finds the silent stretches inside a clip with ffmpeg's silence detector. */
 export async function findPauses(inputPath: string, startSeconds: number, durationSeconds: number, minPause = MIN_PAUSE): Promise<Cut[]> {
-  const { stderr } = await execFileAsync(
+  const { stderr } = await quietExec(
     'ffmpeg',
     ['-hide_banner', '-nostats', '-ss', startSeconds.toFixed(3), '-t', durationSeconds.toFixed(3), ...safeInput(inputPath), '-vn', '-af', `silencedetect=noise=-35dB:d=${minPause}`, '-f', 'null', '-'],
     { env: childEnv(), timeout: 2 * 60_000, maxBuffer: 4 * 1024 * 1024 }

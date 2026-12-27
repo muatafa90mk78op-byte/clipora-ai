@@ -110,7 +110,7 @@ export function buildAssSubtitles(
   cues: CaptionCue[],
   width: number,
   height: number,
-  opts: { hook?: string; durationSeconds?: number; font?: CaptionFont; color?: CaptionColor; style?: CaptionStyle; /** Language of the cues, when they were translated. */ language?: string } = {}
+  opts: { hook?: string; durationSeconds?: number; font?: CaptionFont; color?: CaptionColor; style?: CaptionStyle; /** Language of the cues, when they were translated. */ language?: string; /** Words that stay lit and a little larger (the professional montage). */ key?: (cue: CaptionCue, word: number) => boolean } = {}
 ): string {
   const vertical = height > width;
   // Scripts the caption fonts don't have (Russian, Hindi, Chinese, …) use their own Noto family.
@@ -130,12 +130,16 @@ export function buildAssSubtitles(
     if (style === 'plain' || !words.length) return [event(c.start, c.end, cueText(c.text))];
     const starts = c.words?.length === words.length ? c.words : spreadWords(c.text, c.start, c.end);
     const lit = opts.color === 'black' ? '&H6E760F&' : '&H3FD2FF&';
+    const keys = words.map((_, k) => opts.key?.(c, k) === true);
     return words.flatMap((word, i) => {
       const from = i === 0 ? c.start : Math.max(c.start, starts[i]);
       const to = i === words.length - 1 ? c.end : Math.min(c.end, starts[i + 1]);
       if (to - from < 0.01) return [];
       if (style === 'single') return [event(from, to, `{\\fs${Math.round(fontSize * 1.35)}\\fscx75\\fscy75\\t(0,90,\\fscx100\\fscy100)}${assText(word)}`)];
-      return [event(from, to, words.map((w, k) => (k === i ? `{\\1c${lit}}${assText(w)}{\\1c${textColour}&}` : assText(w))).join(' '))];
+      return [event(from, to, words.map((w, k) => {
+        const size = keys[k] ? `\\fs${Math.round(fontSize * 1.22)}` : '', on = k === i || (keys[k] && k < i);
+        return on || size ? `{${on ? `\\1c${lit}` : ''}${size}}${assText(w)}{${on ? `\\1c${textColour}&` : ''}${size ? `\\fs${fontSize}` : ''}}` : assText(w);
+      }).join(' '))];
     });
   };
   const outline = Math.max(3, Math.round(fontSize * 0.11));

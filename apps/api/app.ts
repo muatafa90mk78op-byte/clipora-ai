@@ -15,6 +15,7 @@ import { GUEST_HOURS, adoptGuest, createGuest, guestMay, guestProject, placesLef
 import { looksLikeMedia, peek } from '../../packages/server-common/mediaSignature';
 import { trustedProxy } from '../../packages/server-common/clientAddress';
 import { registerPublicPages, renderIndex } from './publicPages';
+import { QUEUE_JOIN, QUEUE_TURN } from '../../packages/server-common/queueTurn';
 import { planOf, PAID_TIERS, PLAN_PRICES, PLAN_RULES } from '../../packages/server-common/plans';
 import { LOCALE_CONFIG, UI_DICTIONARY, type SupportedLocale } from '../../packages/i18n/locales';
 import { validateAndResolveMediaUrl } from '../../packages/shared-types/urlValidator';
@@ -128,6 +129,8 @@ const SettingsSchema = z
     purpose: z.enum(['reels', 'text', 'montage']).default('reels'),
     // Signs beside the speaker and pushes toward the face, on every reel of the project.
     montage: z.boolean().default(false),
+    // The professional montage: subscribers only (checked here and again when the reel is made).
+    proMontage: z.boolean().default(false),
   })
   .strict()
   .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });
@@ -400,7 +403,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   const isOwner = (user: SessionUser) => user.role === 'admin' || user.email === config.OWNER_EMAIL;
   /** A project may only point at one of its owner's own campaigns. */
-  const checkedSettings = async <T extends { campaign?: string; osoulyWatermark?: boolean }>(user: SessionUser, settings: T): Promise<T> => {
+  const checkedSettings = async <T extends { campaign?: string; osoulyWatermark?: boolean; proMontage?: boolean }>(user: SessionUser, settings: T): Promise<T> => {
+    if (settings.proMontage && !limitsFor(user, isOwner(user), config).proMontage) throw new HttpError(403, 'PRO_MONTAGE_PLAN');
     const { osoulyWatermark: _legacy, ...rest } = settings;
     if (!isCampaignId(rest.campaign)) return { ...rest, campaign: 'none' } as T;
     if (!(await loadCampaign(db, rest.campaign, user.id))) throw new HttpError(404, 'CAMPAIGN_NOT_FOUND');
@@ -1087,9 +1091,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const queue = waiting
       ? (
           await db.query(
-            `SELECT (SELECT COUNT(*)::int FROM analysis_jobs WHERE status = 'queued' AND created_at < $1)
+            `WITH line AS (SELECT j.id, ${QUEUE_TURN} AS turn FROM analysis_jobs j ${QUEUE_JOIN} WHERE j.status = 'queued')
+             SELECT (SELECT COUNT(*)::int FROM line WHERE turn < (SELECT turn FROM line WHERE id = $1))
                   + (SELECT COUNT(*)::int FROM analysis_jobs WHERE status = 'running') AS ahead`,
-            [waiting.created_at]
+            [waiting.id]
           )
         ).rows[0]
       : null;

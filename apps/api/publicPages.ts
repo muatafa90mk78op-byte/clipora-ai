@@ -54,7 +54,7 @@ function head(l: Lang, p: { title: string; description: string; path: string; al
 const DEVELOPER = { '@type': 'Person', name: 'Mustafa Mohammed Fares Abu Maamar', alternateName: 'مصطفى محمد فارس أبو معمر' };
 
 const PLAN_KEYS = { starter: 'planStarter', pro: 'planPro', business: 'planBusiness', agency: 'planAgency', company: 'planCompany', max: 'planMax' } as const;
-const PLAN_FEATURES = { starter: ['ps1', 'ps2', 'ps3', 'ps4', 'pp5'], pro: ['pp1', 'pp2', 'pp3', 'pp4', 'pp5'], business: ['pb1', 'pb2', 'pb3'], agency: ['pa1', 'pa2', 'pb3'], company: ['pc1', 'pc2', 'pb3'], max: ['pm1', 'pm2', 'pb3'] };
+const PLAN_FEATURES = { starter: ['ps1', 'ps2', 'ps3', 'ps4', 'pp5', 'proName', 'planTurn'], pro: ['pp1', 'pp2', 'pp3', 'pp4', 'pp5', 'proName', 'planTurn'], business: ['pb1', 'pb2', 'pb3', 'proName', 'planTurn'], agency: ['pa1', 'pa2', 'pb3', 'proName', 'planTurn'], company: ['pc1', 'pc2', 'pb3', 'proName', 'planTurn'], max: ['pm1', 'pm2', 'pb3', 'proName', 'planTurn'] };
 const FAQ = ['faq8', 'faq1', 'faq2', 'faq3', 'faq4', 'faq7', 'faq6'];
 
 /** The app's page, with its first words, title and structured data already in it. The app replaces the words when it starts. */
@@ -277,6 +277,7 @@ Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد
 - ${en('step2b')}
 - ${en('clipBb')}
 - Montage: ${en('moSub')}
+- ${en('proName')} (${en('proSub')}): ${[1, 2, 3, 4, 5].map((i) => en(`pro${i}`)).join('; ')}.
 - ${en('landingF3b')}
 - ${en('landingF4b')} No watermark.
 
