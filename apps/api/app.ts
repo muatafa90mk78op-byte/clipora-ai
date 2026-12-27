@@ -944,7 +944,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const like = search.replace(/[\\%_]/g, (c) => `\\${c}`);
     const [rows, counts] = await Promise.all([
       db.query(
-        `SELECT p.id, p.title, p.status, p.created_at, p.updated_at, COALESCE(p.settings_json->>'purpose', 'reels') AS purpose,
+        `SELECT p.id, p.title, p.status, p.created_at, p.updated_at, to_json(p.updated_at)#>>'{}' AS exact_time, COALESCE(p.settings_json->>'purpose', 'reels') AS purpose,
                 (SELECT s.duration_seconds::float FROM source_media s WHERE s.project_id = p.id) AS duration,
                 (SELECT COUNT(*)::int FROM clip_candidates c WHERE c.project_id = p.id) AS clip_count,
                 (SELECT json_build_object('clipId', c.id, 'aspectRatio', a.aspect_ratio)
@@ -970,10 +970,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     ]);
     const { matching, clips, ...groups } = counts.rows[0];
     // One extra row tells whether another page exists.
-    const list = rows.rows.slice(0, page.limit);
-    const last = list[list.length - 1];
+    // The cursor carries the database's own microseconds: a JS date keeps milliseconds only, and would skip projects saved in the same one.
+    const last = rows.rows[page.limit - 1];
+    const list = rows.rows.slice(0, page.limit).map(({ exact_time: _, ...p }) => p);
     const nextCursor = rows.rows.length > page.limit && last
-      ? Buffer.from(`${new Date(last.updated_at).toISOString()}|${last.id}`).toString('base64url')
+      ? Buffer.from(`${last.exact_time}|${last.id}`).toString('base64url')
       : null;
     return { projects: list, counts: groups, totalClips: clips, total: matching, hasMore: nextCursor !== null, nextCursor };
   });

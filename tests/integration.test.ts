@@ -738,6 +738,13 @@ suite('integration: API + media pipeline', () => {
     const ids = new Set([...first.projects, ...second.projects].map((p: any) => p.id));
     expect(ids.size).toBe(23);
 
+    // Projects saved within the same millisecond are not skipped between pages.
+    await pool.query(`UPDATE projects p SET updated_at = '2026-01-01T00:00:00.123Z'::timestamptz + n.i * interval '1 microsecond'
+      FROM (SELECT id, row_number() OVER () AS i FROM projects WHERE id = ANY($1)) n WHERE n.id = p.id`, [[...ids]]);
+    const a = (await app.inject({ method: 'GET', url: '/api/projects', headers: pager })).json();
+    const b = (await app.inject({ method: 'GET', url: `/api/projects?cursor=${encodeURIComponent(a.nextCursor)}`, headers: pager })).json();
+    expect(new Set([...a.projects, ...b.projects].map((p: any) => p.id)).size).toBe(23);
+
     // Search treats % and _ literally; filters narrow the list.
     const found = (await app.inject({ method: 'GET', url: '/api/projects?q=50%25_', headers: pager })).json();
     expect(found.projects.map((p: any) => p.title)).toEqual(['Special 50%_x']);
