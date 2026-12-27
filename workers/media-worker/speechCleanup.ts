@@ -13,12 +13,14 @@ export interface Cut { from: number; to: number }
 const MIN_PAUSE = 0.7;
 const BREATH = 0.15;
 const MAX_CUTS = 25;
+/** The pause a montage takes out. */
+export const MONTAGE_PAUSE = 0.38;
 
 /** Finds the silent stretches inside a clip with ffmpeg's silence detector. */
-export async function findPauses(inputPath: string, startSeconds: number, durationSeconds: number): Promise<Cut[]> {
+export async function findPauses(inputPath: string, startSeconds: number, durationSeconds: number, minPause = MIN_PAUSE): Promise<Cut[]> {
   const { stderr } = await execFileAsync(
     'ffmpeg',
-    ['-hide_banner', '-nostats', '-ss', startSeconds.toFixed(3), '-t', durationSeconds.toFixed(3), ...safeInput(inputPath), '-vn', '-af', `silencedetect=noise=-35dB:d=${MIN_PAUSE}`, '-f', 'null', '-'],
+    ['-hide_banner', '-nostats', '-ss', startSeconds.toFixed(3), '-t', durationSeconds.toFixed(3), ...safeInput(inputPath), '-vn', '-af', `silencedetect=noise=-35dB:d=${minPause}`, '-f', 'null', '-'],
     { env: childEnv(), timeout: 2 * 60_000, maxBuffer: 4 * 1024 * 1024 }
   );
   return parsePauses(stderr);
@@ -35,15 +37,17 @@ export function parsePauses(log: string): Cut[] {
 }
 
 /** What to take out: the middle of each pause, longest first, never making the reel shorter than `shortest` seconds. */
-export function planCuts(pauses: Cut[], duration: number, shortest: number): Cut[] {
+export function planCuts(pauses: Cut[], duration: number, shortest: number, tight = false): Cut[] {
+  // Montage: quicker talk. A shorter breath is left, and more pauses may go.
+  const breath = tight ? 0.09 : BREATH, least = tight ? 0.2 : 0.3, most = tight ? 90 : MAX_CUTS;
   let spare = duration - shortest;
   const chosen: Cut[] = [];
   const candidates = pauses
-    .map((p) => ({ from: p.from + BREATH, to: Math.min(duration, p.to) - BREATH }))
-    .filter((c) => c.to - c.from >= 0.3)
+    .map((p) => ({ from: p.from + breath, to: Math.min(duration, p.to) - breath }))
+    .filter((c) => c.to - c.from >= least)
     .sort((a, b) => b.to - b.from - (a.to - a.from));
   for (const c of candidates) {
-    if (chosen.length >= MAX_CUTS) break;
+    if (chosen.length >= most) break;
     if (c.to - c.from > spare) continue;
     spare -= c.to - c.from;
     chosen.push(c);

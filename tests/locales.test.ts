@@ -10,7 +10,8 @@ describe('interface languages', () => {
   for (const locale of ['ar', 'es', 'fr', 'de', 'tr'] as const) {
     it(`${locale}: every text is translated and keeps its placeholders`, () => {
       const own = UI_DICTIONARY[locale];
-      expect(Object.keys(en).filter((k) => !SAME.has(k) && /[a-z]{3,}/i.test(en[k]) && (own[k] ?? en[k]) === en[k])).toEqual([]);
+      // "Montage" is the French word itself.
+      expect(Object.keys(en).filter((k) => !SAME.has(k) && !(locale === 'fr' && k === 'navMontage') && /[a-z]{3,}/i.test(en[k]) && (own[k] ?? en[k]) === en[k])).toEqual([]);
       const marks = (s: string) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort().join();
       expect(Object.keys(en).filter((k) => marks(own[k] ?? en[k]) !== marks(en[k]))).toEqual([]);
     });

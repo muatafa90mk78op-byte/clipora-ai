@@ -17,9 +17,10 @@ import { loadCampaign, type CampaignRow } from '../../packages/server-common/cam
 import { isVideoGone, type DownloadedSource } from './sourceDownloader';
 import { PLAN_RULES, planOf } from '../../packages/server-common/plans';
 import { CAPTION_LANGUAGES } from '../../packages/shared-types/captionLanguages';
-import { cutFilters, cutTotal, findPauses, planCuts, shiftCues, type Cut } from './speechCleanup';
+import { MONTAGE_PAUSE, cutFilters, cutTotal, findPauses, planCuts, shiftCues, shiftTime, type Cut } from './speechCleanup';
 import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
 import { CAPTION_FONTS, CAPTION_STYLES, buildAssSubtitles, buildCaptionCues, mapCue, withText, type CaptionCue } from './captions';
+import { planMontage, pushFilter, withSigns, type MontageDirector, type MontagePlan } from './montage';
 import type { CaptionTranslator } from './captionTranslator';
 import { writeNotes, writeTranslation, type TranscriptWriter } from './transcriptWriter';
 import { transcribeMedia, type Transcriber } from './transcriber';
@@ -48,6 +49,8 @@ export interface WorkerDeps {
   transcriber: Transcriber;
   scorer: ClipScoringProvider;
   captionTranslator?: CaptionTranslator;
+  /** Chooses the words that get a sign in a montage; without it a built-in word list does. */
+  montageDirector?: MontageDirector;
   /** Summary, chapters, quotes and translations of a whole transcript. */
   transcriptWriter?: TranscriptWriter;
   /** Returns the downloaded file, and what is known of who published it (older callers return the path only). */
@@ -58,10 +61,13 @@ export interface WorkerDeps {
   renderMaxSide?: number;
   /** Seconds of silence at a clip's start (tests replace it). */
   leadingSilence?(inputPath: string, startSeconds: number): Promise<number>;
-  findPauses?(inputPath: string, startSeconds: number, durationSeconds: number): Promise<Cut[]>;
+  findPauses?(inputPath: string, startSeconds: number, durationSeconds: number, minPause?: number): Promise<Cut[]>;
 }
 
 export class PermanentJobError extends Error {}
+
+/** The whole video is edited as one reel, so it has a length limit of its own. */
+export const MONTAGE_MAX_SECONDS = 300;
 
 /** Visitors without an account: the same ceiling for a linked video as for an uploaded one. */
 const GUEST_MAX_LINK_MB = 300;
@@ -131,7 +137,7 @@ async function withWorkDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 
 async function loadProject(db: Queryable, projectId: string) {
   const res = await db.query(
-    `SELECT p.id, p.owner_user_id, p.settings_json, u.preferred_locale, u.access_until, u.plan_tier, u.is_guest,
+    `SELECT p.id, p.title, p.owner_user_id, p.settings_json, u.preferred_locale, u.access_until, u.plan_tier, u.is_guest,
             s.provider, s.storage_key, s.source_url, s.rights_confirmed, s.duration_seconds
        FROM projects p
        JOIN users u ON u.id = p.owner_user_id
@@ -209,6 +215,7 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     }
     if (!probe.hasAudio) throw new PermanentJobError('NO_AUDIO_TRACK');
     if (probe.durationSeconds > deps.maxSourceMinutes * 60) throw new PermanentJobError('SOURCE_TOO_LONG');
+    if (project.settings_json?.purpose === 'montage' && probe.durationSeconds > MONTAGE_MAX_SECONDS + 1) throw new PermanentJobError('MONTAGE_TOO_LONG');
     const rules = PLAN_RULES[planOf({ accessUntil: project.access_until, planTier: project.plan_tier, guest: project.is_guest })];
     const minutes = probe.durationSeconds / 60;
     if (rules.maxSourceMinutes != null && minutes > rules.maxSourceMinutes) throw new PermanentJobError(project.is_guest ? 'SOURCE_TOO_LONG_TRY' : 'SOURCE_TOO_LONG_FREE');
@@ -321,6 +328,21 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   if (!segments.length) throw new PermanentJobError('TRANSCRIPT_MISSING');
 
   const settings = project.settings_json ?? {};
+  // Montage: nothing is picked out. The whole video is one reel, edited around what the person says.
+  if (settings.purpose === 'montage') {
+    const length = Number(project.duration_seconds) || segments[segments.length - 1].end;
+    const words = segments.map((s) => s.text.trim()).join(' ');
+    await db.query(`DELETE FROM clip_candidates WHERE project_id = $1`, [data.projectId]);
+    await db.query(
+      `INSERT INTO clip_candidates (project_id, start_time, end_time, transcript, title, description, rank, hook_text) VALUES ($1, 0, $2, $3, $4, '', 1, $5)`,
+      [data.projectId, Math.min(length, MONTAGE_MAX_SECONDS).toFixed(2), words, project.title, segments[0].text.trim().slice(0, 200)]
+    );
+    await enqueueProjectJob(db, deps.queue, {
+      projectId: data.projectId, actorUserId: project.owner_user_id, actorRole: 'user', jobType: 'render_batch',
+      idempotencyKey: `auto-render:${data.jobId}`, payload: { aspectRatio: ASPECTS.includes(settings.aspectRatio) ? settings.aspectRatio : '9:16' },
+    });
+    return true;
+  }
   const campaign = await projectCampaign(db, project);
   const aliRules = campaign?.preset === ALI_CAMPAIGN;
   if (campaign) await updateCampaignCheck(db, data.projectId, campaign);
@@ -442,8 +464,10 @@ async function renderClipAsset(
   const shortest = Math.max(5, campaign?.min_duration ?? 0, campaign?.preset === ALI_CAMPAIGN ? CAMPAIGN_MIN_CLIP_SECONDS : 0);
   if (lead >= 0.15 && end - start - lead >= shortest) start += lead;
   // Dead air in the middle of the reel is cut too. Never for a campaign: its rules may ask for the clip as it was said.
-  const cuts = settings.tighten === true && !campaign
-    ? planCuts(await (deps.findPauses ?? findPauses)(input, start, end - start).catch(() => [] as Cut[]), end - start, Math.max(shortest, Math.min(end - start, Number(settings.minDuration) || 0)))
+  const montage = (settings.montage === true || settings.purpose === 'montage') && !campaign;
+  const cuts = (settings.tighten === true || montage) && !campaign
+    ? planCuts(await (deps.findPauses ?? findPauses)(input, start, end - start, montage ? MONTAGE_PAUSE : undefined).catch(() => [] as Cut[]), end - start,
+        settings.purpose === 'montage' ? 3 : Math.max(shortest, Math.min(end - start, Number(settings.minDuration) || 0)), montage)
     : [];
   const length = end - start - cutTotal(cuts);
 
@@ -499,13 +523,21 @@ async function renderClipAsset(
     .map((c) => mapCue(c, (t) => Math.min(end, Math.max(start, t)) - start))
     .filter((c) => c.end - c.start > 0.05 && c.text.trim());
   if (cuts.length) shown = shiftCues(shown, cuts);
-  const captionsFor = burned && shown.length ? (w: number, h: number) =>
-      buildAssSubtitles(shown, w, h, {
+  let plan: MontagePlan | null = null;
+  if (montage) {
+    // A failed choice never loses the export: the built-in word list takes over.
+    const picks = await deps.montageDirector?.pick(shown.map((c) => c.text)).catch((err) => { console.error(`montage choice failed for clip ${clip.id}: ${(err as Error).message}`); return []; }) ?? [];
+    plan = planMontage(shown, length, picks, cuts.map((c) => shiftTime(c.to, cuts)));
+  }
+  const captionsText = (w: number, h: number) =>
+      buildAssSubtitles(burned ? shown : [], w, h, {
         language: translating && !shown.some((c) => c.raw) ? target : spoken,
         font: settings.captionFont in CAPTION_FONTS ? settings.captionFont : 'sans',
         color: settings.captionColor === 'black' ? 'black' : 'white',
         style: CAPTION_STYLES.includes(settings.captionStyle) ? settings.captionStyle : 'plain',
-      }) : undefined;
+      });
+  const captionsFor = plan?.signs.length ? (w: number, h: number) => withSigns(captionsText(w, h), plan!.signs, w, h)
+    : burned && shown.length ? captionsText : undefined;
 
   // The user's own logo. Never on a campaign's reels: campaigns want the clip clean.
   let logo: { path: string; corner: 'tr' | 'tl' } | undefined;
@@ -531,6 +563,7 @@ async function renderClipAsset(
     framing: campaign ? 'fill' : ['blur', 'fill', 'fit', 'split'].includes(settings.framing) ? settings.framing : 'fill',
     maxSide: qualitySide(settings.quality, deps.renderMaxSide),
     captions: captionsFor,
+    pushes: plan ? (w, h) => pushFilter(plan!.pushes, w, h) : undefined,
     logo,
     cuts: cuts.length ? cutFilters(cuts) : undefined,
     coverPath: coverFile,

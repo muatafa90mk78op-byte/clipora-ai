@@ -576,7 +576,9 @@ suite('integration: API + media pipeline', () => {
     expect(en.body).toMatch(/<h1>Got a long episode\?/);
     expect(ar.body.split('<body')[0]).toContain('<meta name="msvalidate.01" content="E15B2E1F5336712560F97EC73E65146F" />');
     const paths = [...(await get('/sitemap.xml')).body.matchAll(/<loc>[^<]*?:\/\/[^/<]+(\/[^<]*)<\/loc>/g)].map((m) => m[1]);
-    expect(paths.length).toBeGreaterThanOrEqual(11);
+    expect(paths.length).toBeGreaterThanOrEqual(9);
+    const gone = await get('/ar/clipping-campaigns'); // a guide that left the site: old links land on the closest one
+    expect([gone.statusCode, gone.headers.location]).toEqual([301, '/ar/strong-hook']);
     expect((await get('/en/about')).body).toContain('Mustafa Mohammed Fares Abu Maamar');
     for (const p of paths) {
       const res = await get(p);
@@ -1194,6 +1196,48 @@ suite('integration: API + media pipeline', () => {
     const again = await app.inject({ method: 'POST', url: '/api/auth/dev', headers: { ...before, origin: ORIGIN }, payload: { email: 'twice@example.com', name: 'T' } });
     expect(again.statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/me', headers: before })).statusCode).toBe(401);
+  });
+
+  it('edits a short video as one reel: silences out, signs in, nothing ranked', async () => {
+    const sam = { ...(await login('sam-montage@example.com')), origin: ORIGIN };
+    const { runJob } = await import('../workers/media-worker/processors');
+    const asked: string[][] = [];
+    const deps = {
+      db: pool, queue,
+      storage: { downloadToFile: (key: string, file: string) => fs.copyFile(path.join(storageDir, key), file), uploadFile: (key: string, file: string) => storage.uploadStream(key, createReadStream(file)) },
+      transcriber: { transcribe: async () => ({ language: 'arabic', segments: [{ start: 0, end: 4, text: 'أكبر غلطة عملتها.' }, { start: 6, end: 10, text: 'دفعت 500 دولار.' }] }) },
+      scorer: { scoreAndEnrich: async () => { throw new Error('a montage ranks nothing'); } },
+      montageDirector: { pick: async (lines: string[]) => { asked.push(lines); return [{ line: 0, words: 'أكبر غلطة', icon: 'cross' }]; } },
+      downloadRemote: async () => { throw new Error('not used'); }, maxSourceMinutes: 60, ffmpegPreset: 'ultrafast', renderMaxSide: 640,
+    } as any;
+    const make = async (seconds: number) => {
+      const id = (await app.inject({ method: 'POST', url: '/api/projects', remoteAddress: '10.9.9.9', headers: sam, payload: { title: 'فيديو قصير', settings: { purpose: 'montage', outputLanguage: 'ar', captionStyle: 'highlight' } } })).json().project.id;
+      const file = path.join(storageDir, `montage-${seconds}.mp4`);
+      execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `testsrc=s=320x180:r=10:d=${seconds}`, '-f', 'lavfi', '-i', `sine=frequency=440:duration=${seconds}`,
+        '-af', "volume=enable='between(t,4,6)':volume=0", '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file]);
+      const body = Buffer.concat([Buffer.from('--b\r\nContent-Disposition: form-data; name="rightsConfirmed"\r\n\r\ntrue\r\n--b\r\nContent-Disposition: form-data; name="file"; filename="m.mp4"\r\nContent-Type: video/mp4\r\n\r\n'), await fs.readFile(file), Buffer.from('\r\n--b--\r\n')]);
+      expect((await app.inject({ method: 'POST', url: `/api/projects/${id}/source/upload`, payload: body, headers: { ...sam, 'content-type': 'multipart/form-data; boundary=b' } })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'POST', url: `/api/projects/${id}/process`, headers: { ...sam, 'idempotency-key': `montage-key-${seconds}` } })).statusCode).toBe(202);
+      return id;
+    };
+    const run = (id: string, name: string) => runJob(deps, [...queued].reverse().find((q) => q.name === name && q.data.projectId === id)!.data, { isFinal: false });
+
+    const id = await make(10);
+    for (const step of ['ingest', 'analyze', 'render_batch']) await run(id, step);
+    const detail = (await app.inject({ method: 'GET', url: `/api/projects/${id}`, headers: sam })).json();
+    expect(detail.project.status).toBe('completed');
+    expect(detail.clips).toHaveLength(1);
+    expect(detail.clips[0].title).toBe('فيديو قصير');
+    expect(detail.clips[0].score).toBeNull();
+    expect(asked).toHaveLength(1);
+    const reel = path.join(storageDir, `projects/${id}/clips/${detail.clips[0].id}-9x16.mp4`);
+    const long = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', reel]).toString());
+    expect(long).toBeGreaterThan(7.5); // ten seconds, less the two silent ones
+    expect(long).toBeLessThan(8.6);
+
+    const tooLong = await make(303);
+    await run(tooLong, 'ingest').catch(() => {});
+    expect((await app.inject({ method: 'GET', url: `/api/projects/${tooLong}`, headers: sam })).json().project.status).toBe('failed');
   });
 
   it('writes down a whole video, corrects it, translates it, and cuts a reel out of the text', async () => {

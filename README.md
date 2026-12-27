@@ -1,11 +1,15 @@
 # قصريل (Qasreel)
 
-حوّل فيديوهاتك الطويلة (التي تملك حقوقها) إلى مقاطع قصيرة مرتّبة وجاهزة للنشر.
-Turn long videos you own into ranked, ready-to-post short clips.
+**الموقع: https://clipora-ai-m6fr.onrender.com**
+
+قصريل موقع عربي بيقصّ الفيديو الطويل لريلز قصيرة تبدأ بأقوى جملة، وبيعمل مونتاج للفيديو القصير: بيقص السكتات، وبيطلّع إشارات حسب الكلام، وبيكتب الكلام. بدون علامة مائية.
+Qasreel cuts long videos you own into short reels that open on the strongest line, and edits short talking videos: silences out, signs that follow the words, captions. No watermark.
+
+تصميم وتطوير: مصطفى محمد فارس أبو معمر
 
 ## كيف يعمل / How it works
 
-1. **إنشاء مشروع** — تسجيل الدخول عبر Google، ثم رفع ملف فيديو أو لصق رابط YouTube / Instagram / Facebook، مع **إقرار إلزامي بملكية الحقوق**.
+1. **إنشاء مشروع** — تسجيل الدخول عبر Google، ثم رفع ملف فيديو أو لصق رابط Google Drive / Dropbox، مع **إقرار إلزامي بملكية الحقوق**.
 2. **ingest** (العامل) — تنزيل/جلب المصدر ← فحص بـ ffprobe ← استخراج الصوت ← تفريغ نصي (Speech-to-text) على أجزاء مدة كل منها 20 دقيقة.
 3. **analyze** — بناء نوافذ مرشّحة على حدود الجُمل ← يقيّمها Claude (`claude-opus-5-5`) بمخرجات منظّمة (structured outputs) ← التحقق من أن التوقيتات مأخوذة فعلاً من المرشّحين ← إزالة التداخل.
 4. **render** — تصدير MP4 بنسبة 9:16 / 16:9 / 1:1 / 4:5، مع فحص الجودة (المدة)، وبصمة SHA-256، ورابط تنزيل موقّع لمدة 5 دقائق.

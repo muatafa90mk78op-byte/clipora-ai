@@ -56,7 +56,7 @@ export function systemPrompt(ctx: AssistantContext): string {
     `- Captions can be translated into 40 languages (caption language, in the project's settings). The voice itself is not dubbed.`,
     `- "Edit reel" on each reel: move its start and end, correct the words on the video, then export again. It works while the original video is still kept.`,
     `- Caption motion (project settings): light up each word, one word at a time, or still. SRT and VTT subtitle files can be downloaded from each exported reel.`,
-    `- Transcripts page (menu): upload a video or audio file, or paste a link, and get everything that was said with its times; search it, correct a line, download it as text, Word, SRT or VTT, translate it into 40 languages, read a summary, chapters, main points and quotes, and pick lines to cut a reel. Any project that was already processed has a "Full transcript" button.`,
+    `- Montage (menu): for a short video of a person talking, up to 5 minutes. The whole video stays one piece: silences are cut, signs and icons appear beside the words as they are said, the picture moves toward the face on important lines, and captions are written. The same signs can be turned on for reels in the project's settings.`,
     `- Settings has "Your logo on your reels": the user uploads their own logo and picks a top corner. The framing choice "Two people" shows two podcast speakers one above the other.`,
     `- "Cut long pauses" in the project's settings removes dead air from inside each reel.`,
     ``,

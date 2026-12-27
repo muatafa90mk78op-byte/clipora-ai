@@ -123,7 +123,10 @@ const SettingsSchema = z
     // The user's own logo on the reel (never ours): off, or the top corner it sits in.
     logo: z.enum(['off', 'tr', 'tl']).default('off'),
     // 'text': only write down what is said (the transcript tool); 'reels': the usual.
-    purpose: z.enum(['reels', 'text']).default('reels'),
+    // 'montage': the whole video becomes one edited reel.
+    purpose: z.enum(['reels', 'text', 'montage']).default('reels'),
+    // Signs beside the speaker and pushes toward the face, on every reel of the project.
+    montage: z.boolean().default(false),
   })
   .strict()
   .refine((s) => s.maxDuration > s.minDuration, { message: 'maxDuration must exceed minDuration' });

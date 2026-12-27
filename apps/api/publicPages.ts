@@ -5,8 +5,8 @@ import { BRAND_AR, BRAND_FULL, BRAND_LATIN } from '../../packages/i18n/brand';
 import { PLAN_RULES } from '../../packages/server-common/plans';
 
 /**
- * What the outside world reads: the first page's words inside the HTML, short guides for people clipping for
- * campaigns, and the files search engines and AI assistants look for (robots.txt, sitemap.xml, llms.txt).
+ * What the outside world reads: the first page's words inside the HTML, short guides about cutting
+ * reels, and the files search engines and AI assistants look for (robots.txt, sitemap.xml, llms.txt).
  */
 export interface Site { origin: string; google?: string; bing?: string }
 type Lang = 'ar' | 'en';
@@ -20,11 +20,11 @@ const homePath: Record<Lang, string> = { ar: '/', en: '/en' };
 const HOME: Record<Lang, { title: string; description: string }> = {
   ar: {
     title: `${BRAND_FULL} — قص الفيديوهات الطويلة لريلز جاهزة بالذكاء الاصطناعي`,
-    description: 'موقع يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى هوك، مع الكلام مكتوب على الفيديو وبدون علامة مائية. مناسب لحملات الدفع على كل 1000 مشاهدة. أول 3 أيام مجاناً.',
+    description: 'قصريل (Qasreel) موقع عربي يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى جملة، ويعمل مونتاج للفيديو القصير: يقص السكتات ويكتب الكلام بدون علامة مائية. أول 3 أيام مجاناً.',
   },
   en: {
     title: `${BRAND_LATIN} — AI clip maker: long videos into short reels with a strong hook`,
-    description: 'Turn a long video or a YouTube link into short vertical clips that open on the strongest hook, with captions and no watermark. Built for clippers on pay-per-view campaigns. First 3 days free.',
+    description: 'Qasreel turns a long video into short vertical reels that open on the strongest line, and edits short talking videos: silences cut, captions written, no watermark. First 3 days free.',
   },
 };
 
@@ -55,7 +55,7 @@ const DEVELOPER = { '@type': 'Person', name: 'Mustafa Mohammed Fares Abu Maamar'
 
 const PLAN_KEYS = { starter: 'planStarter', pro: 'planPro', business: 'planBusiness', agency: 'planAgency', company: 'planCompany', max: 'planMax' } as const;
 const PLAN_FEATURES = { starter: ['ps1', 'ps2', 'ps3', 'ps4', 'pp5'], pro: ['pp1', 'pp2', 'pp3', 'pp4', 'pp5'], business: ['pb1', 'pb2', 'pb3'], agency: ['pa1', 'pa2', 'pb3'], company: ['pc1', 'pc2', 'pb3'], max: ['pm1', 'pm2', 'pb3'] };
-const FAQ = ['faq5', 'faq1', 'faq2', 'faq3', 'faq4', 'faq7', 'faq6'];
+const FAQ = ['faq8', 'faq1', 'faq2', 'faq3', 'faq4', 'faq7', 'faq6'];
 
 /** The app's page, with its first words, title and structured data already in it. The app replaces the words when it starts. */
 export function renderIndex(source: string, l: Lang, site: Site): string {
@@ -67,7 +67,7 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
       {
         '@type': 'SoftwareApplication', name: BRAND_FULL, url: site.origin + homePath[l], creator: DEVELOPER, applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
         description: HOME[l].description, image: `${site.origin}/media/brand/icon-512.png`,
-        featureList: ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'clipA', 'clipC'].map(t),
+        featureList: ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'mo1', 'mo2'].map(t),
         offers: [
           { '@type': 'Offer', name: t('planFreeName'), price: '0', priceCurrency: 'USD' },
           ...PAID_TIERS.map((p) => ({ '@type': 'Offer', name: t(PLAN_KEYS[p]), price: String(PLAN_PRICES[p]), priceCurrency: 'USD' })),
@@ -78,8 +78,8 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
   };
   const words = `<div class="prerender">
       <h1>${esc(t('tagline'))}</h1><p>${esc(t('landingLead'))}</p>
-      <h2>${esc(t('clipTitle'))}</h2><p>${esc(t('clipLead'))}</p>
-      <ul>${['clipA', 'clipB', 'clipC'].map((k) => `<li><h3>${esc(t(k))}</h3><p>${esc(t(`${k}b`))}</p></li>`).join('')}</ul>
+      <h2>${esc(t('moLand'))}</h2><p>${esc(t('moSub'))}</p>
+      <ul>${['mo1', 'mo2', 'mo3', 'mo4'].map((k) => `<li>${esc(t(k))}</li>`).join('')}</ul>
       <h2>${esc(t('featuresTitle'))}</h2>
       <ul>${[1, 2, 3, 4, 5, 6].map((i) => `<li><h3>${esc(t(`landingF${i}`))}</h3><p>${esc(t(`landingF${i}b`))}</p></li>`).join('')}</ul>
       <h2>${esc(t('faqTitle'))}</h2>
@@ -98,39 +98,6 @@ interface Guide { slug: string; ar: { title: string; description: string; blocks
 
 const freeMinutes = PLAN_RULES.free.maxSourceMinutes;
 export const GUIDES: Guide[] = [
-  {
-    slug: 'clipping-campaigns',
-    ar: {
-      title: 'كيف بتشتغل حملات المقاطع اللي بتدفع على كل 1000 مشاهدة؟',
-      description: 'شرح بسيط لحملات قص المقاطع (Clipping و Content Rewards): شو بتعطيك الحملة، كيف بينحسب الدفع، وليش بينرفض المقطع.',
-      blocks: [
-        ['p', 'صاحب محتوى أو شركة بده فيديوهاته تنتشر. بيعطيك مصادر (قنوات أو فيديوهات) وشروط، وإنت بتقص منها مقاطع قصيرة وبتنشرها على حساباتك. لما المقطع يجيب مشاهدات بتنحسب لك نسبة على كل 1000 مشاهدة.'],
-        ['h', 'شو لازم تقرأ قبل ما تبدأ'],
-        ['ul', ['المصادر المسموحة: مقطع من قناة ثانية ما بينقبل.', 'الطول: أقل وأكثر مدة للمقطع.', 'المنصات: بعض الحملات لتيك توك بس، أو بتمنع الشورتس.', 'الوصف: هاشتاغات أو إشارة لحساب لازم تنكتب.', 'الكلمات أو المواضيع الممنوعة.', 'الميزانية الباقية: الحملة بتوقف الدفع لما تخلص ميزانيتها.']],
-        ['h', 'قديش بتدفع؟'],
-        ['p', 'السعر بيختلف كتير من حملة للثانية. قوائم منشورة بآخر 2026 كانت من أقل من دولار لحد حوالي 6 دولار على كل 1000 مشاهدة، وأغلبها قريب من الدولار. اقرأ سعر الحملة نفسها، وشوف إذا في حد أدنى للمشاهدات أو عمولة.'],
-        ['h', 'ليش بينرفض المقطع؟'],
-        ['ul', ['المصدر مش من القائمة المسموحة.', 'الطول برا الشروط.', 'ناقص هاشتاغ أو إشارة مطلوبة.', 'علامة مائية من برنامج مونتاج.', 'مشاهدات غير حقيقية. هاي بتوقف حسابك.']],
-        ['h', 'وين بيضيع الوقت؟'],
-        ['p', `أطول جزء هو مشاهدة فيديو طويل عشان تلاقي لحظة بتستاهل. ${BRAND_AR} بياخد عنك هالجزء: بتحط مصادر الحملة وشروطها، وبتلصق رابط الفيديو أو بترفعه، وبيطلّع لك مقاطع عمودية بتبدأ من أقوى جملة، ومعها فحص للمصدر والطول والكلمات الممنوعة. قبول المقطع والدفع بيضلّوا بإيد صاحب الحملة.`],
-      ],
-    },
-    en: {
-      title: 'How do clipping campaigns that pay per 1,000 views work?',
-      description: 'A plain guide to clipping and Content Rewards campaigns: what the campaign gives you, how payment is counted, and why clips get rejected.',
-      blocks: [
-        ['p', 'A creator or company wants its videos to spread. They give you sources (channels or videos) and rules; you cut short clips from them and post on your own accounts. When a clip gets views, you earn a rate for every 1,000.'],
-        ['h', 'What to read before you start'],
-        ['ul', ['Allowed sources: a clip from another channel is not accepted.', 'Length: the shortest and longest clip allowed.', 'Platforms: some campaigns are TikTok only, or do not take Shorts.', 'Caption: hashtags or an account you must mention.', 'Banned words or topics.', 'Budget left: a campaign stops paying when its budget runs out.']],
-        ['h', 'How much do they pay?'],
-        ['p', 'Rates differ a lot between campaigns. Listings published in late 2026 ranged from under $1 to about $6 per 1,000 views, with many close to $1. Read the rate of the campaign itself, and check for a minimum view count or a fee.'],
-        ['h', 'Why do clips get rejected?'],
-        ['ul', ['The source is not on the allowed list.', 'The length is outside the rules.', 'A required hashtag or mention is missing.', 'A watermark from an editing app.', 'Fake views. These get your account banned.']],
-        ['h', 'Where does the time go?'],
-        ['p', `The longest part is watching a long video to find one moment worth posting. ${BRAND_LATIN} does that part: add the campaign's sources and rules, paste the video link or upload the file, and get vertical clips that open on the strongest line, with the source, length and banned words checked. Accepting the clip and paying for it stay with the campaign owner.`],
-      ],
-    },
-  },
   {
     slug: 'strong-hook',
     ar: {
@@ -203,9 +170,9 @@ export const GUIDES: Guide[] = [
         ['h', 'مين المطوّر؟'],
         ['p', 'الموقع من تصميم وتطوير مصطفى محمد فارس أبو معمر.'],
         ['h', 'لمين الموقع؟'],
-        ['p', 'لصنّاع المقاطع اللي بيشتغلوا على حملات بتدفع على كل 1000 مشاهدة، ولأي حدا عنده بودكاست أو مقابلة أو بث طويل وبده منه مقاطع قصيرة.'],
+        ['p', 'لأي حدا عنده بودكاست أو مقابلة أو بث طويل وبده منه مقاطع قصيرة، ولأي حدا بيصوّر حاله وهو بيحكي وبده مونتاج سريع.'],
         ['h', 'شو بيعمل؟'],
-        ['ul', ['بيحلل الفيديو كامل وبيختار اللحظات اللي بدايتها أقوى.', 'بيكتب الكلام على الفيديو، بالعربي ولغات ثانية.', 'بيفحص المقطع على شروط الحملة: المصدر والطول والكلمات الممنوعة.', 'بينزّل MP4 بدون علامة مائية.']],
+        ['ul', ['بيحلل الفيديو كامل وبيختار اللحظات اللي بدايتها أقوى.', 'بيكتب الكلام على الفيديو، بالعربي ولغات ثانية.', 'بيعمل مونتاج لفيديو قصير: بيقص السكتات وبيحط إشارات حسب الكلام.', 'بينزّل MP4 بدون علامة مائية.']],
         ['h', 'قديش سعره؟'],
         ['p', `أول 3 أيام مجانية، وبعدها فيديو واحد مجاناً كل 24 ساعة. الاشتراكات بتبدأ من ${PLAN_PRICES.starter} دولار بالشهر، والاحترافي ${PLAN_PRICES.pro} دولار، والأعمال ${PLAN_PRICES.business} دولار.`],
       ],
@@ -218,9 +185,9 @@ export const GUIDES: Guide[] = [
         ['h', 'Who made it?'],
         ['p', 'Mustafa Mohammed Fares Abu Maamar designed and developed it.'],
         ['h', 'Who is it for?'],
-        ['p', 'Clippers working on campaigns that pay per 1,000 views, and anyone with a podcast, interview or long stream who wants short clips from it.'],
+        ['p', 'Anyone with a podcast, interview or long stream who wants short clips from it, and anyone who films themselves talking and wants a quick edit.'],
         ['h', 'What does it do?'],
-        ['ul', ['Analyses the whole video and picks the moments that open strongest.', 'Writes captions on the video, in Arabic and other languages.', 'Checks a clip against campaign rules: source, length and banned words.', 'Exports MP4 without a watermark.']],
+        ['ul', ['Analyses the whole video and picks the moments that open strongest.', 'Writes captions on the video, in Arabic and other languages.', 'Edits a short talking video: cuts the silences and brings up signs that follow the words.', 'Exports MP4 without a watermark.']],
         ['h', 'What does it cost?'],
         ['p', `The first 3 days are free, then one free video every 24 hours. Paid plans start at $${PLAN_PRICES.starter} a month.`],
       ],
@@ -231,18 +198,18 @@ export const GUIDES: Guide[] = [
 const CSS = `@font-face{font-family:Readex;src:url(/fonts/readex-arabic.woff2) format("woff2");font-weight:160 700;font-display:swap}
 @font-face{font-family:Readex;src:url(/fonts/readex-latin.woff2) format("woff2");font-weight:160 700;font-display:swap;unicode-range:U+0000-00FF}
 :root{color-scheme:light}*{box-sizing:border-box}
-body{margin:0;color:#10231d;font:400 1.0625rem/1.95 Readex,system-ui,sans-serif;background:#e3efe8}
-a{color:#0f4537}.bar{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1080px;margin:0 auto;padding:20px 24px}
-.brand{display:inline-flex;align-items:center;gap:12px;font-weight:700;color:#10231d;text-decoration:none}
-.go{display:inline-block;padding:12px 24px;border-radius:999px;font-weight:600;text-decoration:none;color:#ffffff;background:#0f4537}
-.go:hover{filter:brightness(1.08)}.go:focus-visible,a:focus-visible{outline:3px solid #b87d14;outline-offset:3px}
+body{margin:0;color:#0c0c0d;font:400 1.0625rem/1.95 Readex,system-ui,sans-serif;background:#f4f2ee}
+a{color:#0c0c0d}.bar{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1080px;margin:0 auto;padding:20px 24px}
+.brand{display:inline-flex;align-items:center;gap:12px;font-weight:700;color:#0c0c0d;text-decoration:none}
+.go{display:inline-block;padding:12px 24px;border-radius:8px;font-weight:600;text-decoration:none;color:#ffffff;background:#e71f2a}
+.go:hover{filter:brightness(1.08)}.go:focus-visible,a:focus-visible{outline:3px solid #c21020;outline-offset:3px}
 main{max-width:1080px;margin:0 auto;padding:48px 24px 88px;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:56px;align-items:start}
 h1{font-size:clamp(1.8rem,4.2vw,2.9rem);line-height:1.45;margin:0 0 24px;text-wrap:balance}h2{font-size:1.4rem;line-height:1.6;margin:48px 0 12px}
-p{margin:0 0 16px;max-width:66ch}ul{margin:0 0 16px;padding-inline-start:22px;max-width:66ch}li{margin:8px 0}li::marker{color:#b87d14}
-aside{position:sticky;top:24px;padding:24px;border-radius:22px;background:#ffffff;border:1px solid #cfe0d7}
-aside b{display:block;margin-bottom:12px}aside a{display:block;padding:12px 0;line-height:1.7;border-top:1px solid #cfe0d7;text-decoration:none}aside a:hover{text-decoration:underline}
-.end{margin-top:56px;padding:32px;border-radius:22px;background:#ffffff;border:1px solid #cfe0d7}.end p{margin-bottom:20px}
-footer{border-top:1px solid #cfe0d7;padding:32px 24px;text-align:center;font-size:.92rem;color:#455b52}footer p{margin:16px auto;line-height:2}footer p:first-child{color:#10231d;font-size:1.25rem;font-weight:700}
+p{margin:0 0 16px;max-width:66ch}ul{margin:0 0 16px;padding-inline-start:22px;max-width:66ch}li{margin:8px 0}li::marker{color:#c21020}
+aside{position:sticky;top:24px;padding:24px;border-radius:10px;background:#ffffff;border:1px solid #d9d5cd}
+aside b{display:block;margin-bottom:12px}aside a{display:block;padding:12px 0;line-height:1.7;border-top:1px solid #d9d5cd;text-decoration:none}aside a:hover{text-decoration:underline}
+.end{margin-top:56px;padding:32px;border-radius:10px;background:#ffffff;border:1px solid #d9d5cd}.end p{margin-bottom:20px}
+footer{border-top:1px solid #d9d5cd;padding:32px 24px;text-align:center;font-size:.92rem;color:#55524d}footer p{margin:16px auto;line-height:2}footer p:first-child{color:#0c0c0d;font-size:1.25rem;font-weight:700}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr);gap:40px;padding-top:24px}aside{position:static}}`;
 
 function guidePage(g: Guide, l: Lang, site: Site): string {
@@ -262,7 +229,7 @@ function guidePage(g: Guide, l: Lang, site: Site): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   ${head(l, { title: `${page.title} | ${l === 'ar' ? BRAND_AR : BRAND_LATIN}`, description: page.description, path: alt[l], alt, type: 'article' }, site)}
-  <meta name="theme-color" content="#e3efe8" />
+  <meta name="theme-color" content="#0b0b0d" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   ${jsonLd(data)}
   <style>${CSS}</style>
@@ -287,6 +254,8 @@ export function registerPublicPages(app: FastifyInstance, site: Site): void {
   }
   const paths = ['/', '/en', ...GUIDES.flatMap((g) => [`/ar/${g.slug}`, `/en/${g.slug}`]), '/privacy'];
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${esc(site.origin + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
+  // A guide the site no longer has: people arriving from a search land on the closest one.
+  for (const l of ['ar', 'en']) app.get(`/${l}/clipping-campaigns`, (_req, reply) => reply.redirect(`/${l}/strong-hook`, 301));
   app.get('/sitemap.xml', (_req, reply) => reply.header('Cache-Control', cache).type('application/xml; charset=utf-8').send(sitemap));
 
   // Everyone may read the public pages, AI assistants included. The three open API calls are what the first page needs to draw itself.
@@ -298,7 +267,7 @@ export function registerPublicPages(app: FastifyInstance, site: Site): void {
 
 > ${HOME.en.description}
 
-${BRAND_LATIN} (Arabic: ${BRAND_AR}, from qass "cut" + reel) is a web app for clippers: people who cut long videos into short reels for campaigns that pay per 1,000 views (often called clipping or Content Rewards campaigns). It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
+${BRAND_LATIN} (Arabic: ${BRAND_AR}, from qass "cut" + reel) is a web app for creators: it cuts long videos (podcasts, interviews, streams) into short reels, and it edits short videos of a person talking. It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
 
 Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد فارس أبو معمر).
 
@@ -306,8 +275,7 @@ Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد
 - ${en('step1b')}
 - ${en('step2b')}
 - ${en('clipBb')}
-- Transcripts: ${en('txSub')}
-- Campaign rules: ${en('clipCb')}
+- Montage: ${en('moSub')}
 - ${en('landingF3b')}
 - ${en('landingF4b')} No watermark.
 
@@ -319,7 +287,6 @@ ${PAID_TIERS.map((p) => `- ${en(PLAN_KEYS[p])}, $${PLAN_PRICES[p]} a month: ${PL
 ## Limits to know
 - The video must be yours or used with permission.
 - YouTube sometimes refuses downloads from websites; uploading the file, or a Google Drive or Dropbox link anyone can open, does not depend on it.
-- Accepting a clip and paying for it are up to the campaign, not ${BRAND_LATIN}.
 
 ## Pages
 - [Home (English)](${site.origin}/en)

@@ -163,7 +163,7 @@ export async function validateAndResolveMediaUrl(
   const videoId = extractVideoId(provider, parsed);
   if (!videoId) throw new Error('UNSUPPORTED_URL_PATTERN');
 
-  const records = await dnsLookup(hostname);
+  const records = await dnsLookup(hostname).catch(() => []);
   if (!records.length) throw new Error('DNS_RESOLUTION_FAILED');
 
   const resolvedIps = records.map((r) => r.address);

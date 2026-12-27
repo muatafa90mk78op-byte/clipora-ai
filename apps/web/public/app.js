@@ -279,7 +279,7 @@ function applyLocale() {
   document.documentElement.dir = cfg.dir;
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
   const ar = state.locale === 'ar';
-  document.querySelector('.footer-link[data-i18n=guideLink]')?.setAttribute('href', `/${ar ? 'ar' : 'en'}/clipping-campaigns`);
+  document.querySelector('.footer-link[data-i18n=guideLink]')?.setAttribute('href', `/${ar ? 'ar' : 'en'}/strong-hook`);
   document.querySelector('.footer-link[data-i18n=privacyLink]')?.setAttribute('href', ar ? '/privacy' : '/privacy#en');
   document.getElementById('locale-select').setAttribute('aria-label', t('interfaceLanguage'));
   skinPicker();
@@ -310,8 +310,7 @@ const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavio
 const NAV = [
   ['#/', '🏠', 'navHome'],
   ['#/projects', '🎬', 'navProjects'],
-  ['#/text', '📝', 'navText'],
-  ['#/campaigns', '🎯', 'navCampaigns'],
+  ['#/montage', '✂', 'navMontage'],
   // The assistant opens from its floating button on every page.
   ['#/settings', '⚙️', 'navSettings'],
   ['#/plans', '💎', 'navPlans'],
@@ -326,7 +325,6 @@ function navActive(href) {
   const here = location.hash || '#/';
   if (href === '#/') return here === '#/' || here === '';
   if (href === '#/projects') return here.startsWith('#/projects') || here.startsWith('#/p/') || here.startsWith('#/clips');
-  if (href === '#/text') return here === '#/text' || here.startsWith('#/t/');
   if (href === '#/admin') return here === '#/admin' || here === '#/admin/reports';
   return here.startsWith(href);
 }
@@ -368,8 +366,8 @@ function renderNav() {
   fab.hidden = !signedIn || (location.hash || '').startsWith('#/assistant');
   if (!signedIn) { closeAssistant(); return side.replaceChildren(); }
   const was = side.querySelector('.side-pill')?.getBoundingClientRect();
-  // On a phone the bar shows home, projects, a new video, campaigns, and "more" that opens the rest above it.
-  const DOCKED = ['#/', '#/projects', '#/campaigns'];
+  // On a phone the bar shows home, projects, a new video, montage, and "more" that opens the rest above it.
+  const DOCKED = ['#/', '#/projects', '#/montage'];
   const item = ([href, icon, key], badge) => h('a', { href, class: `side-link${navActive(href) ? ' active' : ''}${DOCKED.includes(href) ? '' : ' tucked'}` },
     navActive(href) ? h('i', { class: 'side-pill', 'aria-hidden': 'true' }) : null,
     h('span', { class: 'side-icon', text: icon }), h('span', { class: 'side-text', text: t(key) }),
@@ -434,7 +432,6 @@ function skinPicker(open = false) {
   if (open) box.querySelector('[aria-pressed=true]')?.focus();
 }
 
-/** The headline with one phrase marked like a highlighter stroke (the phrase comes from the dictionary, per language). */
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
 function explainerVideo() {
   const v = h('video', { class: 'explainer', src: '/media/explainer.mp4' + ASSET_V, poster: '/media/explainer.jpg' + ASSET_V, controls: true, muted: true,
@@ -526,19 +523,16 @@ async function renderLogin() {
 // ---- The first page: the working table of a cut talk, laid out by the chosen design ----
 
 /** Pick the video right here; the trial page opens with the file already in place. */
-function heroTry(withDrop = false) {
+function heroTry() {
   if (state.trial?.projectId) return h('div', { class: 'fp-try' }, h('a', { class: 'btn lg', href: '#/try', text: t('tryOpen') }));
   if (!state.trial?.open) return h('div', { class: 'fp-try' }, h('a', { class: 'btn lg', href: '#/login', text: t('getStarted') }));
   const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
   const go = (f) => { if (f) { state.tryFile = f; location.hash = '#/try'; } };
   file.addEventListener('change', () => go(file.files[0]));
-  const drop = !withDrop ? null : h('div', { class: 'fp-drop', onclick: () => file.click(), ondragover: (ev) => { ev.preventDefault(); drop.classList.add('drag'); },
-    ondragleave: () => drop.classList.remove('drag'), ondrop: (ev) => { ev.preventDefault(); drop.classList.remove('drag'); go(ev.dataTransfer.files[0]); } },
-    icon('film'), h('span', { text: t('fpDrop') }));
   return h('div', { class: 'fp-try' },
     h('div', { class: 'fp-row' }, h('button', { class: 'btn lg', type: 'button', onclick: () => file.click() }, icon('upload'), h('span', { text: t('lpTry') })), file,
       h('a', { class: 'btn lg ghost', href: '#/try' }, icon('link'), h('span', { text: t('fpLink') }))),
-    h('p', { class: 'fp-note', text: trialText('lpNote') }), drop);
+    h('p', { class: 'fp-note', text: trialText('lpNote') }));
 }
 
 /** A caption as the site writes it: the word being said is lit. */
@@ -562,64 +556,72 @@ function gauge(part, big, small) {
 }
 
 const EXAMPLE_SCORES = [92, 88, 84]; // of the sample talk only; the page labels it as an example
+const SPOTS = [18, 50, 82]; // where the three picked pieces sit on the strip, in percent of its width
+const SPOT_HALF = 9;
 
-/** The sample talk: its sound, the three pieces cut from it, and why the chosen one was picked. */
+/** The first page's one idea: the whole talk is a strip across the screen, a red line reads it, and the reels stand on the parts it picked. */
 function sampleTalk() {
   const lines = t('lpTalk').split('|'), picks = lines.filter((l) => l.startsWith('*')).map((l) => l.slice(1));
-  const why = h('p', { role: 'status' }), meter = h('div'), reels = [], bars = [], said = [];
+  const why = h('p', { role: 'status' }), score = h('b', { class: 'ltr' }), reels = [], said = [], marks = [];
+  let now = -1;
   const choose = (n) => {
-    [reels, said].forEach((set) => set.forEach((el, i) => { el.classList.toggle('on', i === n); el.setAttribute('aria-pressed', String(i === n)); }));
-    bars.forEach((el) => el.classList.toggle('on', Number(el.dataset.n) === n));
+    if (n === now) return;
+    now = n;
+    [reels, said, marks].forEach((set) => set.forEach((el, i) => { el.classList.toggle('on', i === n); if (set !== marks) el.setAttribute('aria-pressed', String(i === n)); }));
     why.textContent = t(`lpWhy${n + 1}`);
-    meter.replaceChildren(gauge(EXAMPLE_SCORES[n] / 100, String(EXAMPLE_SCORES[n]), t('hookPower')));
+    score.textContent = String(EXAMPLE_SCORES[n]);
   };
-  const spots = [14, 42, 70];
-  const wave = h('div', { class: 'wave', 'aria-hidden': 'true' }, Array.from({ length: 96 }, (_, i) => {
-    const n = spots.findIndex((a) => i >= a && i < a + 11), tall = Math.abs(Math.sin(i * 1.7) * .55 + Math.sin(i * .43) * .45);
-    const bar = h('i', { style: `height:${Math.round(n < 0 ? 14 + tall * 46 : 56 + tall * 44)}%`, ...(n < 0 ? {} : { class: 'cut', 'data-n': String(n) }) });
-    if (n >= 0) bars.push(bar);
-    return bar;
-  }));
-  picks.forEach((text, n) => reels.push(h('button', { class: 'fp-reel', type: 'button', onclick: () => choose(n) },
-    h('span', { class: 'ph' }, h('img', { src: `/media/talk/r${n + 1}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, decoding: 'async' }), h('span', { class: 'sc ltr', text: String(EXAMPLE_SCORES[n]) }), litCaption(text)))));
+  const at = (v) => { line.value = String(v); strip.style.setProperty('--p', `${v}%`); const n = SPOTS.findIndex((c) => Math.abs(v - c) <= SPOT_HALF); if (n >= 0) choose(n); };
+  const jump = (n) => { hold(); at(SPOTS[n]); };
+  picks.forEach((text, n) => {
+    reels.push(h('button', { class: 'tl-reel', type: 'button', style: `--at:${SPOTS[n]}%`, onclick: () => jump(n) },
+      h('img', { src: `/media/talk/r${n + 1}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, decoding: 'async', ...(n === 0 ? { fetchpriority: 'high' } : {}) }), h('span', { class: 'tl-sc ltr', text: String(EXAMPLE_SCORES[n]) }), litCaption(text)));
+    marks.push(h('i', { style: `--at:${SPOTS[n]}%` }));
+  });
+  const bars = Array.from({ length: 240 }, (_, i) => { const x = i / 2.4, hot = SPOTS.some((c) => Math.abs(x - c) <= SPOT_HALF), v = Math.abs(Math.sin(i * 1.7) * .55 + Math.sin(i * .43) * .45), r = (hot ? 9 + v * 11 : 2 + v * 9).toFixed(1); return `M${i * 5 + 2} ${20 - r}V${20 + Number(r)}`; }).join('');
+  const line = h('input', { type: 'range', min: 0, max: 100, step: .1, value: SPOTS[0], 'aria-label': t('lpTalkTitle'), oninput: () => { hold(); at(Number(line.value)); } });
+  const strip = h('div', { class: 'tl-strip' },
+    h('div', { class: 'tl-ruler ltr', 'aria-hidden': 'true' }, [0, 8, 16, 24, 32, 40].map((m) => h('span', { text: `${m}:00` }))),
+    h('div', { class: 'tl-film', 'aria-hidden': 'true', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, marks),
+    draw(`<svg class="tl-wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="${bars}"/></svg>`),
+    h('span', { class: 'tl-line', 'aria-hidden': 'true' }), line);
+  // The line walks by itself until someone takes it, and only while it is on screen.
+  let free = !CALM.matches, seen = false, last = 0, pos = SPOTS[0], frame = 0;
+  const hold = () => { free = false; cancelAnimationFrame(frame); };
+  const walk = (time) => { if (!free || !seen || !strip.isConnected) return; if (last) { pos = (pos + Math.min(60, time - last) * .0055) % 100; at(pos); } last = time; frame = requestAnimationFrame(walk); };
+  if (free && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => { seen = e.isIntersecting; last = 0; cancelAnimationFrame(frame); if (seen) frame = requestAnimationFrame(walk); }).observe(strip);
   let k = 0;
-  const speech = h('p', { class: 'fp-speech' }, lines.flatMap((line) => {
-    if (!line.startsWith('*')) return [line, ' '];
-    const n = k++, el = h('span', { class: 'fp-pick', role: 'button', tabindex: '0', text: line.slice(1), onclick: () => choose(n), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(n); } } });
+  const speech = h('p', { class: 'lx-speech' }, lines.flatMap((l) => {
+    if (!l.startsWith('*')) return [l, ' '];
+    const n = k++, el = h('span', { class: 'lx-pick', role: 'button', tabindex: '0', text: l.slice(1), onclick: () => jump(n), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); jump(n); } } });
     said.push(el);
     return [el, ' '];
   }));
-  choose(0);
-  return {
-    sound: h('section', { class: 'card fp-ep' }, h('header', {}, h('img', { src: `/media/talk/thumb.jpg${ASSET_V}`, alt: '', width: 120, height: 68 }), h('h2', { text: t('lpTalkTitle') }), h('span', { class: 'chip', text: t('lpExample') })), wave),
-    reels: h('div', { class: 'fp-reels' }, reels),
-    why: h('section', { class: 'card fp-why' }, meter, why),
-    speech,
-  };
+  at(SPOTS[0]);
+  return { strip: h('div', { class: 'tl' }, h('div', { class: 'tl-reels' }, reels), strip, h('p', { class: 'tl-note', text: t('lpExample') })), speech, why: h('div', { class: 'lx-why' }, score, h('span', { text: t('hookPower') }), why) };
 }
+
+/** What the montage button does, on one still: the words that were said, and the sign that came up with them. */
+const montageShot = () => h('div', { class: 'ms', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/r3.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' }),
+  h('span', { class: 'ms-sign a' }, icon('bulb'), h('b', { text: t('moSign1') })), h('span', { class: 'ms-sign b' }, icon('check'), h('b', { text: t('moSign2') })), litCaption(t('moSay')));
 
 async function renderLanding() {
   const [signin] = await Promise.all([signinCard(), loadTrial().catch(() => {})]);
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
   const talk = sampleTalk();
-  const step = (n, ...more) => h('li', { class: `card fp-step s${n}${n === 2 ? ' jewel' : ''}` }, h('span', { class: 'num', text: String(n) }), h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) }), ...more);
-  show(h('div', { class: 'fp' },
-    h('div', { class: 'fp-hero' },
-      h('section', { class: 'card fp-say' }, h('h1', {}, h('span', { text: before }), ' ', h('em', { text: mark })), h('p', { class: 'fp-lead', text: t('landingLead') }), heroTry(true)),
-      talk.sound, talk.reels, talk.why),
-    h('section', { class: 'fp-sec', id: 'how' }, h('h2', { text: t('howItWorks') }),
-      h('ol', { class: 'fp-how' }, step(1, h('div', { class: 'fp-file', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/thumb.jpg${ASSET_V}`, alt: '', loading: 'lazy' }), h('span', { class: 'segs' }, Array.from({ length: 12 }, (_, i) => h('i', { class: i < 8 ? 'on' : '' }))))),
-        step(2, talk.speech, h('p', { class: 'fp-hint', text: t('lpHint') })),
-        step(3, h('div', { class: 'fp-fan', 'aria-hidden': 'true' }, [2, 3, 1].map((n) => h('img', { src: `/media/talk/r${n}.jpg${ASSET_V}`, alt: '', loading: 'lazy' }))))),
-      h('div', { class: 'fp-two' },
-        h('div', { class: 'card fp-watch', id: 'watch' }, explainerVideo(), h('p', { text: t('lpFacts') })),
-        h('div', { class: 'card fp-camp', id: 'clippers' }, h('h3', { text: t('clipTitle') }), h('p', { text: t('clipLead') }),
-          h('ul', { class: 'rules' }, ['clipOkSource', 'clipOkLength', 'clipOkWords', 'clipOkTags'].map((k) => h('li', {}, icon('check'), h('span', { text: t(k) })))),
-          h('a', { class: 'fp-more', href: `/${state.locale === 'ar' ? 'ar' : 'en'}/clipping-campaigns`, text: t('clipGuide') })))),
+  show(h('div', { class: 'lx' },
+    h('section', { class: 'lx-hero' },
+      h('div', { class: 'lx-top' }, h('h1', {}, h('span', { text: before }), ' ', h('span', { text: mark })), h('div', {}, h('p', { class: 'lx-lead', text: t('landingLead') }), heroTry())), talk.strip),
+    h('section', { class: 'lx-band', id: 'how' }, h('div', { class: 'lx-in' },
+      h('div', { class: 'lx-said' }, h('h2', { text: t('lpTalkTitle') }), talk.speech, h('p', { class: 'lx-hint', text: t('lpHint') })), talk.why,
+      h('ol', { class: 'lx-steps', 'aria-label': t('howItWorks') }, [1, 2, 3].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true', text: String(n) }), h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) })))))),
+    h('section', { class: 'lx-in lx-mo', id: 'montage' }, montageShot(), h('div', {}, h('h2', { text: t('moLand') }), h('p', { class: 'lx-lead', text: t('moSub') }),
+      h('ul', {}, ['mo1', 'mo2', 'mo3', 'mo4'].map((k) => h('li', { text: t(k) }))), h('a', { class: 'btn lg secondary', href: '#/login', text: t('moGo') }))),
+    h('section', { class: 'lx-in', id: 'watch' }, explainerVideo(), h('p', { class: 'lx-facts', text: t('lpFacts') })),
     priceList(),
-    h('section', { class: 'fp-sec', id: 'questions' }, h('h2', { text: t('faqTitle') }),
-      h('div', { class: 'fp-faq' }, ['faq7', 'faq1', 'faq2', 'faq3', 'faq5', 'faq4'].map((k) => h('details', { class: 'card' }, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
-    h('section', { class: 'fp-end' }, h('div', { class: 'card jewel fp-last' }, h('h2', { text: t('lpEnd') }), h('p', { text: t('lpEndSub') }), heroTry()), signin)));
+    h('section', { class: 'lx-in lx-faq', id: 'questions' }, h('h2', { text: t('faqTitle') }),
+      h('div', {}, ['faq8', 'faq7', 'faq1', 'faq2', 'faq3', 'faq4'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
+    h('section', { class: 'lx-in lx-end' }, h('div', {}, h('h2', { text: t('lpEnd') }), h('p', { class: 'lx-lead', text: t('lpEndSub') }), heroTry()), signin)));
 }
 
 // ---- Trying the site without signing in: one real video, up to two reels ----
@@ -733,13 +735,12 @@ const PRICE_HOURS = [5, 10, 15, 20, 25, 35, 45, 60, 80, 100, 150, 200, 300, 400]
 function priceList() {
   if (!state.prices) return null;
   const paid = [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']].map(([tier, k]) => ({ tier, k, el: null }));
-  const price = (n) => h('span', { class: 'price' }, h('b', { class: 'ltr', text: `$${n}` }), h('span', { text: t('perMonth') }));
-  const words = (k) => [h('strong', { text: k.name }), ...k.limits.map((l) => h('span', { text: t(l) }))];
+  const row = (name, limits, n) => [h('strong', { text: name }), h('span', { class: 'lx-lim' }, limits.map((l) => h('span', { text: t(l) }))), h('span', { class: 'price' }, h('b', { class: 'ltr', text: `$${n}` }), h('span', { text: t('perMonth') }))];
   const find = state.planHours ? planFinder(paid) : null;
-  paid.forEach((p) => { p.el = h('button', { class: 'card fp-plan', type: 'button', onclick: () => find?.go(p.tier) }, ...words({ name: t(PAID_PLANS[p.tier]), limits: [`${p.k}1`, `${p.k}2`] }), price(state.prices[p.tier])); });
+  paid.forEach((p) => { p.el = h('button', { class: 'lx-plan', type: 'button', onclick: () => find?.go(p.tier) }, ...row(t(PAID_PLANS[p.tier]), [`${p.k}1`, `${p.k}2`], state.prices[p.tier])); });
   find?.draw();
-  return h('section', { id: 'prices', class: 'fp-sec' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'fp-sub', text: t('plansSub') }),
-    h('div', { class: 'fp-prices' }, find?.el, h('div', { class: 'fp-plans' }, h('div', { class: 'card fp-plan free' }, ...words({ name: t('planFreeName'), limits: ['pf1', 'pf2'] }), price(0)), paid.map((p) => p.el))), h('p', { class: 'fp-sub fp-pay', text: t('plansPay') }));
+  return h('section', { id: 'prices', class: 'lx-band' }, h('div', { class: 'lx-in' }, h('div', { class: 'lx-pt' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'lx-lead', text: t('plansSub') }), find?.el),
+    h('div', { class: 'lx-plans' }, h('div', { class: 'lx-plan' }, ...row(t('planFreeName'), ['pf1', 'pf2'], 0)), paid.map((p) => p.el), h('p', { class: 'lx-pay', text: t('plansPay') }))));
 }
 
 /** The slider: the smallest plan that covers the hours picked lights up in the list. */
@@ -758,7 +759,7 @@ function planFinder(paid) {
   };
   slider.addEventListener('input', draw);
   const go = (tier) => { const i = PRICE_HOURS.findLastIndex((n) => n <= state.planHours[tier]); slider.value = String(i); draw(); };
-  return { draw, go, el: h('div', { class: 'card jewel fp-pickplan' }, h('label', { for: 'plan-hours', text: t('planFind') }), hours, slider,
+  return { draw, go, el: h('div', { class: 'lx-find' }, h('label', { for: 'plan-hours', text: t('planFind') }), hours, slider,
     h('p', { text: t('planFits') }), name, h('div', { class: 'price' }, price, h('span', { text: t('perMonth') })), h('a', { class: 'btn lg', href: '#/login', text: t('getStarted') })) };
 }
 
@@ -863,19 +864,19 @@ const coverBtn = (projectId, clipId, aspect) =>
 
 function projectCard(p) {
   const st = p.status === 'completed' ? 'done' : p.status === 'failed' ? 'failed' : IN_FLIGHT.includes(p.status) ? 'busy' : 'draft';
-  return h('a', { class: `project-card st-${st}`, href: p.purpose === 'text' && !p.clip_count ? `#/t/${p.id}` : `#/p/${p.id}` },
+  return h('a', { class: `project-card st-${st}`, href: `#/p/${p.id}` },
     h('div', { class: `project-thumb${p.cover ? ' has-cover' : ''}` },
       p.cover ? h('img', { class: 'cover-img', src: coverUrl(p.id, p.cover.clipId, p.cover.aspectRatio), alt: '', loading: 'lazy', decoding: 'async',
         onerror: (ev) => { ev.target.closest('.project-thumb')?.classList.remove('has-cover'); ev.target.remove(); } }) : null,
-      statusBadge(p.status), h('span', { text: p.status === 'completed' ? (p.purpose === 'text' && !p.clip_count ? '📝' : '🎬') : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
+      statusBadge(p.status), h('span', { text: p.status === 'completed' ? '🎬' : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
     h('div', { class: 'project-body' },
       h('h3', { text: p.title }),
-      h('div', { class: 'meta' }, h('span', { text: p.purpose === 'text' && !p.clip_count ? t('navText') : t('reelsN').replace('{n}', p.clip_count) }), h('span', { text: fmtDate(p.updated_at || p.created_at) })),
+      h('div', { class: 'meta' }, h('span', { text: p.purpose === 'montage' ? t('navMontage') : t('reelsN').replace('{n}', p.clip_count) }), h('span', { text: fmtDate(p.updated_at || p.created_at) })),
       h('span', { class: 'card-open', text: t('openProject') })));
 }
 
 /** A project with the user's own default settings; returns its id. */
-async function createProject(title) {
+async function createProject(title, more = {}) {
   const d = loadDefaults();
   const settings = { outputLanguage: state.locale };
   // Impossible numbers saved by an older version are left out, so the server's own defaults apply.
@@ -887,7 +888,7 @@ async function createProject(title) {
   settings.tighten = d.tighten !== false;
   settings.captionStyle = d.captionStyle ?? 'highlight';
   settings.logo = d.logo ?? (state.user?.hasLogo ? 'tr' : 'off');
-  return (await api('/api/projects', { method: 'POST', body: { title, settings } })).project.id;
+  return (await api('/api/projects', { method: 'POST', body: { title, settings: { ...settings, ...more } } })).project.id;
 }
 
 function newProjectCard() {
@@ -992,21 +993,18 @@ function readyReels(clips) {
 }
 
 async function renderHome() {
-  const none = (k) => () => ({ [k]: [] });
-  const [{ projects: recent, counts, totalClips }, { clips, best, ready }, { campaigns }, { projects: texts }] = await Promise.all([
-    api('/api/projects?limit=20'), api('/api/clips?limit=4'), api('/api/campaigns?limit=3').catch(none('campaigns')), api('/api/projects?limit=2&purpose=text').catch(none('projects'))]);
+  const [{ projects: recent, counts, totalClips }, { clips, best, ready }] = await Promise.all([api('/api/projects?limit=20'), api('/api/clips?limit=4')]);
   const [busy, failed] = await Promise.all([
     counts.busy ? api('/api/projects?status=busy&limit=10').then((r) => r.projects) : [],
     counts.failed ? api('/api/projects?status=failed&limit=1').then((r) => r.projects) : [],
   ]);
-  const reelProjects = recent.filter((p) => p.purpose !== 'text');
-  const lead = busy[0] ?? reelProjects.find((p) => p.id === best?.project_id) ?? reelProjects[0];
-  const made = reelProjects.slice(0, 8).reverse();
+  const lead = busy[0] ?? recent.find((p) => p.id === best?.project_id) ?? recent[0];
+  const made = recent.slice(0, 8).reverse();
 
   show(
     h('div', { class: 'hello' },
       h('div', {}, h('h1', { text: t('homeTitle') }), h('p', { text: t('homeSub') })),
-      allowance(), h('a', { class: 'btn', href: '#/new' }, icon('plus'), h('span', { text: t('dockNew') }))),
+      allowance(), h('a', { class: 'btn secondary', href: '#/montage' }, icon('scissors'), h('span', { text: t('navMontage') })), h('a', { class: 'btn', href: '#/new' }, icon('plus'), h('span', { text: t('dockNew') }))),
     failed.length ? h('div', { class: 'alert' },
       h('span', { text: `⚠️ ${t('someFailed')} ` }),
       h('button', { class: 'btn ghost sm', type: 'button', text: t('askWhy'), onclick: () => openAssistant(t('whyFailedPrompt').replace('{title}', failed[0].title)) })) : null,
@@ -1014,13 +1012,7 @@ async function renderHome() {
       leadCard(lead, best), newVideoCard(),
       h('div', { class: 'kpis' }, [[totalClips, 'kpiClips', '#/clips', 'film', made.map((p) => p.clip_count)], [counts.all, 'kpiProjects', '#/projects', 'folder', []], [counts.busy, 'kpiBusy', '#/projects?f=busy', 'clock', []], [counts.completed, 'kpiDone', '#/projects?f=completed', 'check', []]].map(([n, k, href, ic, line], i) =>
         h('a', { class: `card kpi k${i}`, href }, h('span', { class: 'lb' }, icon(ic), h('span', { text: t(k) })), h('b', { text: n }), spark(line)))),
-      readyReels(clips), weekCard(recent), usageCard(ready, totalClips),
-      h('section', { class: 'card cm' }, cardHead(t('navCampaigns'), campaigns.length ? '#/campaigns' : null, t('viewAll')),
-        campaigns.length ? h('ul', { class: 'lines' }, campaigns.map((c) => h('li', {}, icon('target'), h('a', { href: `#/campaigns/${c.id}` }, h('b', { dir: 'auto', text: c.name }), h('small', { text: `${c.project_count} ${t('campProjects')}` })))))
-          : smallEmpty(t('campaignsEmpty'), '#/campaigns/new', t('campNew'))),
-      h('section', { class: 'card tx' }, cardHead(t('navText'), texts.length ? '#/text' : null, t('viewAll')),
-        texts.length ? h('ul', { class: 'lines' }, texts.map((p) => h('li', {}, icon('text'), h('a', { href: `#/t/${p.id}` }, h('b', { dir: 'auto', text: p.title }), h('small', { text: t(`status_${p.status}`) })))))
-          : smallEmpty(t('txHomeSub'), '#/text', t('txStart')))),
+      readyReels(clips), weekCard(recent), usageCard(ready, totalClips)),
     h('section', { class: 'home-block' },
       h('div', { class: 'card-title' }, h('h2', { text: t('recentProjects') }), h('a', { class: 'btn ghost sm', href: '#/projects', text: t('viewAll') })),
       recent.length ? h('div', { class: 'projects' }, recent.slice(0, 4).map(projectCard)) : h('div', { class: 'empty' }, h('p', { text: t('noProjects') }))),
@@ -1166,23 +1158,12 @@ function scoreBars(b) {
 }
 
 /** The saved settings the API accepts (optionally only some keys), so a partial save never drops the others. */
-const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'captionStyle', 'framing', 'quality', 'autoExport', 'tighten', 'logo', 'campaign'];
+const SETTING_KEYS = ['minDuration', 'maxDuration', 'targetCount', 'outputLanguage', 'aspectRatio', 'captions', 'captionLanguage', 'captionFont', 'captionColor', 'captionStyle', 'framing', 'quality', 'autoExport', 'tighten', 'logo', 'purpose', 'montage'];
 const settingsFrom = (s, keys = SETTING_KEYS) => Object.fromEntries(keys.filter((k) => s[k] !== undefined && s[k] !== null).map((k) => [k, s[k]]));
 
-// ---------------- Campaign Mode ----------------
+// ---------------- the reel's own words ----------------
 /** Captions shown and downloaded use one general version (Facebook's rules are the loosest). */
 const CAPTION_PLATFORM = 'facebook';
-const PLATFORM_LIST = ['instagram', 'tiktok', 'youtube', 'x', 'facebook'];
-const PLATFORM_NAME = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube Shorts', x: 'X', facebook: 'Facebook' };
-const PLATFORM_MAX = { instagram: 2200, tiktok: 2200, youtube: 4900, x: 280, facebook: 5000 };
-const platformLabel = (p) => h('span', { class: `plat plat-${p}` }, icon(p), h('span', { text: PLATFORM_NAME[p] }));
-// X counts most non-Latin characters (and every link) as two.
-const captionLength = (p, s) => p === 'x'
-  ? Array.from(s.replace(/https?:\/\/\S+/g, 'x'.repeat(23))).reduce((n, ch) => n + (/[\u0000-\u10FF\u2000-\u200D\u2010-\u201F\u2032-\u2037]/.test(ch) ? 1 : 2), 0)
-  : Array.from(s).length;
-const youtubeVideoId = (url) => (String(url).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/|\/embed\/)([\w-]{11})/) || [])[1] || null;
-const postStatusBadge = (p) => h('span', { class: `badge ${p.status === 'published' ? 'completed' : p.status === 'failed' ? 'failed' : p.status === 'cancelled' ? 'expired' : 'busy'}`, text: t(`post_${p.status}`) });
-
 /** Shows a caption with @accounts kept left-to-right inside Arabic text (display only; copying uses the raw text). */
 const displayCaption = (s) => String(s || '').replace(/@[\p{L}\p{N}._-]+/gu, (m) => `\u2066${m}\u2069`);
 
@@ -1198,401 +1179,6 @@ function issueLines(iss) {
   return out;
 }
 
-/** One post: platform, account, when, status, and its link or what to do next. */
-function postRow(p, after) {
-  const when = p.scheduled_at ? new Date(p.scheduled_at).toLocaleString(state.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '';
-  const act = async (path) => { try { await api(`/api/posts/${p.id}/${path}`, { method: 'POST' }); after(); } catch (e) { fail(e); } };
-  return h('div', { class: 'post-row' },
-    platformLabel(p.platform),
-    h('bdi', { class: 'muted', text: p.account_name || '—' }),
-    postStatusBadge(p),
-    p.status === 'scheduled' || p.status === 'publishing' ? h('small', { class: 'faint', text: `📅 ${when}` }) : null,
-    p.error_code ? h('small', { class: p.status === 'failed' ? 'campaign-warn' : 'faint', text: errorText(p.error_code) }) : null,
-    h('span', { class: 'grow' }),
-    p.external_url ? h('a', { class: 'btn ghost sm', href: p.external_url, target: '_blank', rel: 'noopener', text: `🔗 ${t('postOpen')}` }) : null,
-    p.status === 'scheduled' ? h('button', { class: 'btn ghost sm', type: 'button', text: t('postCancel'), onclick: () => act('cancel') }) : null,
-    p.status === 'failed' && p.error_code !== 'ACCOUNT_REMOVED' ? h('button', { class: 'btn secondary sm', type: 'button', text: `↻ ${t('retry')}`, onclick: () => act('retry') }) : null);
-}
-
-async function renderCampaigns() {
-  const first = await api('/api/campaigns?limit=20');
-  const { campaigns } = first;
-  const remove = async (c) => {
-    if (!confirm(t('campConfirmDelete'))) return;
-    try { await api(`/api/campaigns/${c.id}`, { method: 'DELETE' }); toast(`✓ ${t('campDeleted')}`); route(); } catch (e) { fail(e); }
-  };
-  show(
-    h('div', { class: 'page-head' },
-      h('div', {}, h('h1', { text: t('campaignsTitle') }), h('p', { text: t('campaignsSub') })),
-      h('a', { class: 'btn', href: '#/campaigns/new', text: `＋ ${t('campNew')}` })),
-    campaigns.length
-      ? campaignGrid(campaigns, first.hasMore, remove)
-      : h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big', text: '🎯' }), h('p', { text: t('campaignsEmpty') }),
-          h('a', { class: 'btn', href: '#/campaigns/new', text: `＋ ${t('campNew')}` }))));
-}
-
-function campaignGrid(campaigns, hasMore, remove) {
-  const card = (c) => h('div', { class: 'card camp-card' },
-          h('div', { class: 'row between' }, h('h2', { text: c.name }), h('span', { class: 'badge campaign', text: `${c.project_count} ${t('campProjects')}` })),
-          h('div', { class: 'chips' },
-            h('span', { class: 'chip', text: `${(c.source_videos || []).length} ${t('campVideosFound')}` }),
-            h('span', { class: 'chip', text: `${(c.allowed_sources || []).length} ${t('campSources')}` }),
-            c.analysis_status === 'running' ? h('span', { class: 'chip', text: `⏳ ${t('campAnalyzing')}` }) : null),
-          h('div', { class: 'row', style: 'margin-top:auto' },
-            h('a', { class: 'btn sm', href: `#/campaigns/${c.id}`, text: `▶ ${t('campOpen')}` }),
-            h('a', { class: 'btn secondary sm', href: `#/campaigns/${c.id}/edit`, text: t('campEdit') }),
-            h('span', { class: 'grow' }),
-            h('button', { class: 'btn danger sm', type: 'button', text: t('campDelete'), onclick: () => remove(c) })));
-  const grid = h('div', { class: 'camp-grid' }, campaigns.map(card));
-  let offset = campaigns.length;
-  return h('div', {}, grid, moreButton(async () => {
-    const next = await api(`/api/campaigns?limit=20&offset=${offset}`);
-    offset += next.campaigns.length;
-    grid.append(...next.campaigns.map(card));
-    return next.hasMore;
-  }, hasMore));
-}
-
-/** "📎 Add a file" next to a box: PDF, Word or text; its text (and links) come back from the server. */
-function docButton(onText) {
-  const input = h('input', { type: 'file', accept: '.pdf,.docx,.txt,.md,.csv,application/pdf,text/plain', class: 'hidden' });
-  const label = `📎 ${t('campAddFile')}`;
-  const btn = h('button', { class: 'btn secondary sm', type: 'button', text: label, onclick: () => input.click() });
-  input.addEventListener('change', async () => {
-    const f = input.files[0];
-    if (!f) return;
-    btn.disabled = true;
-    setText(btn, `⏳ ${t('campReadingFile')}`);
-    try {
-      const fd = new FormData();
-      fd.append('file', f);
-      const res = await api('/api/campaigns/extract-text', { method: 'POST', body: fd });
-      onText(res);
-      toast(`✓ ${f.name}`);
-    } catch (e) { fail(e); } finally { btn.disabled = false; btn.textContent = label; input.value = ''; }
-  });
-  return h('span', {}, btn, input);
-}
-
-const MEDIA_LINK_RE = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|fb\.watch|x\.com|twitter\.com)\//i;
-
-async function renderCampaignEditor(id) {
-  const c = id ? (await api(`/api/campaigns/${encodeURIComponent(id)}`)).campaign : { allowed_sources: [] };
-  const name = h('input', { dir: 'auto', value: c.name || '', maxlength: '120', placeholder: t('campNamePh'), 'aria-label': t('campName') });
-  const sources = h('textarea', { class: 'ltr', rows: '5', placeholder: 'https://www.youtube.com/@…\nhttps://youtu.be/…', 'aria-label': t('campAllowedSources'), spellcheck: 'false' });
-  sources.value = (c.allowed_sources || []).map((s) => s.url).join('\n');
-  const addLinks = (links) => {
-    const have = new Set(sources.value.split(/\s+/).filter(Boolean));
-    const fresh = (links || []).filter((l) => !have.has(l));
-    if (fresh.length) sources.value = [sources.value.trim(), ...fresh].filter(Boolean).join('\n');
-    return fresh.length;
-  };
-  const terms = h('textarea', { dir: 'auto', rows: '10', class: 'prose', placeholder: t('campRulesPh'), 'aria-label': t('campRules') });
-  terms.value = c.rules_text || '';
-
-  const save = h('button', { class: 'btn lg', type: 'button', text: t('campSaveAnalyze'), onclick: async () => {
-    if (!name.value.trim()) return flagEmpty(name);
-    const links = [...new Set(sources.value.split(/\s+/).map((l) => l.trim()).filter(Boolean))];
-    const bad = links.filter((l) => !MEDIA_LINK_RE.test(l));
-    if (bad.length) { toast(`${t('campSourceInvalid')} ${bad[0].slice(0, 60)}`, true); return flagEmpty(sources); }
-    if (!links.length && !terms.value.trim()) { toast(t('campNeedSomething'), true); return flagEmpty(sources); }
-    save.disabled = true;
-    try {
-      const body = { name: name.value.trim(), allowedSources: links.slice(0, 60).map((url) => ({ url, label: '' })), rulesText: terms.value };
-      const res = await api(id ? `/api/campaigns/${id}` : '/api/campaigns', { method: id ? 'PATCH' : 'POST', body });
-      await api(`/api/campaigns/${res.campaign.id}/analyze`, { method: 'POST', body: { lang: state.locale } }).catch(() => {});
-      location.hash = `#/campaigns/${res.campaign.id}`;
-    } catch (e) { fail(e); save.disabled = false; }
-  } });
-
-  const step = (n, title, sub, ...body) => h('div', { class: 'card' },
-    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon step-num', text: String(n) }),
-      h('div', {}, h('h2', { text: title }), sub ? h('div', { class: 'sub', text: sub }) : null))),
-    ...body);
-  show(h('div', { class: 'narrow-page' },
-    h('div', { class: 'page-head' },
-      h('div', {}, h('a', { href: id ? `#/campaigns/${id}` : '#/campaigns', class: 'btn ghost sm', text: backText() }),
-        h('h1', { style: 'margin-top:8px', text: id ? t('campEditTitle') : t('campNew') }), h('p', { text: t('campSimpleSub') }))),
-    step(1, t('campName'), null, name),
-    step(2, t('campAllowedSources'), t('campSourcesHelp'),
-      sources,
-      h('div', { class: 'row' }, docButton((r) => { const n = addLinks(r.links); if (!n) toast(t('campNoLinksInFile'), true); }))),
-    step(3, t('campTerms'), t('campTermsHelp'),
-      terms,
-      h('div', { class: 'row' }, docButton((r) => { terms.value = [terms.value.trim(), r.text].filter(Boolean).join('\n\n'); addLinks(r.links); }))),
-    h('div', { class: 'card ai-note' }, h('span', { text: 'ℹ️' }), h('p', { text: t('campAiNote') })),
-    h('div', { class: 'row', style: 'justify-content:center' }, save)));
-}
-
-/** Creates a project for one source link under the campaign, imports it and starts it. Deletes the project if the link is refused. */
-async function startCampaignSource(campaign, url, title, count) {
-  const settings = {
-    minDuration: campaign.min_duration ?? 20, maxDuration: campaign.max_duration ?? 60, targetCount: count, aspectRatio: '9:16',
-    captions: true, captionLanguage: 'original', framing: 'fill', autoExport: true, campaign: campaign.id,
-  };
-  const { project } = await api('/api/projects', { method: 'POST', body: { title, settings } });
-  let res;
-  try {
-    res = await api(`/api/projects/${project.id}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
-  } catch (e) { await api(`/api/projects/${project.id}`, { method: 'DELETE' }).catch(() => {}); throw e; }
-  await api(`/api/projects/${project.id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
-  return res;
-}
-
-/** Live "is this link allowed?" line under a link input. */
-function sourceCheckLine(campaignId, input) {
-  const line = h('small', { class: 'src-check', 'aria-live': 'polite' });
-  let timer;
-  line.result = null;
-  const run = () => {
-    clearTimeout(timer);
-    line.result = null;
-    const url = input.value.trim();
-    const cid = typeof campaignId === 'function' ? campaignId() : campaignId;
-    if (!url || !cid || cid === 'none') { line.textContent = ''; line.className = 'src-check'; return; }
-    timer = setTimeout(async () => {
-      try {
-        const r = await api(`/api/campaigns/${cid}/check-source`, { method: 'POST', body: { url } });
-        line.result = r;
-        const [cls, msg] = r.shortsBlocked ? ['bad', `⚠ ${t('err_CAMPAIGN_SHORTS_NOT_ALLOWED')}`]
-          : r.status === 'allowed' ? ['ok', `✓ ${t('srcAllowed')}${r.matched ? ` · ${r.matched}` : ''}`]
-          : r.status === 'not_allowed' ? ['bad', `⚠ ${t('srcNotAllowed')}`]
-          : ['unknown', t('srcUnknown')];
-        line.className = `src-check ${cls}`;
-        setText(line, msg);
-      } catch { line.textContent = ''; }
-    }, 450);
-  };
-  input.addEventListener('input', run);
-  line.run = run;
-  return line;
-}
-
-async function renderCampaignDetail(id) {
-  let data;
-  try { data = await api(`/api/campaigns/${encodeURIComponent(id)}`); }
-  catch (e) { if (e.status === 404) { location.hash = '#/campaigns'; return; } throw e; }
-  const { campaign, projects } = data;
-  const status = campaign.analysis_status || 'idle';
-  // A campaign that was never analysed (older ones) gets analysed on first open.
-  if (status === 'idle' && ((campaign.allowed_sources || []).length || campaign.rules_text)) {
-    await api(`/api/campaigns/${campaign.id}/analyze`, { method: 'POST', body: { lang: state.locale } }).catch(() => {});
-    return renderCampaignDetail(id);
-  }
-  const analyze = h('button', { class: 'btn secondary', type: 'button', text: `↻ ${t('campReanalyze')}`, disabled: status === 'running', onclick: async () => {
-    analyze.disabled = true;
-    try { await api(`/api/campaigns/${campaign.id}/analyze`, { method: 'POST', body: { lang: state.locale } }); route(); } catch (e) { fail(e); analyze.disabled = false; }
-  } });
-  const head = h('div', { class: 'page-head' },
-    h('div', {}, h('a', { href: '#/campaigns', class: 'btn ghost sm', text: backText() }),
-      h('h1', { style: 'margin-top:8px', text: campaign.name }), h('p', { text: t('campDetailSimpleSub') })),
-    h('div', { class: 'row' }, analyze, h('a', { class: 'btn secondary', href: `#/campaigns/${campaign.id}/edit`, text: `⚙ ${t('campEdit')}` })));
-
-  if (status === 'running') {
-    show(h('div', { class: 'narrow-page' }, head,
-      h('div', { class: 'card analyzing' }, h('div', { class: 'spinner big-spin' }), h('h2', { text: t('campAnalyzing') }), h('p', { class: 'muted', text: t('campAnalyzingSub') }))));
-    state.pollTimer = setTimeout(() => location.hash === `#/campaigns/${id}` && renderCampaignDetail(id).catch(fail), 3000);
-    return;
-  }
-
-  // ---- what was understood from the terms
-  const d = campaign.discovered || {};
-  const tags = campaign.account_tags || {};
-  const facts = [
-    campaign.min_duration || campaign.max_duration ? ['⏱', t('campDurationRule'), `${campaign.min_duration ?? '…'}–${campaign.max_duration ?? '…'} ${t('seconds')}`] : null,
-    tags.default ? ['@', t('campMainTag'), tags.default] : null,
-    campaign.caption_first_line ? ['✍', t('campFirstLine'), campaign.caption_first_line] : null,
-    campaign.hashtags ? ['#', t('campHashtags'), campaign.hashtags] : null,
-    (campaign.forbidden_words || []).length ? ['⛔', t('campForbidden'), `${campaign.forbidden_words.slice(0, 12).join('، ')}${campaign.forbidden_words.length > 12 ? '…' : ''}`] : null,
-    campaign.block_shorts ? ['🚫', t('campBlockShorts'), ''] : null,
-  ].filter(Boolean);
-  const understood = h('div', { class: 'card' },
-    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '✨' }),
-      h('div', {}, h('h2', { text: t('campUnderstood') }), h('div', { class: 'sub', text: d.ai ? t('campUnderstoodAi') : t('campUnderstoodBasic') })))),
-    status === 'failed' ? h('div', { class: 'alert' }, h('span', { text: '⚠️' }), h('span', { text: t('campAnalyzeFailed') })) : null,
-    (d.notes || []).length ? h('ul', { class: 'notes' }, d.notes.map((n) => h('li', { dir: 'auto', text: n }))) : null,
-    facts.length ? h('div', { class: 'facts' }, facts.map(([i, label, value]) => h('div', { class: 'fact' }, h('span', { class: 'fact-i', text: i }),
-      h('div', { class: 'fact-text' }, h('small', { class: 'muted', text: label }), value ? h('bdi', { dir: 'auto', class: 'fact-value', text: value }) : null)))) : null,
-    !facts.length && !(d.notes || []).length ? h('p', { class: 'muted', text: t('campNothingFound') }) : null,
-    campaign.rules_text ? h('details', { class: 'campaign-rules' }, h('summary', { text: t('campFullTerms') }), h('p', { class: 'muted pre-wrap', dir: 'auto', text: campaign.rules_text })) : null);
-
-  // ---- the videos found in the sources: tick, then start
-  const done = new Map();
-  for (const p of projects) if (p.video_id && !done.has(p.video_id)) done.set(p.video_id, p);
-  const videos = campaign.source_videos || [];
-  const boxes = [];
-  const rows = videos.map((v, i) => {
-    const project = done.get(v.id);
-    const box = h('input', { type: 'checkbox', id: `vid-${i}`, disabled: !!project });
-    if (!project) boxes.push({ box, v });
-    return h('div', { class: `vid-row${project ? ' done' : ''}` },
-      h('label', { class: 'check', for: `vid-${i}` }, box,
-        h('span', { class: 'vid-text' }, h('bdi', { dir: 'auto', class: 'vid-title', text: v.title || v.url }),
-          h('small', { class: 'faint' }, v.duration ? `${fmtTime(v.duration)} · ` : '', h('a', { class: 'ltr', href: v.url, target: '_blank', rel: 'noopener', text: t('campWatch') })))),
-      project ? h('div', { class: 'row' }, statusBadge(project.status),
-        project.clip_count ? h('small', { class: 'muted', text: `${project.clip_count} ${t('kpiClips')}` }) : null,
-        h('a', { class: 'btn secondary sm', href: `#/p/${project.id}`, text: t('openProject') })) : null);
-  });
-  const allBox = h('input', { type: 'checkbox', id: 'vid-all', disabled: !boxes.length });
-  allBox.addEventListener('change', () => boxes.forEach((b) => { b.box.checked = allBox.checked; }));
-  const howMany = h('select', { id: 'camp-count' }, [3, 5, 8, 10, 12, 15].map((n) => h('option', { value: String(n), text: String(n), selected: n === 5 })));
-  const rights = h('input', { type: 'checkbox', id: 'camp-rights' });
-  const note = h('small', { class: 'faint' });
-  const start = h('button', { class: 'btn lg', type: 'button', text: `▶ ${t('campStartSelected')}`, disabled: !boxes.length, onclick: async () => {
-    const picked = boxes.filter((b) => b.box.checked);
-    if (!picked.length) { toast(t('campPickOne'), true); return; }
-    if (!rights.checked) return askRights(rights);
-    start.disabled = true;
-    try {
-      for (const [k, b] of picked.entries()) {
-        note.textContent = `${t('campStarting')} ${k + 1}/${picked.length}…`;
-        await startCampaignSource(campaign, b.v.url, b.v.title ? `${b.v.title}`.slice(0, 190) : `${campaign.name} · ${k + 1}`, Number(howMany.value));
-      }
-      toast(t('processingStarted')); route();
-    } catch (e) { fail(e); start.disabled = false; note.textContent = ''; }
-  } });
-  const failedSources = d.failedSources || [];
-  const videosCard = h('div', { class: 'card' },
-    h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }),
-      h('div', {}, h('h2', { text: t('campPickVideos') }), h('div', { class: 'sub', text: videos.length ? `${videos.length} ${t('campVideosFound')}` : t('campNoVideos') })))),
-    failedSources.length ? h('div', { class: 'alert info' }, h('span', { text: 'ℹ️' }),
-      h('span', {}, t('campSourceUnreadable'), ' ', ...failedSources.slice(0, 3).map((u) => h('a', { class: 'ltr', href: u, target: '_blank', rel: 'noopener', text: ` ${u} ` })))) : null,
-    rows.length ? h('label', { class: 'check select-all', for: 'vid-all' }, allBox, h('span', { text: t('campSelectAll') })) : null,
-    rows.length ? h('div', { class: 'vid-list' }, rows) : null,
-    boxes.length ? h('div', { class: 'start-box' },
-      h('label', { class: 'row', for: 'camp-count' }, h('span', { text: t('campHowMany') }), howMany),
-      h('label', { class: 'check', for: 'camp-rights' }, rights, h('span', { text: t('rightsConfirm') })),
-      start, note) : null);
-
-  const others = projects.filter((p) => !videos.some((v) => v.id === p.video_id));
-  show(h('div', { class: 'narrow-page' }, head, understood, videosCard,
-    ...(others.length ? [h('div', { class: 'card' },
-      h('h3', { text: t('campProjectsTitle') }),
-      h('div', { class: 'stack', style: 'margin-top:10px' }, others.map((p) => h('div', { class: 'vid-row done' }, h('b', { text: p.title }),
-        h('div', { class: 'row' }, statusBadge(p.status), h('a', { class: 'btn secondary sm', href: `#/p/${p.id}`, text: t('openProject') }))))))] : [])));
-  if (projects.some((p) => IN_FLIGHT.includes(p.status))) {
-    state.pollTimer = setTimeout(() => location.hash === `#/campaigns/${id}` && !document.querySelector('.vid-list input:checked') && renderCampaignDetail(id).catch(fail), 8000);
-  }
-}
-
-/** Publish or schedule one reel to the user's linked accounts, with a description per platform. */
-async function openPublishDialog(projectId, clip, aspectRatio) {
-  const { accounts } = await api('/api/social/accounts');
-  const dlg = h('dialog', { class: 'dialog', 'aria-labelledby': 'pub-title' });
-  const close = () => { dlg.close(); dlg.remove(); };
-  dlg.addEventListener('close', () => dlg.remove());
-  const head = h('div', { class: 'row between' }, h('h2', { id: 'pub-title', text: `➤ ${t('publishTitle')}` }),
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('close'), text: '✕', onclick: close }));
-  if (!accounts.length) {
-    dlg.append(head, h('p', { class: 'muted', style: 'margin:12px 0', text: t('pubNoAccounts') }),
-      h('a', { class: 'btn', href: '#/accounts', text: `🔗 ${t('accConnect')}`, onclick: close }));
-    document.body.append(dlg); dlg.showModal();
-    return;
-  }
-  const targets = accounts.map((a) => {
-    const box = h('input', { type: 'checkbox', id: `acc-${a.id}` });
-    const caption = h('textarea', { dir: 'auto', rows: '5', class: 'prose' });
-    caption.value = clip.captions?.[a.platform] ?? clip.title ?? '';
-    const counter = h('small', { class: 'faint counter' });
-    const count = () => { const n = captionLength(a.platform, caption.value); counter.textContent = `${n} / ${PLATFORM_MAX[a.platform]}`; counter.classList.toggle('over', n > PLATFORM_MAX[a.platform]); };
-    caption.addEventListener('input', count); count();
-    const title = a.platform === 'youtube' ? h('input', { value: clip.youtube_title || clip.title || '', maxlength: '100' }) : null;
-    const body = h('div', { class: 'stack pub-body', hidden: true },
-      title ? h('label', { class: 'field' }, h('span', { text: t('pubYoutubeTitle') }), title) : null,
-      h('label', { class: 'field' }, h('span', { text: t('pubCaption') }), caption), counter,
-      a.platform === 'tiktok' || a.platform === 'youtube' ? h('small', { class: 'faint', text: t(`pubNote_${a.platform}`) }) : null,
-      a.platform === 'x' ? h('small', { class: 'campaign-warn', text: t('pubNote_x') }) : null);
-    box.addEventListener('change', () => { body.hidden = !box.checked; });
-    return { a, box, caption, title, el: h('div', { class: 'pub-target' }, h('label', { class: 'check', for: `acc-${a.id}` }, box, platformLabel(a.platform), h('bdi', { class: 'muted', text: a.display_name })), body) };
-  });
-  const whenNow = h('input', { type: 'radio', name: 'pub-when', id: 'pub-now', checked: true });
-  const whenLater = h('input', { type: 'radio', name: 'pub-when', id: 'pub-later' });
-  const pad = (n) => String(n).padStart(2, '0');
-  const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const at = h('input', { type: 'datetime-local', min: local(new Date()), value: local(new Date(Date.now() + 3600_000)), disabled: true });
-  [whenNow, whenLater].forEach((r) => r.addEventListener('change', () => { at.disabled = !whenLater.checked; }));
-  const go = h('button', { class: 'btn', type: 'button', text: `➤ ${t('pubSubmit')}`, onclick: async () => {
-    const chosen = targets.filter((x) => x.box.checked);
-    if (!chosen.length) { toast(t('pubPickAccount'), true); return; }
-    const over = chosen.find((x) => captionLength(x.a.platform, x.caption.value) > PLATFORM_MAX[x.a.platform]);
-    if (over) { toast(t('err_CAPTION_TOO_LONG'), true); return flagEmpty(over.caption); }
-    let scheduledAt = null;
-    if (whenLater.checked) {
-      const d = new Date(at.value);
-      if (!at.value || Number.isNaN(d.getTime())) return flagEmpty(at);
-      scheduledAt = d.toISOString();
-    }
-    go.disabled = true;
-    try {
-      await api(`/api/projects/${projectId}/clips/${clip.id}/publish`, { method: 'POST', body: {
-        aspectRatio, scheduledAt,
-        targets: chosen.map((x) => ({ accountId: x.a.id, caption: x.caption.value, ...(x.title ? { title: x.title.value.trim() } : {}) })) } });
-      toast(scheduledAt ? t('pubScheduled') : t('pubQueued'));
-      close(); route();
-    } catch (e) { fail(e); go.disabled = false; }
-  } });
-  dlg.append(head,
-    h('p', { class: 'muted', style: 'margin:6px 0 12px', text: clip.title || '' }),
-    h('div', { class: 'stack' }, targets.map((x) => x.el)),
-    h('div', { class: 'pub-when' },
-      h('label', { class: 'check', for: 'pub-now' }, whenNow, h('span', { text: t('pubNow') })),
-      h('label', { class: 'check', for: 'pub-later' }, whenLater, h('span', { text: t('pubLater') })), at),
-    h('small', { class: 'faint', text: t('pubAwakeNote') }),
-    h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:14px' }, h('button', { class: 'btn ghost', type: 'button', text: t('cancel'), onclick: close }), go));
-  document.body.append(dlg);
-  dlg.showModal();
-}
-
-async function renderAccounts(query = '') {
-  const params = new URLSearchParams(query);
-  if (params.get('connected')) toast(`✓ ${t('accConnected')} ${PLATFORM_NAME[params.get('connected')] || ''}`);
-  if (params.get('social_error')) toast(errorText(params.get('social_error')), true);
-  if (query) history.replaceState(null, '', '#/accounts');
-  const [{ platforms, accounts }, { posts }] = await Promise.all([api('/api/social/accounts'), api('/api/posts')]);
-  const reload = () => renderAccounts().catch(fail);
-  const connect = async (p, btn) => {
-    btn.disabled = true;
-    try { location.href = (await api(`/api/social/connect/${p}`, { method: 'POST' })).url; } catch (e) { fail(e); btn.disabled = false; }
-  };
-  const owner = Boolean(state.user?.isOwner);
-  const cards = platforms.map(({ platform: p, available }) => {
-    const mine = accounts.filter((a) => a.platform === p);
-    const btn = h('button', { class: 'btn sm', type: 'button', text: mine.length ? `＋ ${t('accAddAnother')}` : `🔗 ${t('accConnect')}`, disabled: !available });
-    btn.addEventListener('click', () => connect(p, btn));
-    return h('div', { class: 'card acc-card' },
-      h('div', { class: 'row between' }, h('h3', {}, platformLabel(p)), available ? btn : h('span', { class: 'badge expired', text: t('accNotConfigured') })),
-      mine.length ? h('div', { class: 'stack', style: 'margin-top:10px' }, mine.map((a) => h('div', { class: 'acc-row' },
-        h('span', { class: 'avatar', text: (a.display_name || '?').replace('@', '').charAt(0).toUpperCase() }), h('b', { class: 'grow' }, h('bdi', { text: a.display_name })),
-        h('button', { class: 'btn danger sm', type: 'button', text: t('accDisconnect'), onclick: async () => {
-          if (!confirm(t('accConfirmDisconnect'))) return;
-          try { await api(`/api/social/accounts/${a.id}`, { method: 'DELETE' }); reload(); } catch (e) { fail(e); }
-        } })))) : h('small', { class: 'faint', text: available ? t('accNone') : (owner ? t('accSetupOwner') : t('accSetupUser')) }),
-      !available && owner ? h('div', { class: 'acc-setup' },
-        h('small', { class: 'muted', text: `${t('accKeys')}: ` }), h('code', { class: 'ltr', text: ACC_KEYS[p] }),
-        h('small', { class: 'muted', text: `${t('accCallback')}: ` }), h('code', { class: 'ltr', text: `${location.origin}/api/social/callback/${p}` })) : null,
-      h('small', { class: 'faint', text: t(`accNote_${p}`) }));
-  });
-  const upcoming = posts.filter((p) => ['scheduled', 'publishing'].includes(p.status));
-  const past = posts.filter((p) => !['scheduled', 'publishing'].includes(p.status)).slice(0, 30);
-  const postGroup = (list) => h('div', { class: 'stack' }, list.map((p) => h('div', { class: 'post-item' },
-    h('a', { class: 'post-clip', href: p.project_id ? `#/p/${p.project_id}` : null, text: p.clip_title || '—' }), postRow(p, reload))));
-  show(
-    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('accTitle') }), h('p', { text: t('accSub') }))),
-    h('div', { class: 'acc-grid' }, cards),
-    h('div', { class: 'card' },
-      h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '📅' }), h('h2', { text: t('postsUpcoming') }))),
-      upcoming.length ? postGroup(upcoming) : h('p', { class: 'muted', text: t('postsNone') })),
-    ...(past.length ? [h('div', { class: 'card' }, h('h3', { text: t('postsHistory') }), h('div', { style: 'margin-top:10px' }, postGroup(past)))] : []));
-  if (upcoming.some((p) => p.status === 'publishing')) {
-    clearTimeout(state.pollTimer);
-    state.pollTimer = setTimeout(() => location.hash.startsWith('#/accounts') && reload(), 5000);
-  }
-}
-const ACC_KEYS = {
-  instagram: 'INSTAGRAM_APP_ID · INSTAGRAM_APP_SECRET', facebook: 'FACEBOOK_APP_ID · FACEBOOK_APP_SECRET', tiktok: 'TIKTOK_CLIENT_KEY · TIKTOK_CLIENT_SECRET',
-  youtube: 'GOOGLE_OAUTH_CLIENT_ID · GOOGLE_OAUTH_CLIENT_SECRET', x: 'X_CLIENT_ID · X_CLIENT_SECRET',
-};
-
 async function renderProject(id) {
   let data;
   try {
@@ -1602,12 +1188,10 @@ async function renderProject(id) {
     throw e;
   }
   const { project, source, jobs, clips } = data;
-  if (project.settings_json?.purpose === 'text' && !clips.length) { location.replace(`#/t/${id}`); return; }
-  const campaignInfo = data.campaign;
-  const { campaigns } = await api('/api/campaigns?limit=50').catch(() => ({ campaigns: [] }));
   const busy = IN_FLIGHT.includes(project.status);
   const latestJob = jobs[0];
   const s = project.settings_json || {};
+  const montage = s.purpose === 'montage'; // the whole video is one edited reel: nothing to count or rank
 
   // ---- header
   const del = h('button', { class: 'btn danger sm', text: t('deleteProject'), onclick: async () => {
@@ -1626,28 +1210,14 @@ async function renderProject(id) {
   };
   const header = h('div', { class: 'card' },
     h('div', { class: 'row between' },
-      h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: backText() }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status),
-        campaignInfo ? h('a', { class: 'badge campaign', href: `#/campaigns/${campaignInfo.id}`, text: `🎯 ${campaignInfo.name}` }) : null),
+      h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: backText() }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status)),
       del),
     project.status !== 'draft' ? stepper(project.status, latestJob?.progress, data.queue) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
     latestJob?.error_code && latestJob.status !== 'completed' ? jobAlert() : null,
-    latestJob?.error_code === 'NO_NEW_CLIPS' && latestJob.status === 'completed' ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }), h('span', { text: t('noNewClips') })) : null,
-    campaignInfo?.check?.status === 'not_allowed' ? h('div', { class: 'alert', style: 'margin-top:14px' }, h('span', { text: '⚠️' }), h('span', { text: t('srcNotAllowedProject') })) : null,
-    campaignInfo?.check?.status === 'allowed' ? h('div', { class: 'alert ok', style: 'margin-top:14px' }, h('span', { text: '✓' }),
-      h('span', { text: `${t('srcAllowed')}${campaignInfo.check.matched ? ` · ${campaignInfo.check.matched}` : ''}` })) : null,
-    campaignInfo?.check?.rejectedClips ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }),
-      h('span', { text: t('campRejected').replace('{n}', String(campaignInfo.check.rejectedClips)) })) : null);
+    latestJob?.error_code === 'NO_NEW_CLIPS' && latestJob.status === 'completed' ? h('div', { class: 'alert info', style: 'margin-top:14px' }, h('span', { text: 'ℹ️' }), h('span', { text: t('noNewClips') })) : null);
 
   // ---- source
   const rights = h('input', { type: 'checkbox', id: 'rights' });
-  // ---- Campaign Mode: pick a saved campaign; the link is checked against its sources while typing.
-  const campSel = h('select', { id: 'campaign-pick' },
-    h('option', { value: 'none', text: t('campNone') }),
-    campaigns.map((c) => h('option', { value: c.id, text: c.name, selected: s.campaign === c.id })));
-  const campaignSettings = () => ({ campaign: campSel.value });
-  const campaignField = campaigns.length
-    ? h('label', { class: 'field', for: 'campaign-pick' }, h('span', { text: `🎯 ${t('campPick')}` }), campSel)
-    : null;
   const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://drive.google.com/file/…', value: source?.source_url || '' });
   const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
   const fileLabel = h('small', { text: t('dropHint') });
@@ -1663,15 +1233,7 @@ async function renderProject(id) {
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files.length) { fileInput.files = ev.dataTransfer.files; pickFile(ev.dataTransfer.files); } });
 
   let mode = source?.source_url && source.provider !== 'upload' && latestJob?.error_code !== 'SOURCE_BLOCKED_BY_PLATFORM' ? 'link' : 'file'; // a file never gets refused, so it comes first
-  const urlCheck = sourceCheckLine(() => campSel.value, urlInput);
-  campSel.addEventListener('change', () => {
-    urlCheck.run();
-    const c = campaigns.find((x) => x.id === campSel.value); // the campaign's own reel length, when it has one
-    if (c?.min_duration) minD.value = c.min_duration;
-    if (c?.max_duration) maxD.value = c.max_duration;
-  });
-  if (urlInput.value) urlCheck.run();
-  const linkPane = h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('sourceUrl') }), urlInput), platformWarning(urlInput, () => { setMode('file'); fileInput.click(); }), urlCheck, h('small', { class: 'faint', text: t('sourceUrlHint') }));
+  const linkPane = h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('sourceUrl') }), urlInput), platformWarning(urlInput, () => { setMode('file'); fileInput.click(); }), h('small', { class: 'faint', text: t('sourceUrlHint') }));
   const filePane = h('div', { class: 'stack' }, drop, fileInput, h('small', { class: 'faint', text: `${t('fastTip')} ${t('keepTip')}` }));
   const tabLink = h('button', { type: 'button', text: `🔗 ${t('tabLink')}` });
   const tabFile = h('button', { type: 'button', text: `⬆ ${t('tabFile')}` });
@@ -1682,7 +1244,7 @@ async function renderProject(id) {
     const { file, link } = state.incoming;
     state.incoming = null;
     if (file) { const box = new DataTransfer(); box.items.add(file); fileInput.files = box.files; pickFile(fileInput.files); setMode('file'); }
-    else { urlInput.value = link; keepLink(urlInput, id); setMode('link'); urlInput.dispatchEvent(new Event('input')); urlCheck.run(); }
+    else { urlInput.value = link; keepLink(urlInput, id); setMode('link'); urlInput.dispatchEvent(new Event('input')); }
   } else if (!source) { keepLink(urlInput, id); if (urlInput.value) { setMode('link'); urlInput.dispatchEvent(new Event('input')); } }
 
   const uploadNote = h('small', { class: 'faint' });
@@ -1691,7 +1253,6 @@ async function renderProject(id) {
     if (mode === 'link' && !readLink(urlInput)) return;
     if (!numbersOk(minD, maxD, count)) return;
     if (!rights.checked) return askRights(rights);
-    if (mode === 'link' && urlCheck.result?.status === 'not_allowed' && !confirm(t('srcNotAllowedConfirm'))) return;
     saveAndStart.disabled = true;
     try {
       await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: formSettings() } });
@@ -1705,8 +1266,7 @@ async function renderProject(id) {
         await uploadForm(`/api/projects/${id}/source/upload`, fd, dropProgress, drop);
         uploadNote.textContent = '';
       } else {
-        const res = await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url: urlInput.value.trim(), rightsConfirmed: true } });
-        if (res?.campaignCheck?.status === 'not_allowed') toast(t('srcNotAllowed'), true);
+        await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url: urlInput.value.trim(), rightsConfirmed: true } });
       }
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       toast(t('processingStarted'));
@@ -1748,11 +1308,12 @@ async function renderProject(id) {
   captions.addEventListener('change', () => { capBox.hidden = !captions.checked; });
   const autoExport = h('input', { type: 'checkbox', id: 'auto-export', checked: s.autoExport !== false });
   const tighten = h('input', { type: 'checkbox', id: 'tighten', checked: s.tighten === true });
+  const signs = h('input', { type: 'checkbox', id: 'signs', checked: montage || s.montage === true });
   function formSettings() {
     return {
       minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value),
       aspectRatio: aspect.value, outputLanguage: lang.value, captions: captions.checked, captionLanguage: capLang.value,
-      ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, logo: logo.value, ...campaignSettings(),
+      ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, logo: logo.value, purpose: montage ? 'montage' : 'reels', montage: signs.checked,
     };
   }
   const saveOnly = h('button', { class: 'btn ghost sm', type: 'button', text: t('saveSettings'), disabled: busy, onclick: async () => {
@@ -1765,20 +1326,20 @@ async function renderProject(id) {
     h('div', { class: 'tabs' }, tabFile, tabLink),
     linkPane, filePane,
     h('div', { class: 'fields' },
-      h('div', { class: 'field' }, h('span', { text: t('reelLength') }),
+      montage ? null : h('div', { class: 'field' }, h('span', { text: t('reelLength') }),
         h('div', { class: 'range-pair' }, minD, h('span', { class: 'muted', text: '–' }), maxD, h('small', { class: 'muted', text: t('seconds') }))),
-      h('label', { class: 'field' }, h('span', { text: t('targetCount') }), count),
+      montage ? null : h('label', { class: 'field' }, h('span', { text: t('targetCount') }), count),
       h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), aspect),
       h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
       h('label', { class: 'field' }, h('span', { text: t('qualityLabel') }), quality),
       state.user?.hasLogo ? h('label', { class: 'field' }, h('span', { text: t('logoPlace') }), logo) : null,
       h('label', { class: 'field' }, h('span', { text: t('outputLanguage') }), lang),
-      h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
-      campaignField ? h('div', { class: 'span-all' }, campaignField) : null),
+      h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang)),
     h('div', { class: 'checks' },
       h('label', { class: 'check', for: 'captions' }, captions, h('span', { text: t('captionsOn') })),
-      h('label', { class: 'check', for: 'tighten' }, tighten, h('span', { text: t('tightenOn') })),
-      h('label', { class: 'check', for: 'auto-export' }, autoExport, h('span', { text: t('autoExportOn') })),
+      montage ? null : h('label', { class: 'check', for: 'signs' }, signs, h('span', { text: t('signsOn') })),
+      montage ? null : h('label', { class: 'check', for: 'tighten' }, tighten, h('span', { text: t('tightenOn') })),
+      montage ? null : h('label', { class: 'check', for: 'auto-export' }, autoExport, h('span', { text: t('autoExportOn') })),
       h('label', { class: 'check', for: 'rights' }, rights, h('span', { text: t('rightsConfirm') }))),
     // The caption font and color sit right above Start, so they are chosen before processing begins.
     capBox,
@@ -1878,14 +1439,14 @@ async function renderProject(id) {
       media,
       h('div', { class: 'reel-info' },
         h('div', { class: 'reel-top' },
-          h('div', { class: 'rank', text: `#${c.rank}` }),
+          montage ? null : h('div', { class: 'rank', text: `#${c.rank}` }),
           h('div', { class: 'grow' },
             c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}${c.score_breakdown?.hook ? ` ${Math.round(c.score_breakdown.hook)}` : ''}` }), h('b', { text: c.hook_text })) : null,
             h('h3', { text: c.title || '' }),
             h('div', { class: 'chips' },
               h('span', { class: 'chip ltr', text: `⏱ ${fmtTime(c.start_time)} – ${fmtTime(c.end_time)}` }),
               h('span', { class: 'chip', text: `${durationSec} ${t('seconds')}` }))),
-          scoreRing(c.score)),
+          montage ? null : scoreRing(c.score)),
         c.score_breakdown ? scoreBars(c.score_breakdown) : null,
         c.rationale ? h('div', { class: 'why' }, h('b', { text: `💡 ${t('why')} ` }), c.rationale) : null,
         c.description || c.transcript ? h('details', {}, h('summary', { text: t('showTranscript') }),
@@ -1923,7 +1484,7 @@ async function renderProject(id) {
 
   // More reels from the same video: new moments only, the ones already made stay.
   const moreCount = h('select', { 'aria-label': t('moreCount') }, [3, 5, 8, 10].map((n) => h('option', { value: String(n), text: String(n), selected: n === 5 })));
-  const moreBar = clips.length && !busy ? h('div', { class: 'more-bar' },
+  const moreBar = clips.length && !busy && !montage ? h('div', { class: 'more-bar' },
     h('div', {}, h('b', { text: `＋ ${t('moreTitle')}` }), h('small', { class: 'muted', text: t('moreSub') })),
     h('div', { class: 'row' }, moreCount,
       h('button', { class: 'btn sm', type: 'button', text: t('moreBtn'), onclick: async (ev) => {
@@ -1936,11 +1497,11 @@ async function renderProject(id) {
 
   const clipsSection = h('div', { class: 'card' },
     h('div', { class: 'card-title' },
-      h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }), h('div', {}, h('h2', { text: t('reelsTitle') }), h('div', { class: 'sub', text: clips.length ? `${readyCount}/${clips.length} ${t('reelsReady')} · ${t('disclaimer')}` : t('disclaimer') }))),
-      h('div', { class: 'row' }, data.hasTranscript ? h('a', { class: 'btn secondary sm', href: `#/t/${id}`, text: `📝 ${t('txAll')}` }) : null, exportAll, downloadAll, zipAll)),
+      h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }), h('div', {}, h('h2', { text: t(montage ? 'navMontage' : 'reelsTitle') }), montage ? null : h('div', { class: 'sub', text: clips.length ? `${readyCount}/${clips.length} ${t('reelsReady')} · ${t('disclaimer')}` : t('disclaimer') }))),
+      h('div', { class: 'row' }, exportAll, downloadAll, zipAll)),
     moreBar,
     clips.length ? h('div', { class: 'reels' }, clipCards)
-      : h('div', { class: 'empty' }, h('div', { class: 'big', text: busy ? '⏳' : '🎬' }), h('p', { text: busy ? t('clipsComing') : t('noClipsYet') })));
+      : h('div', { class: 'empty' }, h('div', { class: 'big', text: busy ? '⏳' : '🎬' }), h('p', { text: montage ? t(busy ? 'moComing' : 'moNone') : busy ? t('clipsComing') : t('noClipsYet') })));
 
   // Preserve in-progress inputs across poll refreshes.
   const typing = document.activeElement && $app.contains(document.activeElement) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
@@ -1954,26 +1515,34 @@ async function renderProject(id) {
   state.pollTimer = busy ? setTimeout(() => location.hash === `#/p/${id}` && renderProject(id).catch(fail), 3000) : null;
 }
 
-// ---------------- transcripts ----------------
-/** The transcript tool's own page: one file or link in, all the words out. */
-async function renderTexts() {
-  const first = await api('/api/projects?limit=20&purpose=text');
-  const file = h('input', { type: 'file', accept: 'video/*,audio/*', class: 'hidden' });
+// ---------------- montage ----------------
+/** One short video of a person talking: the site edits the whole of it (signs by the words, no silences, captions). */
+async function renderMontage() {
+  const mine = (await api('/api/projects?limit=20')).projects.filter((p) => p.purpose === 'montage');
+  const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
   const link = h('input', { class: 'ltr', type: 'url', placeholder: 'https://drive.google.com/file/…' });
-  const rights = h('input', { type: 'checkbox', id: 'tx-rights' });
-  const hint = h('small', { text: t('txDropHint') });
+  const rights = h('input', { type: 'checkbox', id: 'mo-rights' });
+  const shape = h('select', {}, ASPECTS.map((a) => h('option', { value: a, text: a })));
+  const hint = h('small', { text: t('moDropHint') });
   let picked = null;
-  const take = (f) => { if (!f) return; picked = f; hint.textContent = `${f.name} · ${(f.size / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); link.value = ''; };
+  const take = async (f) => {
+    if (!f) return;
+    const long = await videoSeconds(f) > MONTAGE_SECONDS;
+    if (long) return toast(errorText('MONTAGE_TOO_LONG'), true);
+    picked = f; hint.textContent = `${f.name} · ${(f.size / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); link.value = '';
+  };
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
-    h('strong', { class: 'drop-idle', text: t('txDrop') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), hint,
+    h('strong', { class: 'drop-idle', text: t('moDrop') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), hint,
     h('div', { class: 'drop-bar', 'aria-hidden': 'true' }, h('b')));
   file.addEventListener('change', () => take(file.files[0]));
   drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('drag'); });
   drop.addEventListener('dragleave', (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); });
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); take(ev.dataTransfer.files[0]); });
-  link.addEventListener('input', () => { if (link.value) { picked = null; drop.classList.remove('picked'); hint.textContent = t('txDropHint'); } });
-  const go = h('button', { class: 'btn', type: 'button', text: t('txStart'), onclick: async () => {
+  link.addEventListener('input', () => { if (link.value) { picked = null; file.value = ''; drop.classList.remove('picked'); hint.textContent = t('moDropHint'); } });
+  const go = h('button', { class: 'btn lg', type: 'submit', text: t('moStart') });
+  const start = async (ev) => {
+    ev.preventDefault();
     let url = null;
     if (!picked && !(url = readLink(link))) return;
     if (!rights.checked) return askRights(rights);
@@ -1982,8 +1551,8 @@ async function renderTexts() {
     go.disabled = true;
     let id = null;
     try {
-      const title = (picked ? picked.name.replace(/\.[^.]+$/, '') : `${t('txWords')} · ${new Date().toLocaleDateString(state.locale)}`).slice(0, 200) || t('txWords');
-      id = (await api('/api/projects', { method: 'POST', body: { title, settings: { purpose: 'text', outputLanguage: state.locale, captionStyle: 'highlight', tighten: true } } })).project.id;
+      const title = (picked ? picked.name.replace(/\.[^.]+$/, '') : `${t('navMontage')} ${fmtDate(Date.now())}`).slice(0, 200) || t('navMontage');
+      id = await createProject(title, { purpose: 'montage', aspectRatio: shape.value, captions: true, captionStyle: 'highlight' });
       if (picked) {
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part
@@ -1992,207 +1561,33 @@ async function renderTexts() {
         await uploadForm(`/api/projects/${id}/source/upload`, fd, (f, left) => { drop.style.setProperty('--p', `${Math.round(f * 100)}%`); hint.textContent = uploadText(f, left); }, drop);
       } else await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
-      location.hash = `#/t/${id}`;
+      location.hash = `#/p/${id}`;
     } catch (e) {
       fail(e); go.disabled = false; drop.classList.remove('sending');
       if (picked) take(picked);
       if (id) api(`/api/projects/${id}`, { method: 'DELETE' }).catch(() => {}); // nothing started: leave no empty project behind
     }
-  } });
-  const row = (p) => h('a', { class: 'tx-row', href: `#/t/${p.id}` }, h('b', { dir: 'auto', text: p.title }),
-    h('span', { class: 'muted small' }, p.duration ? h('span', { class: 'ltr', text: fmtTime(p.duration) }) : null, h('span', { text: fmtDate(p.created_at) })), statusBadge(p.status));
-  const list = h('div', { class: 'tx-list' }, first.projects.map(row));
-  let cursor = first.nextCursor;
+  };
   show(
-    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('txTitle') }), h('p', { text: t('txSub') }))),
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('moTitle') }), h('p', { text: t('moSub') }))),
     allowance(),
-    h('div', { class: 'card tx-start' }, drop, file,
-      h('div', { class: 'stack' },
-        h('label', { class: 'field' }, h('span', { text: t('txOrLink') }), link), platformWarning(link, () => file.click()),
-        h('label', { class: 'check', for: 'tx-rights' }, rights, h('span', { text: t('rightsConfirm') })), go)),
-    h('section', { class: 'home-block' }, h('div', { class: 'card-title' }, h('h2', { text: t('txMine') })),
-      first.projects.length ? h('div', {}, list, moreButton(async () => {
-        const next = await api(`/api/projects?limit=20&purpose=text&cursor=${encodeURIComponent(cursor)}`);
-        cursor = next.nextCursor; list.append(...next.projects.map(row)); return next.hasMore;
-      }, first.hasMore)) : h('p', { class: 'muted', text: t('txNone') })));
+    h('div', { class: 'card mo' },
+      h('form', { class: 'stack', novalidate: true, onsubmit: start }, drop, file,
+        h('label', { class: 'field' }, h('span', { text: t('fpLink') }), link), platformWarning(link, () => file.click()),
+        h('label', { class: 'field' }, h('span', { text: t('aspectRatio') }), shape),
+        h('label', { class: 'check', for: 'mo-rights' }, rights, h('span', { text: t('rightsConfirm') })), go),
+      h('ul', { class: 'mo-does' }, ['mo1', 'mo2', 'mo3', 'mo4'].map((k) => h('li', { text: t(k) })))),
+    mine.length ? h('section', { class: 'home-block' }, h('div', { class: 'card-title' }, h('h2', { text: t('moMine') })), h('div', { class: 'projects' }, mine.map(projectCard))) : null);
 }
+const MONTAGE_SECONDS = 301;
+/** Length of a picked file, read in the browser; 0 when the browser cannot open it (the server checks again). */
+const videoSeconds = (file) => new Promise((resolve) => {
+  const v = document.createElement('video'), url = URL.createObjectURL(file);
+  const done = (n) => { clearTimeout(timer); URL.revokeObjectURL(url); resolve(Number.isFinite(n) ? n : 0); };
+  const timer = setTimeout(() => done(0), 4000);
+  v.preload = 'metadata'; v.onloadedmetadata = () => done(v.duration); v.onerror = () => done(0); v.src = url;
+});
 
-/** What is open on a transcript page; it stays as it is while the page refreshes itself. */
-let txView = { id: null };
-async function renderTranscript(id) {
-  const data = await api(`/api/projects/${id}/transcript`);
-  if (txView.id !== id) txView = { id, tab: 'words', from: null, to: null, q: '', lang: null, times: false };
-  const view = txView;
-  const { project, source, job, lines, outputs } = data;
-  const busy = IN_FLIGHT.includes(project.status);
-  const here = () => location.hash === `#/t/${id}`;
-  const base = `/api/projects/${id}/transcript`;
-  const notes = outputs.find((o) => o.kind === 'notes' && o.status === 'ready');
-  const notesRow = outputs.find((o) => o.kind === 'notes');
-  const done = outputs.filter((o) => o.kind === 'translation' && o.status === 'ready');
-  const waiting = outputs.find((o) => o.kind === 'translation' && ['queued', 'working'].includes(o.status));
-  if (!done.some((o) => o.language === view.lang)) view.lang = done[0]?.language ?? null;
-  const translated = () => (view.tab === 'translate' ? done.find((o) => o.language === view.lang)?.content.lines : null);
-  const textOf = (i) => translated()?.[i] ?? lines[i].text;
-  const canCut = source?.stored && source.hasVideo;
-
-  const post = async (path, body, message) => {
-    try { await api(`${base}/${path}`, { method: 'POST', body }); if (message) toast(message); renderTranscript(id).catch(fail); return true; } catch (e) { fail(e); return false; }
-  };
-  const makeReel = (from, to) => post('reel', { from, to }, t('txReelMade'));
-
-  // ---- the video or sound itself
-  const player = source?.stored ? h(source.hasVideo ? 'video' : 'audio', { class: 'tx-player', src: `/api/projects/${id}/source/preview`, controls: true, preload: 'metadata', playsinline: true }) : null;
-  const playAt = (s) => { if (!player) return; player.currentTime = s; player.play().catch(() => {}); };
-  const timeBtn = (s) => h(player ? 'button' : 'span', player ? { class: 'ed-time ltr', type: 'button', 'aria-label': `${t('edPlay')} ${fmtTime(s)}`, text: fmtTime(s), onclick: () => playAt(s) } : { class: 'ed-time ltr', text: fmtTime(s) });
-
-  // ---- the words
-  let rows = [], box = null, bar = null;
-  const marked = (text) => {
-    const q = view.q.trim().toLowerCase(), at = q ? text.toLowerCase().indexOf(q) : -1;
-    return at < 0 ? [text] : [text.slice(0, at), h('mark', { text: text.slice(at, at + q.length) }), text.slice(at + q.length)];
-  };
-  const pickLine = (i) => {
-    if (view.from == null) view.from = view.to = i;
-    else if (view.from === view.to && view.from === i) view.from = view.to = null;
-    else if (view.from === view.to) [view.from, view.to] = [Math.min(view.from, i), Math.max(view.from, i)];
-    else view.from = view.to = i;
-    paint();
-  };
-  const paint = () => {
-    const has = view.from != null;
-    rows.forEach((r, i) => { const on = has && i >= view.from && i <= view.to; r.classList.toggle('picked', on); r.lastChild.setAttribute?.('aria-pressed', String(on)); });
-    if (!bar) return;
-    bar.hidden = !has;
-    if (!has) return;
-    const length = lines[view.to].end - lines[view.from].start, one = view.from === view.to && view.tab === 'words';
-    bar.replaceChildren(...[
-      h('span', { class: 'tx-count' }, `${t('txPicked')}: `, h('b', { class: 'ltr', text: fmtTime(Math.round(length)) })),
-      canCut ? h('button', { class: 'btn sm', type: 'button', text: t('txMakeReel'), disabled: busy, onclick: async (ev) => { ev.currentTarget.disabled = true; if (await makeReel(view.from, view.to)) view.from = view.to = null; else paint(); } }) : null,
-      h('button', { class: 'btn secondary sm', type: 'button', text: t('copy'), onclick: () => copy(lines.slice(view.from, view.to + 1).map((_, k) => textOf(view.from + k)).join(' ')) }),
-      one && !busy ? h('button', { class: 'btn ghost sm', type: 'button', text: t('txFix'), onclick: () => correct(view.from) }) : null,
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('txClear'), text: '✕', onclick: () => { view.from = view.to = null; paint(); } })].filter(Boolean));
-  };
-  const correct = (i) => {
-    const area = h('textarea', { dir: 'auto', rows: '3', maxlength: '2000', 'aria-label': t('txFix') });
-    area.value = lines[i].text;
-    const old = rows[i].lastChild;
-    const close = () => { form.replaceWith(old); old.replaceChildren(...marked(lines[i].text)); paint(); };
-    const form = h('div', { class: 'tx-fix' }, area, h('div', { class: 'row' },
-      h('button', { class: 'btn sm', type: 'button', text: t('save'), onclick: async () => {
-        try { lines[i].text = (await api(`${base}/lines/${i}`, { method: 'PUT', body: { text: area.value } })).text; view.from = view.to = null; close(); toast(`✓ ${t('saved')}`); } catch (e) { fail(e); }
-      } }),
-      h('button', { class: 'btn ghost sm', type: 'button', text: t('cancel'), onclick: close })));
-    old.replaceWith(form); bar.hidden = true; area.focus();
-  };
-  const wordsPane = () => {
-    const found = h('span', { class: 'muted small', role: 'status' });
-    const search = h('input', { type: 'search', value: view.q, placeholder: t('txSearch'), 'aria-label': t('txSearch') });
-    const filter = () => {
-      const q = view.q.trim().toLowerCase();
-      let n = 0;
-      rows.forEach((r, i) => { const text = textOf(i), hit = !q || text.toLowerCase().includes(q); r.hidden = !hit; if (hit) n++; if (r.lastChild.classList.contains('tx-say')) r.lastChild.replaceChildren(...marked(text)); });
-      found.textContent = q ? t('txFound').replace('{n}', n) : '';
-    };
-    let timer;
-    search.addEventListener('input', () => { view.q = search.value; clearTimeout(timer); timer = setTimeout(filter, 150); });
-    rows = lines.map((l, i) => h('div', { class: 'tx-line' }, timeBtn(l.start), h('button', { class: 'tx-say', type: 'button', dir: 'auto', 'aria-pressed': 'false', text: textOf(i), onclick: () => pickLine(i) })));
-    box = h('div', { class: 'tx-lines' }, rows);
-    bar = h('div', { class: 'tx-bar', hidden: true });
-    if (view.q) filter();
-    return [h('div', { class: 'tx-find' }, search, found, h('button', { class: 'btn ghost sm', type: 'button', text: t('txCopyAll'), onclick: () => copy(lines.map((_, i) => textOf(i)).join('\n')) })),
-      h('p', { class: 'muted small', text: t('txPickHint') }), h('div', { class: 'tx-frame' }, box, bar)];
-  };
-  player?.addEventListener('timeupdate', () => {
-    if (!box?.isConnected) return;
-    let i = lines.findIndex((l) => player.currentTime < l.end); if (i < 0) i = lines.length - 1;
-    if (rows[i]?.classList.contains('now')) return;
-    box.querySelector('.now')?.classList.remove('now');
-    rows[i]?.classList.add('now');
-    if (!player.paused && view.from == null && rows[i] && !rows[i].hidden) box.scrollTo({ top: rows[i].offsetTop - box.clientHeight / 3, behavior: CALM.matches ? 'auto' : 'smooth' });
-  });
-
-  // ---- summary, chapters, quotes
-  const langSelect = (value) => h('select', { 'aria-label': t('captionLanguage') }, Object.entries(state.i18n.captionLanguages).map(([code, label]) => h('option', { value: code, text: label, selected: code === value })));
-  const waitLine = () => h('div', { class: 'tx-wait' }, h('span', { class: 'spinner' }), h('span', { text: t('txWriting') }), h('b', { class: 'ltr', id: 'tx-pct', text: `${job?.progress ?? 0}%` }));
-  const notesPane = () => {
-    const pick = langSelect(notesRow?.language ?? state.locale);
-    const ask = h('div', { class: 'tx-ask' }, h('p', { text: notesRow?.status === 'failed' ? t('txFailed') : t('txNotesAsk') }), h('div', { class: 'row' }, pick,
-      h('button', { class: `btn${notes ? ' secondary' : ''} sm`, type: 'button', disabled: busy, text: t('txWrite'), onclick: () => post('write', { kind: 'notes', language: pick.value }) })));
-    const pending = outputs.some((o) => o.kind === 'notes' && ['queued', 'working'].includes(o.status)) && busy;
-    if (!notes) return [pending ? waitLine() : ask];
-    const n = notes.content;
-    const part = (title, body, text) => h('section', { class: 'tx-part' }, h('div', { class: 'row between' }, h('h3', { text: title }), text ? h('button', { class: 'btn ghost sm', type: 'button', text: title === t('txChapters') ? t('txChaptersCopy') : t('copy'), onclick: () => copy(text) }) : null), body);
-    return [
-      pending ? waitLine() : null,
-      part(t('txSummary'), h('p', { dir: 'auto', text: n.summary }), n.summary),
-      n.points.length ? part(t('txPoints'), h('ul', { dir: 'auto' }, n.points.map((p) => h('li', { text: p }))), n.points.map((p) => `- ${p}`).join('\n')) : null,
-      n.chapters.length ? part(t('txChapters'), h('div', { class: 'tx-chapters' }, n.chapters.map((c) => h('div', {}, timeBtn(c.start), h('span', { dir: 'auto', text: c.title })))), n.chapters.map((c) => `${fmtTime(c.start)} ${c.title}`).join('\n')) : null,
-      n.quotes.length ? part(t('txQuotes'), h('div', { class: 'tx-quotes' }, n.quotes.map((q) => h('div', {}, h('blockquote', { dir: 'auto', text: q.text }), h('div', { class: 'row' }, timeBtn(q.start),
-        canCut && q.end - q.start >= 3 ? h('button', { class: 'btn secondary sm', type: 'button', disabled: busy, text: t('txMakeReel'), onclick: () => makeReel(q.from, q.to) }) : null,
-        h('button', { class: 'btn ghost sm', type: 'button', text: t('copy'), onclick: () => copy(q.text) })))))) : null,
-      n.titles.length ? part(t('txTitles'), h('ul', { dir: 'auto' }, n.titles.map((p) => h('li', { text: p }))), n.titles.join('\n')) : null,
-      n.post ? part(t('txPost'), h('p', { class: 'tx-post', dir: 'auto', text: n.post }), n.post) : null,
-      h('small', { class: 'faint', text: t('txAiNote') }), pending ? null : ask];
-  };
-  const translatePane = () => {
-    const pick = langSelect(view.lang ?? (state.locale === 'ar' ? 'en' : 'ar'));
-    const failed = outputs.some((o) => o.kind === 'translation' && o.status === 'failed');
-    return [
-      done.length ? h('div', { class: 'chips' }, done.map((o) => h('button', { type: 'button', class: `chip${o.language === view.lang ? ' on' : ''}`, 'aria-pressed': String(o.language === view.lang), text: state.i18n.captionLanguages[o.language], onclick: () => { view.lang = o.language; drawPane(); } }))) : null,
-      waiting && busy ? waitLine() : h('div', { class: 'tx-ask' }, h('p', { text: failed && !done.length ? t('txFailed') : t('txTranslateAsk') }), h('div', { class: 'row' }, pick,
-        h('button', { class: 'btn sm', type: 'button', disabled: busy, text: t('txDoTranslate'), onclick: () => post('write', { kind: 'translation', language: pick.value }) }))),
-      ...(view.lang ? wordsPane() : [])];
-  };
-  const pane = h('div', { class: 'tx-pane' });
-  const tabs = h('div', { class: 'segmented', role: 'group' });
-  const drawPane = () => {
-    rows = []; box = bar = null;
-    tabs.replaceChildren(...[['words', 'txWords'], ['notes', 'txSummary'], ['translate', 'txTranslate']].map(([k, label]) =>
-      h('button', { type: 'button', class: view.tab === k ? 'on' : '', 'aria-pressed': String(view.tab === k), text: t(label), onclick: () => { view.tab = k; view.from = view.to = null; drawPane(); } })));
-    pane.replaceChildren(...(view.tab === 'words' ? wordsPane() : view.tab === 'notes' ? notesPane() : translatePane()).filter(Boolean));
-    paint();
-  };
-
-  const times = h('input', { type: 'checkbox', id: 'tx-times', checked: view.times, onchange: () => { view.times = times.checked; } });
-  const fileBtn = (format, label) => h('button', { class: 'btn secondary sm', type: 'button', text: label, onclick: () =>
-    fetchFile(`${base}/file?format=${format}&times=${view.times ? 1 : 0}${view.tab === 'translate' && view.lang ? `&language=${view.lang}` : ''}`) });
-  const side = h('aside', { class: 'tx-side' },
-    player ?? h('p', { class: 'muted small', text: t('txGone') }),
-    h('div', { class: 'tx-files' }, h('h3', { text: t('txDownload') }), h('div', { class: 'tx-file-grid' }, fileBtn('docx', 'Word'), fileBtn('txt', 'TXT'), fileBtn('srt', 'SRT'), fileBtn('vtt', 'VTT')),
-      h('label', { class: 'check', for: 'tx-times' }, times, h('span', { text: t('txTimes') }))),
-    data.reels ? h('a', { class: 'btn secondary', href: `#/p/${id}`, text: t('txReels').replace('{n}', data.reels) }) : null,
-    canCut && !data.reels ? h('button', { class: 'btn', type: 'button', disabled: busy, text: t('txBest'), onclick: () => post('best-reels', {}, t('processingStarted')) }) : null);
-
-  const failedJob = project.status === 'failed' && job?.error_code;
-  show(h('div', { class: 'tx-page' },
-    h('div', { class: 'page-head slim' }, h('h1', { dir: 'auto', text: project.title }), h('div', { class: 'row' }, statusBadge(project.status),
-      h('a', { href: '#/text', class: 'btn ghost sm', text: backText() }),
-      h('button', { class: 'btn danger sm', type: 'button', text: t('deleteProject'), onclick: async () => { if (!confirm(t('confirmDelete'))) return; try { await api(`/api/projects/${id}`, { method: 'DELETE' }); location.hash = '#/text'; } catch (e) { fail(e); } } }))),
-    lines.length ? h('div', { class: 'tx-grid' }, side, h('div', { class: 'card tx-main' }, tabs, pane))
-      : h('div', { class: 'card tx-empty' }, failedJob
-        ? [h('p', { text: errorText(job.error_code) }), h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', text: t('retry'), onclick: async (ev) => { const btn = ev.currentTarget; btn.disabled = true; try { await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } }); renderTranscript(id).catch(fail); } catch (e) { fail(e); btn.disabled = false; } } }), h('a', { class: 'btn ghost', href: '#/text', text: t('uploadInstead') }))]
-        : busy ? [h('div', { class: 'tx-wait' }, h('span', { class: 'spinner' }), h('b', { id: 'tx-stage', text: t(`status_${project.status}`) }), h('b', { class: 'ltr', id: 'tx-pct', text: `${job?.progress ?? 0}%` })), h('p', { class: 'muted', text: t('txWorking') })]
-        : [h('p', { text: t('err_TRANSCRIPT_MISSING') }), h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/text', text: t('txStart') }))])));
-  if (lines.length) drawPane();
-
-  // While work goes on only the numbers change; the page is drawn again when something new is ready.
-  const mark = (d) => JSON.stringify([IN_FLIGHT.includes(d.project.status), d.lines.length, d.reels, d.outputs.map((o) => [o.kind, o.language, o.status === 'ready', o.status === 'failed'])]);
-  const seen = mark(data);
-  const watch = async () => {
-    if (!here()) return;
-    const d = await api(base).catch(() => null);
-    if (!here()) return;
-    if (d && mark(d) !== seen && !document.querySelector('.tx-fix') && (!player || player.paused)) return renderTranscript(id).catch(fail);
-    if (d) { const pct = document.getElementById('tx-pct'), stage = document.getElementById('tx-stage'); if (pct) pct.textContent = `${d.job?.progress ?? 0}%`; if (stage) stage.textContent = t(`status_${d.project.status}`); }
-    state.pollTimer = setTimeout(watch, 4000);
-  };
-  clearTimeout(state.pollTimer);
-  state.pollTimer = busy && here() ? setTimeout(watch, 4000) : null;
-}
-
-// ---------------- reel editor ----------------
-/** Trims a reel on the original video and corrects the words on it, then exports it again. */
 async function openReelEditor(projectId, clip, aspect, opener) {
   if (opener) opener.disabled = true;
   let data;
@@ -2887,7 +2282,7 @@ async function route() {
 
 /** The tab says which page it is, so several open tabs can be told apart. */
 const SITE_TITLE = document.title, SITE_LANG = document.documentElement.lang; // read before any language change
-const PAGE_TITLES = [['#/projects', 'navProjects'], ['#/clips', 'kpiClips'], ['#/text', 'navText'], ['#/campaigns', 'navCampaigns'], ['#/settings', 'navSettings'], ['#/plans', 'navPlans'], ['#/admin', 'adminPanel'], ['#/assistant', 'assistantName'], ['#/login', 'loginNav'], ['#/try', 'tryTitle']];
+const PAGE_TITLES = [['#/projects', 'navProjects'], ['#/clips', 'kpiClips'], ['#/montage', 'navMontage'], ['#/settings', 'navSettings'], ['#/plans', 'navPlans'], ['#/admin', 'adminPanel'], ['#/assistant', 'assistantName'], ['#/login', 'loginNav'], ['#/try', 'tryTitle']];
 function setTitle() {
   const hash = location.hash || '#/';
   const key = LOST ? 'nfTitle' : PAGE_TITLES.find(([p]) => hash.startsWith(p))?.[1] ?? (member() ? 'homeTitle' : null);
@@ -2925,16 +2320,10 @@ async function showRoute() {
     const hash = location.hash || '#/';
     if (hash === '#/admin') return await renderAdmin();
     if (hash === '#/admin/reports') return await renderReports();
-    if (hash === '#/campaign') { location.hash = '#/campaigns'; return; }
-    if (hash === '#/campaigns') return await renderCampaigns();
-    if (hash === '#/campaigns/new') return await renderCampaignEditor(null);
-    const camp = hash.match(/^#\/campaigns\/([0-9a-f-]{36})(\/edit)?$/i);
-    if (camp) return await (camp[2] ? renderCampaignEditor(camp[1]) : renderCampaignDetail(camp[1]));
     if (hash === '#/projects') return await renderProjectList();
     if (hash.startsWith('#/projects?')) return await renderProjectList(projectQuery());
-    if (hash === '#/text') return await renderTexts();
-    const tx = hash.match(/^#\/t\/([0-9a-f-]{36})$/i);
-    if (tx) return await renderTranscript(tx[1]).catch((e) => { if (e.status !== 404) throw e; toast(t('err_PROJECT_NOT_FOUND'), true); location.hash = '#/text'; });
+    if (hash === '#/montage') return await renderMontage();
+    if (/^#\/(text|t|campaigns?)(\/|$)/.test(hash)) { location.replace('#/'); return; } // pages the site no longer has
     if (hash === '#/clips') return await renderAllClips();
     if (hash === '#/assistant') return renderAssistantPage();
     if (hash === '#/settings') return renderSettings();

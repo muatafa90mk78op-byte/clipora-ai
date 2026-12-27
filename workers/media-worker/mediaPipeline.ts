@@ -66,6 +66,8 @@ export async function renderClipMp4(params: {
   captions?: (width: number, height: number) => string | null;
   /** Filters that take dead air out of the middle of the clip (see speechCleanup.ts). */
   cuts?: { video: string; audio: string };
+  /** Montage: pushes toward the face, timed in the shortened clip (see montage.ts). Starts with a comma or is empty. */
+  pushes?: (width: number, height: number) => string;
   /** The user's own logo (a PNG) in a top corner. */
   logo?: { path: string; corner: 'tr' | 'tl' };
   /** When given, a JPEG cover is written here: the most typical frame of the reel's opening, same framing, no captions. */
@@ -90,6 +92,7 @@ export async function renderClipMp4(params: {
   const framedOnly = vfFilter;
   // After framing (which counts in the original time), before the captions (which count in the shortened time).
   if (params.cuts) vfFilter += `,${params.cuts.video}`;
+  vfFilter += params.pushes?.(dims.w, dims.h) ?? '';
   const ass = params.captions?.(dims.w, dims.h);
   if (ass) {
     const assPath = path.join(params.workDir, 'captions.ass');

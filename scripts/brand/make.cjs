@@ -11,7 +11,7 @@ const BASE = 'http://localhost:8080';
   await p.goto(BASE + '/privacy');
   for (const s of [48, 180, 192, 512]) {
     await p.setViewportSize({ width: s, height: s });
-    await p.setContent(`<body style="margin:0;background:${s === 180 ? '#0d3f4c' : 'transparent'}"><img src="${BASE}/favicon.svg" width=${s} height=${s} style="display:block">`, { waitUntil: 'load' });
+    await p.setContent(`<body style="margin:0;background:${s === 180 ? '#0b0b0d' : 'transparent'}"><img src="${BASE}/favicon.svg" width=${s} height=${s} style="display:block">`, { waitUntil: 'load' });
     await p.screenshot({ path: path.join(out, `icon-${s}.png`), omitBackground: true });
   }
   await p.setViewportSize({ width: 1200, height: 630 });
@@ -22,10 +22,10 @@ const BASE = 'http://localhost:8080';
     const cap = t.lpCap;
     await p.setContent(`<!doctype html><html dir="${l === 'ar' ? 'rtl' : 'ltr'}" lang="${l}"><style>
 @font-face{font-family:Alex;src:url(${BASE}/fonts/alexandria-arabic.woff2);font-weight:100 900;unicode-range:U+0600-06FF}@font-face{font-family:Alex;src:url(${BASE}/fonts/alexandria-latin.woff2);font-weight:100 900;unicode-range:U+0000-024F,U+2000-206F}
-body{margin:0;width:1200px;height:630px;box-sizing:border-box;padding:28px;overflow:hidden;background:#0b0c0d;color:#f2f4f5;font-family:Alex;display:grid;grid-template-columns:1.2fr 1fr;gap:20px}
-.t{border-radius:34px;padding:44px;background:#0d3f4c;color:#fff;display:flex;flex-direction:column;justify-content:space-between}h1{margin:0;font-size:${l === 'ar' ? 62 : 54}px;line-height:${l === 'ar' ? 1.42 : 1.2};font-weight:600}mark{display:block;background:none;color:#f7cf6b}
+body{margin:0;width:1200px;height:630px;box-sizing:border-box;padding:28px;overflow:hidden;background:#0b0b0d;color:#f4f2ee;font-family:Alex;display:grid;grid-template-columns:1.2fr 1fr;gap:20px}
+.t{padding:24px 20px;color:#f4f2ee;display:flex;flex-direction:column;justify-content:space-between}h1{margin:0;font-size:${l === 'ar' ? 62 : 54}px;line-height:${l === 'ar' ? 1.42 : 1.2};font-weight:600}mark{display:block;background:none;color:inherit}
 .b{display:flex;gap:14px;align-items:center;font-weight:700;font-size:38px;direction:ltr;align-self:flex-start}
-.r{position:relative;border-radius:34px;padding:12px;background:#15181a}.r div{position:relative;height:100%;border-radius:24px;overflow:hidden;background:linear-gradient(transparent 50%,#000b),url(${BASE}/media/talk/r1.jpg) center 20%/cover}.r p{position:absolute;inset:auto 24px 34px;margin:0;text-align:center;color:#fff;font-weight:700;font-size:34px;line-height:1.45}.r i{position:absolute;top:18px;inset-inline-start:18px;background:#f0b429;color:#2a1c00;border-radius:14px;padding:4px 16px;font:600 30px Alex}</style>
+.r{position:relative;border-inline-start:4px solid #f0242f;padding:0 0 0 0}.r div{position:relative;height:100%;border-radius:0;overflow:hidden;background:linear-gradient(transparent 50%,#000b),url(${BASE}/media/talk/r1.jpg) center 20%/cover}.r p{position:absolute;inset:auto 24px 34px;margin:0;text-align:center;color:#fff;font-weight:700;font-size:34px;line-height:1.45}.r i{position:absolute;top:18px;inset-inline-start:18px;background:#f4f2ee;color:#0b0b0d;border-radius:14px;padding:4px 16px;font:600 30px Alex}</style>
 <div class=t><h1>${a}<mark>${t.taglineMark}</mark>${z}</h1><div class=b><img src="${BASE}/favicon.svg" width=64 height=64>${l === 'ar' ? wordmark : 'Qasreel'}</div></div>
 <div class=r><div><i>92</i><p>${cap}</p></div></div>`, { waitUntil: 'load' });
     await p.evaluate(() => document.fonts.ready);
