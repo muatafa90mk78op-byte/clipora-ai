@@ -1,6 +1,6 @@
 /** The first page's words. Merged after everything else; every key exists in all six languages.
  *  `lpTalk`: a talk written by us to show how picking works. Lines are split by "|"; a line that starts with * is one the site would pick. */
-const KEYS = ['homeTitle', 'nfTitle', 'nfSub', 'nfBack', 'dockNew', 'dockMore', 'fpLink', 'fpDrop', 'pasteGo', 'useHours', 'useToday', 'useReady', 'useReels', 'ofN', 'reelsN', 'skinLabel', 'skin_green', 'skin_blue', 'skin_beige', 'skin_wine', 'skin_glass', 'skin_night',
+const KEYS = ['homeTitle', 'nfTitle', 'nfSub', 'nfBack', 'dockNew', 'dockMore', 'fpLink', 'fpDrop', 'pasteGo', 'useHours', 'useToday', 'useReady', 'useReels', 'ofN', 'reelsN', 'skinLabel', 'skin_black', 'skin_blue', 'skin_beige', 'skin_wine', 'skin_glass', 'skin_night',
   'tagline', 'taglineMark', 'landingLead', 'lpTry', 'lpOrLink', 'lpNote', 'lpCap', 'lpExample', 'lpTalkTitle', 'lpTalkSub', 'lpTalk', 'lpWhy1', 'lpWhy2', 'lpWhy3', 'lpHint',
   'clipTitle', 'clipLead', 'howItWorks', 'step1', 'step1b', 'step2', 'step2b', 'step3', 'step3b', 'lpFacts', 'plansTitle', 'plansSub', 'faqTitle', 'faq1', 'faq2', 'faq3', 'faq3a', 'faq7', 'faq7a', 'lpEnd', 'lpEndSub'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
@@ -8,7 +8,7 @@ type Row = Record<(typeof KEYS)[number], string>;
 export const HOME_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
   ar: {
     homeTitle: 'مشاريعك وريلزك', nfTitle: 'هالصفحة مش موجودة', nfSub: 'يمكن الرابط ناقص حرف، أو الصفحة انحذفت.', nfBack: 'ارجع للرئيسية',
-    dockNew: 'فيديو جديد', dockMore: 'المزيد', fpLink: 'الصق رابط الفيديو', fpDrop: 'أو اسحب الفيديو لهون', pasteGo: 'ابدأ', useHours: 'ساعات الخطة', useToday: 'فيديوهات اليوم', useReels: 'ملخص الريلز', useReady: 'جاهزة للتنزيل من كل مقاطعك.', ofN: 'من {n}', reelsN: 'عدد الريلز: {n}', skinLabel: 'شكل الموقع', skin_green: 'أخضر', skin_blue: 'أزرق', skin_beige: 'بيج', skin_wine: 'خمري', skin_glass: 'زجاج', skin_night: 'ليلي',
+    dockNew: 'فيديو جديد', dockMore: 'المزيد', fpLink: 'الصق رابط الفيديو', fpDrop: 'أو اسحب الفيديو لهون', pasteGo: 'ابدأ', useHours: 'ساعات الخطة', useToday: 'فيديوهات اليوم', useReels: 'ملخص الريلز', useReady: 'جاهزة للتنزيل من كل مقاطعك.', ofN: 'من {n}', reelsN: 'عدد الريلز: {n}', skinLabel: 'شكل الموقع', skin_black: 'أسود', skin_blue: 'أزرق', skin_beige: 'بيج', skin_wine: 'خمري', skin_glass: 'زجاج', skin_night: 'ليلي',
     tagline: 'عندك حلقة طويلة؟ بنقصّ منها ريلز.', taglineMark: 'بنقصّ منها ريلز.',
     landingLead: 'ارفع الفيديو. قصريل بيقرأ كل الكلام اللي فيه، وبيقص الأجزاء اللي بدايتها قوية، وبيكتب الكلام عليها. إنت بتراجع وبتختار شو تنشر.',
     lpTry: 'جرّب على فيديو إلك', lpOrLink: 'أو الصق رابط Drive أو Dropbox',
@@ -31,7 +31,7 @@ export const HOME_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
   },
   en: {
     homeTitle: 'Your projects and reels', nfTitle: 'This page does not exist', nfSub: 'The link may be missing a letter, or the page was removed.', nfBack: 'Back to home',
-    dockNew: 'New video', dockMore: 'More', fpLink: 'Paste a video link', fpDrop: 'Or drop the video here', pasteGo: 'Start', useHours: 'Plan hours', useToday: "Today's videos", useReels: 'Your reels', useReady: 'Ready to download, out of all your clips.', ofN: 'of {n}', reelsN: 'Reels: {n}', skinLabel: 'Site design', skin_green: 'Green', skin_blue: 'Blue', skin_beige: 'Beige', skin_wine: 'Burgundy', skin_glass: 'Glass', skin_night: 'Night',
+    dockNew: 'New video', dockMore: 'More', fpLink: 'Paste a video link', fpDrop: 'Or drop the video here', pasteGo: 'Start', useHours: 'Plan hours', useToday: "Today's videos", useReels: 'Your reels', useReady: 'Ready to download, out of all your clips.', ofN: 'of {n}', reelsN: 'Reels: {n}', skinLabel: 'Site design', skin_black: 'Black', skin_blue: 'Blue', skin_beige: 'Beige', skin_wine: 'Burgundy', skin_glass: 'Glass', skin_night: 'Night',
     tagline: 'Got a long episode? We cut reels out of it.', taglineMark: 'We cut reels out of it.',
     landingLead: 'Upload the video. Qasreel reads every word in it, cuts the parts that open strong and writes the captions. You review them and choose what to post.',
     lpTry: 'Try it on your video', lpOrLink: 'or paste a Drive or Dropbox link',
@@ -54,7 +54,7 @@ export const HOME_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
   },
   es: {
     homeTitle: 'Tus proyectos y reels', nfTitle: 'Esta página no existe', nfSub: 'Puede que al enlace le falte una letra o que la página se haya eliminado.', nfBack: 'Volver al inicio',
-    dockNew: 'Vídeo nuevo', dockMore: 'Más', fpLink: 'Pega el enlace del vídeo', fpDrop: 'O suelta el vídeo aquí', pasteGo: 'Empezar', useHours: 'Horas del plan', useToday: 'Vídeos de hoy', useReels: 'Tus reels', useReady: 'Listos para descargar, de todos tus clips.', ofN: 'de {n}', reelsN: 'Reels creados: {n}', skinLabel: 'Diseño del sitio', skin_green: 'Verde', skin_blue: 'Azul', skin_beige: 'Arena', skin_wine: 'Burdeos', skin_glass: 'Cristal', skin_night: 'Noche',
+    dockNew: 'Vídeo nuevo', dockMore: 'Más', fpLink: 'Pega el enlace del vídeo', fpDrop: 'O suelta el vídeo aquí', pasteGo: 'Empezar', useHours: 'Horas del plan', useToday: 'Vídeos de hoy', useReels: 'Tus reels', useReady: 'Listos para descargar, de todos tus clips.', ofN: 'de {n}', reelsN: 'Reels creados: {n}', skinLabel: 'Diseño del sitio', skin_black: 'Negro', skin_blue: 'Azul', skin_beige: 'Arena', skin_wine: 'Burdeos', skin_glass: 'Cristal', skin_night: 'Noche',
     tagline: '¿Tienes un episodio largo? Le sacamos los reels.', taglineMark: 'Le sacamos los reels.',
     landingLead: 'Sube el vídeo. Qasreel lee todo lo que se dice, corta las partes que empiezan fuerte y escribe los subtítulos. Tú los revisas y eliges qué publicar.',
     lpTry: 'Pruébalo con tu vídeo', lpOrLink: 'o pega un enlace de Drive o Dropbox',
@@ -77,7 +77,7 @@ export const HOME_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
   },
   fr: {
     homeTitle: 'Vos projets et reels', nfTitle: 'Cette page n’existe pas', nfSub: 'Il manque peut-être une lettre au lien, ou la page a été supprimée.', nfBack: 'Retour à l’accueil',
-    dockNew: 'Nouvelle vidéo', dockMore: 'Plus', fpLink: 'Colle le lien de la vidéo', fpDrop: 'Ou dépose la vidéo ici', pasteGo: 'Démarrer', useHours: 'Heures du forfait', useToday: 'Vidéos du jour', useReels: 'Tes reels', useReady: 'Prêts à télécharger, sur tous tes clips.', ofN: 'sur {n}', reelsN: 'Reels créés : {n}', skinLabel: 'Style du site', skin_green: 'Vert', skin_blue: 'Bleu', skin_beige: 'Sable', skin_wine: 'Bordeaux', skin_glass: 'Verre', skin_night: 'Nuit',
+    dockNew: 'Nouvelle vidéo', dockMore: 'Plus', fpLink: 'Colle le lien de la vidéo', fpDrop: 'Ou dépose la vidéo ici', pasteGo: 'Démarrer', useHours: 'Heures du forfait', useToday: 'Vidéos du jour', useReels: 'Tes reels', useReady: 'Prêts à télécharger, sur tous tes clips.', ofN: 'sur {n}', reelsN: 'Reels créés : {n}', skinLabel: 'Style du site', skin_black: 'Noir', skin_blue: 'Bleu', skin_beige: 'Sable', skin_wine: 'Bordeaux', skin_glass: 'Verre', skin_night: 'Nuit',
     tagline: 'Un long épisode ? On y découpe des reels.', taglineMark: 'On y découpe des reels.',
     landingLead: 'Envoyez la vidéo. Qasreel lit tout ce qui s’y dit, coupe les passages qui démarrent fort et écrit les sous-titres. Vous relisez et choisissez quoi publier.',
     lpTry: 'Essayer avec ma vidéo', lpOrLink: 'ou coller un lien Drive ou Dropbox',
@@ -100,7 +100,7 @@ export const HOME_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
   },
   de: {
     homeTitle: 'Deine Projekte und Reels', nfTitle: 'Diese Seite gibt es nicht', nfSub: 'Vielleicht fehlt im Link ein Buchstabe, oder die Seite wurde entfernt.', nfBack: 'Zur Startseite',
-    dockNew: 'Neues Video', dockMore: 'Mehr', fpLink: 'Videolink einfügen', fpDrop: 'Oder Video hier ablegen', pasteGo: 'Los', useHours: 'Stunden im Tarif', useToday: 'Videos heute', useReels: 'Deine Reels', useReady: 'Bereit zum Herunterladen, von allen deinen Clips.', ofN: 'von {n}', reelsN: 'Fertige Reels: {n}', skinLabel: 'Design der Seite', skin_green: 'Grün', skin_blue: 'Blau', skin_beige: 'Sand', skin_wine: 'Weinrot', skin_glass: 'Glas', skin_night: 'Nacht',
+    dockNew: 'Neues Video', dockMore: 'Mehr', fpLink: 'Videolink einfügen', fpDrop: 'Oder Video hier ablegen', pasteGo: 'Los', useHours: 'Stunden im Tarif', useToday: 'Videos heute', useReels: 'Deine Reels', useReady: 'Bereit zum Herunterladen, von allen deinen Clips.', ofN: 'von {n}', reelsN: 'Fertige Reels: {n}', skinLabel: 'Design der Seite', skin_black: 'Schwarz', skin_blue: 'Blau', skin_beige: 'Sand', skin_wine: 'Weinrot', skin_glass: 'Glas', skin_night: 'Nacht',
     tagline: 'Eine lange Folge? Wir schneiden Reels daraus.', taglineMark: 'Wir schneiden Reels daraus.',
     landingLead: 'Lade das Video hoch. Qasreel liest jedes gesprochene Wort, schneidet die Stellen mit starkem Anfang aus und schreibt die Untertitel. Du prüfst sie und wählst, was du postest.',
     lpTry: 'Mit eigenem Video testen', lpOrLink: 'oder Drive- oder Dropbox-Link einfügen',
@@ -123,7 +123,7 @@ export const HOME_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Ro
   },
   tr: {
     homeTitle: 'Projelerin ve reels’lerin', nfTitle: 'Bu sayfa yok', nfSub: 'Bağlantıda bir harf eksik olabilir ya da sayfa kaldırılmış.', nfBack: 'Ana sayfaya dön',
-    dockNew: 'Yeni video', dockMore: 'Daha fazla', fpLink: 'Video bağlantısını yapıştır', fpDrop: 'Ya da videoyu buraya bırak', pasteGo: 'Başla', useHours: 'Plan saatleri', useToday: 'Bugünkü videolar', useReels: 'Reellerin', useReady: 'Tüm kliplerinden indirmeye hazır olanlar.', ofN: '/ {n}', reelsN: 'Reel sayısı: {n}', skinLabel: 'Site tasarımı', skin_green: 'Yeşil', skin_blue: 'Mavi', skin_beige: 'Bej', skin_wine: 'Bordo', skin_glass: 'Cam', skin_night: 'Gece',
+    dockNew: 'Yeni video', dockMore: 'Daha fazla', fpLink: 'Video bağlantısını yapıştır', fpDrop: 'Ya da videoyu buraya bırak', pasteGo: 'Başla', useHours: 'Plan saatleri', useToday: 'Bugünkü videolar', useReels: 'Reellerin', useReady: 'Tüm kliplerinden indirmeye hazır olanlar.', ofN: '/ {n}', reelsN: 'Reel sayısı: {n}', skinLabel: 'Site tasarımı', skin_black: 'Siyah', skin_blue: 'Mavi', skin_beige: 'Bej', skin_wine: 'Bordo', skin_glass: 'Cam', skin_night: 'Gece',
     tagline: 'Uzun bir bölümün mü var? İçinden reels kesiyoruz.', taglineMark: 'İçinden reels kesiyoruz.',
     landingLead: 'Videoyu yükle. Qasreel içindeki her sözü okur, güçlü başlayan yerleri keser ve altyazısını yazar. Sen kontrol eder, neyi paylaşacağını seçersin.',
     lpTry: 'Kendi videonda dene', lpOrLink: 'ya da Drive veya Dropbox bağlantısı yapıştır',

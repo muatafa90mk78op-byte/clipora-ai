@@ -412,11 +412,11 @@ const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email:
 const ASSET_V = new URL(import.meta.url).search;
 
 // The six designs. Each one is a whole look (room, materials, layout), not only a color; skins.css holds them.
-const SKINS = ['green', 'blue', 'beige', 'wine', 'glass', 'night'];
+const SKINS = ['black', 'blue', 'beige', 'wine', 'glass', 'night'];
 const currentSkin = () => document.documentElement.dataset.skin;
 function setSkin(key) {
   if (!SKINS.includes(key)) return;
-  Object.assign(document.documentElement.dataset, { skin: key, theme: key === 'night' ? 'dark' : 'light' });
+  Object.assign(document.documentElement.dataset, { skin: key, theme: key === 'night' || key === 'black' ? 'dark' : 'light' });
   localStorage.setItem('clipora.skin', key);
   document.querySelectorAll('[data-pick-skin]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pickSkin === key)));
   tintBrowser();
