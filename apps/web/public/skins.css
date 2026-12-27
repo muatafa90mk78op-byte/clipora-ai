@@ -438,4 +438,4 @@ body .site-footer .footer-verse small { color: inherit; }
 .reel-media.placeholder { background: var(--jewel); } [data-skin=beige] .reel-media.placeholder { background: linear-gradient(#573528, #3c231a); }
 .google-off + .btn { margin-bottom: 24px; }
 .reels.slim .reel { border-top: 0; }
-@media (max-width: 760px) { .reels.slim .reel { grid-template-columns: 104px minmax(0, 1fr); gap: 16px; padding: 16px 0; } .reels.slim .reel-media.placeholder { padding: 10px 8px; } .reels.slim .ph-hook { font-size: .68rem; padding: 6px; } }
+@media (max-width: 760px) { .reels.slim .reel { grid-template-columns: 104px minmax(0, 1fr); gap: 16px; padding: 16px 0; } .reels.slim .reel-media.placeholder { padding: 10px 8px; } .reels.slim .ph-hook { font-size: .68rem; padding: 6px; } .reels.slim .hook-line { display: block; } .reels.slim .hook-line b { display: block; margin-top: 40px; } }
