@@ -340,7 +340,7 @@ const member = () => !!state.user && !state.user.guest;
 function renderNav() {
   const signedIn = member();
   document.body.classList.toggle('app-mode', signedIn);
-  const front = !signedIn && !LOST && !['#/login', '#/try'].includes(location.hash);
+  const front = !signedIn && !LOST && !['#/login', '#/owner', '#/try'].includes(location.hash);
   document.getElementById('nav').replaceChildren(...(front ? [['how', 'howItWorks'], ['prices', 'plansTitle'], ['questions', 'faqTitle']].map(([id, key]) =>
     h('button', { class: 'nav-jump', type: 'button', text: t(key), onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth', block: 'start' }) })) : []),
   ...(signedIn || location.hash === '#/login' ? [] : [h('a', { class: 'btn secondary sm nav-login', href: '#/login', text: t('loginNav') })]));
@@ -445,13 +445,13 @@ function explainerVideo() {
 }
 
 /** The sign-in card: Google first, the access code folded under it. Used in the first screen and on its own page. */
-async function signinCard() {
+async function signinCard(owner = false) {
   const cfg = await api('/api/auth/config');
   state.prices = cfg.planPrices;
   state.planHours = cfg.planHours;
   const signin = h('div', { class: 'card signin-card', id: 'signin' });
   signin.append(h('div', { class: 'signin-head' },
-    h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', text: cfg.googleClientId ? t('signInSubGoogle') : t('signInSub') })));
+    h('h2', { text: t('signInTitle') }), h('p', { class: 'muted', text: t(owner ? 'ownerPass' : cfg.googleClientId ? 'signInSubGoogle' : 'signInSub') })));
   const googleSlot = h('div', { class: 'google-slot' });
   signin.append(googleSlot);
   signin.append(h('div', { class: 'dev-contact' },
@@ -459,7 +459,7 @@ async function signinCard() {
     h('b', { lang: 'ar', text: DEVELOPER.name }),
     DEVELOPER.email ? h('a', { class: 'ltr', href: `mailto:${DEVELOPER.email}`, text: DEVELOPER.email }) : null));
 
-  if (cfg.googleClientId) {
+  if (cfg.googleClientId && !owner) {
     const host = h('div', { class: 'google-host' });
     googleSlot.append(h('div', { class: 'google-box' }, host));
     loadScript('https://accounts.google.com/gsi/client').then(async () => {
@@ -476,25 +476,30 @@ async function signinCard() {
       h('button', { class: 'btn ghost', type: 'button', text: t('offRetry'), onclick: () => location.reload() })));
   }
 
-  if (cfg.passwordAuth || cfg.codeAuth) {
+  // What the site gets and what it never asks for, said beside the button. Visitors have no password here, so the
+  // card shows no password box: the owner's own is on its own page (#/owner).
+  if (cfg.googleClientId && !owner) googleSlot.after(h('p', { class: 'sign-safe' }, h('span', { text: t('signSafe') }), ' ', h('a', { href: state.locale === 'ar' ? '/privacy' : '/privacy#en', text: t('privacyLink') })));
+
+  if (owner ? cfg.passwordAuth : cfg.codeAuth) {
     // With Google on, the code entry folds away under one line, so the card stays calm and Google comes first.
-    const codeHost = cfg.googleClientId ? h('details', { class: 'code-fold' }, h('summary', { text: t('orHaveCode') })) : signin;
-    if (cfg.googleClientId) signin.append(codeHost);
-    const input = h('input', { type: 'password', placeholder: t('codeOrPassword'), 'aria-label': t('codeOrPassword'), class: 'ltr', autocomplete: 'current-password', id: 'signin-input' });
+    const fold = cfg.googleClientId && !owner;
+    const codeHost = fold ? h('details', { class: 'code-fold' }, h('summary', { text: t('orHaveCode') })) : signin;
+    if (fold) signin.append(codeHost);
+    const label = t(owner ? 'ownerPass' : 'codeLabel');
+    const input = h('input', { type: owner ? 'password' : 'text', placeholder: owner ? '' : 'CLP-', 'aria-label': label, class: 'ltr', autocomplete: owner ? 'current-password' : 'off', spellcheck: 'false', id: 'signin-input' });
     const submit = async () => {
       const v = input.value.trim();
       if (!v) return flagEmpty(input);
       btn.disabled = true;
       try {
-        const isCode = /^\s*clp[\s-]*[a-z0-9]/i.test(v);
-        await api(isCode ? '/api/auth/code' : '/api/auth/password', { method: 'POST', body: isCode ? { code: v } : { password: v } });
+        await api(owner ? '/api/auth/password' : '/api/auth/code', { method: 'POST', body: owner ? { password: v } : { code: v } });
         await boot();
       } catch (e) { fail(e); btn.disabled = false; }
     };
     const btn = h('button', { class: 'btn lg', style: 'width:100%', text: t('signIn'), onclick: submit });
     input.addEventListener('keydown', (ev) => ev.key === 'Enter' && submit());
-    codeHost.append(h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('codeOrPassword') }), input), btn),
-      h('p', { class: 'muted', style: 'margin-top:16px;font-size:.85rem', text: t('noCodeYet') }));
+    codeHost.append(h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: label }), input), btn),
+      owner ? '' : h('p', { class: 'muted', style: 'margin-top:16px;font-size:.85rem', text: t('noCodeYet') }));
   }
 
   if (cfg.devAuth) {
@@ -510,8 +515,8 @@ async function signinCard() {
 }
 
 /** The sign-in page: one reel on a solid panel, and the card beside it. */
-async function renderLogin() {
-  const card = await signinCard();
+async function renderLogin(owner = false) {
+  const card = await signinCard(owner);
   show(h('div', { class: 'login' },
     h('div', { class: 'login-art' },
       h('a', { class: 'login-back', href: '#/', text: t('loginBack') }),
@@ -2308,8 +2313,8 @@ async function showRoute() {
   setTitle();
   try {
     if (LOST) return renderNotFound();
-    if (!member()) return await (location.hash === '#/login' ? renderLogin() : location.hash === '#/try' ? renderTry() : renderLanding());
-    if (location.hash === '#/login' || location.hash === '#/try') { location.hash = '#/'; return; }
+    if (!member()) return await (location.hash === '#/login' || location.hash === '#/owner' ? renderLogin(location.hash === '#/owner') : location.hash === '#/try' ? renderTry() : renderLanding());
+    if (['#/login', '#/owner', '#/try'].includes(location.hash)) { location.hash = '#/'; return; }
     if (state.user.access?.stopped) return renderTrialEnded();
     if (state.user.access?.ended && state.user.access.feedbackDue) return renderTrialSurvey();
     // Until they've answered, check again on each page: the survey becomes due after a few finished videos.

@@ -102,7 +102,6 @@ err_ASSISTANT_RATE_LIMITED|El asistente está ocupado. Prueba en un minuto.|L’
 err_ASSISTANT_UNAVAILABLE|El asistente no está disponible. Prueba en un momento o envía el problema al desarrollador.|L’assistant est indisponible. Réessayez bientôt ou envoyez le problème au développeur.|Der Assistent ist gerade nicht erreichbar. Versuch es gleich noch einmal oder melde das Problem dem Entwickler.|Asistan şu an kullanılamıyor. Biraz sonra dene ya da sorunu geliştiriciye gönder.
 adminPanel|Panel de control|Gestion|Admin|Kontrol paneli
 signInSub|Escribe tu código de acceso o la contraseña del propietario.|Saisissez votre code d’accès ou le mot de passe du propriétaire.|Gib deinen Zugangscode oder das Inhaberpasswort ein.|Aldığın erişim kodunu ya da site sahibinin parolasını yaz.
-codeOrPassword|Código de acceso o contraseña|Code d’accès ou mot de passe|Zugangscode oder Passwort|Erişim kodu ya da parola
 noCodeYet|¿Sin código? Pídeselo al desarrollador del sitio.|Pas de code ? Demandez-le au développeur du site.|Noch kein Code? Frag den Entwickler der Seite.|Kodun yok mu? Sitenin geliştiricisinden iste.
 newBadge|Nuevo|Nouveau|Neu|Yeni
 heroPill|Subtítulos en árabe e inglés dentro del video|Sous-titres arabes et anglais incrustés dans la vidéo|Arabische und englische Untertitel im Video|Videonun içinde Arapça ve İngilizce altyazı

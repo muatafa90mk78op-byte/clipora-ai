@@ -99,3 +99,10 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 
 ## First page rules (December 2026)
 No line above the headline, no gradient text, no middle dots between facts, no sparkle icons. The page (`renderLanding`, classes `.lx-*` and `.tl-*` in skins.css) has one idea and no cards: a huge headline, then the whole talk as an editor's strip across the full screen with a red line walking over it; the three reels stand on the parts it picked and light up as the line passes. Then the talk as large text with the picked lines marked, montage, the explainer, prices as plain rows, questions, one ending. Bands go black, warm white, black. Pressing a reel or a marked line picks it everywhere at once. One main action: try it on your own video. Pictures in `media/talk/` are Pexels photos 36917949, 36917956 and 36917944 (free licence); they are an example, always labelled so, never presented as a customer. `planFinder()` lights up the smallest plan that covers the hours picked (hours come from `planHours` in `/api/auth/config`, never typed by hand). Touch targets 44px, fields 16px, `dvh` after `vh`.
+
+## Sign-in page and Google's safety check
+- On 27 Dec 2026 Search Console reported "deceptive pages" with no sample addresses. The cause is not confirmed; the
+  weak spot found was a password box under the Google button. Visitors see no password box on `#/login`: codes use a
+  plain text field, and the owner's password is on `#/owner`. Keep it that way, and keep the `signSafe` line and the
+  privacy link beside the Google button.
+- Never ask visitors to turn off an ad blocker or any protection.

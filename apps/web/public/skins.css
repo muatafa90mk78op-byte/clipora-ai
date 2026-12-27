@@ -446,6 +446,7 @@ body .site-footer .footer-verse small { color: inherit; }
 [dir=ltr] .i.back { transform: scaleX(-1); }
 /* An empty dir=auto field counts as left-to-right, which put the dots of an Arabic hint on the wrong side. */
 [dir=rtl] [dir=auto]:placeholder-shown { direction: rtl; }
+.sign-safe { margin: 0 0 20px; font-size: .88rem; line-height: 1.8; color: var(--muted); } .sign-safe a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .google-off { margin: 0 0 12px; line-height: 1.8; }
 .chat-head[hidden] { display: none; }
 @media (min-width: 761px) { .reels.slim { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); } .reels.slim .reel { grid-template-columns: 140px minmax(0, 1fr); } .reels.slim .ph-hook { font-size: .78rem; } }

@@ -1,6 +1,7 @@
 /** The montage page, and the sentences that changed when the campaign and transcript pages left the site. Merged last. */
 const KEYS = ['navMontage', 'moTitle', 'moSub', 'moDrop', 'moDropHint', 'moStart', 'moMine', 'mo1', 'mo2', 'mo3', 'mo4', 'moLand', 'moGo', 'moSay', 'moSign1', 'moSign2', 'moComing', 'moNone', 'signsOn', 'err_MONTAGE_TOO_LONG', 'err_DNS_RESOLUTION_FAILED',
-  'logoSub', 'planProSub', 'guideLink', 'err_CLIP_LENGTH', 'faq8', 'faq8a'] as const;
+  'logoSub', 'planProSub', 'guideLink', 'err_CLIP_LENGTH', 'faq8', 'faq8a',
+  'codeLabel', 'ownerPass', 'signSafe', 'signInSub', 'noCodeYet', 'googleBlocked'] as const;
 type Row = Record<(typeof KEYS)[number], string>;
 
 export const MONTAGE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr', Row> = {
@@ -12,6 +13,7 @@ export const MONTAGE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr',
     moComing: 'المونتاج عم ينعمل. بيطلع هون لما يخلص.', moNone: 'لسا ما في مونتاج جاهز.', signsOn: 'إشارات بتطلع حسب الكلام، وتقريب على الوجه', err_DNS_RESOLUTION_FAILED: 'ما قدرنا نوصل للموقع اللي عليه الفيديو هلّق. جرّب كمان دقيقة، أو ارفعه كملف.', err_MONTAGE_TOO_LONG: 'المونتاج لفيديو لحد 5 دقايق. للفيديو الأطول اختار «فيديو جديد» وبنقصّ منه ريلز.',
     logoSub: 'ارفع شعارك وبينحط بزاوية كل ريل جديد.', planProSub: 'للي بينشر كل يوم.', guideLink: 'كيف تختار بداية قوية', err_CLIP_LENGTH: 'طول الريل لازم يكون بين 3 ثواني و5 دقايق.',
     faq8: 'شو الفرق بين «فيديو جديد» و«مونتاج»؟', faq8a: '«فيديو جديد» لحلقة طويلة: بنختار منها أقوى الأجزاء وبنقصّها ريلز. «مونتاج» لفيديو قصير لحد 5 دقايق: بيضل كامل، وبنقصّ منه السكتات وبنحط عليه إشارات حسب الكلام.',
+    codeLabel: 'كود الدخول', ownerPass: 'كلمة سر صاحب الموقع', signSafe: 'زر جوجل بيفتح صفحة جوجل نفسها. بيوصلنا اسمك وبريدك بس. ما بنطلب كلمة سر جوجل ولا أي كلمة سر منك.', signInSub: 'اكتب كود الدخول اللي وصلك.', noCodeYet: 'ما معك كود؟ سجّل بحساب جوجل، أو راسل المطوّر.', googleBlocked: 'زر جوجل ما فتح. جرّب مرة ثانية، أو افتح الموقع من متصفح ثاني.',
   },
   en: {
     navMontage: 'Montage', moTitle: 'Montage for a short video', moSub: 'Add a video of someone talking. The site cuts the silences, brings up a sign beside a word as it is said, and writes the captions.',
@@ -21,6 +23,7 @@ export const MONTAGE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr',
     moComing: 'The montage is being made. It shows up here when it is done.', moNone: 'No montage is ready yet.', signsOn: 'Signs that follow the words, and pushes toward the face', err_DNS_RESOLUTION_FAILED: 'We could not reach the site that holds the video. Try again in a minute, or upload the file.', err_MONTAGE_TOO_LONG: 'A montage takes a video of up to 5 minutes. For a longer one choose “New video” and we cut reels out of it.',
     logoSub: 'Upload your logo and it sits in a corner of every new reel.', planProSub: 'For people who post every day.', guideLink: 'How to pick a strong opening', err_CLIP_LENGTH: 'A reel must be between 3 seconds and 5 minutes long.',
     faq8: 'What is the difference between “New video” and “Montage”?', faq8a: '“New video” is for a long episode: we pick the strongest parts and cut them into reels. “Montage” is for a short video of up to 5 minutes: it stays whole, the silences are cut and signs follow the words.',
+    codeLabel: 'Access code', ownerPass: 'Site owner password', signSafe: 'The Google button opens Google’s own page. We receive your name and email only. We never ask you for your Google password or any other password.', signInSub: 'Type the access code you received.', noCodeYet: 'No code? Sign in with Google, or write to the developer.', googleBlocked: 'The Google button did not load. Try again, or open the site in another browser.',
   },
   es: {
     navMontage: 'Montaje', moTitle: 'Montaje para un vídeo corto', moSub: 'Añade un vídeo de alguien hablando. El sitio corta los silencios, muestra una señal junto a la palabra cuando se dice y escribe los subtítulos.',
@@ -30,6 +33,7 @@ export const MONTAGE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr',
     moComing: 'El montaje se está haciendo. Aparecerá aquí al terminar.', moNone: 'Todavía no hay un montaje listo.', signsOn: 'Señales que siguen las palabras y acercamientos a la cara', err_DNS_RESOLUTION_FAILED: 'No pudimos llegar al sitio donde está el vídeo. Prueba en un minuto o sube el archivo.', err_MONTAGE_TOO_LONG: 'El montaje admite vídeos de hasta 5 minutos. Para uno más largo elige «Nuevo vídeo» y sacamos reels.',
     logoSub: 'Sube tu logo y aparecerá en una esquina de cada reel nuevo.', planProSub: 'Para quien publica cada día.', guideLink: 'Cómo elegir un buen comienzo', err_CLIP_LENGTH: 'Un reel debe durar entre 3 segundos y 5 minutos.',
     faq8: '¿Qué diferencia hay entre «Nuevo vídeo» y «Montaje»?', faq8a: '«Nuevo vídeo» es para un episodio largo: elegimos las mejores partes y las cortamos en reels. «Montaje» es para un vídeo corto de hasta 5 minutos: queda entero, sin silencios y con señales que siguen las palabras.',
+    codeLabel: 'Código de acceso', ownerPass: 'Contraseña del dueño del sitio', signSafe: 'El botón de Google abre la página del propio Google. Solo recibimos tu nombre y tu correo. Nunca te pedimos la contraseña de Google ni ninguna otra.', signInSub: 'Escribe el código de acceso que recibiste.', noCodeYet: '¿No tienes código? Entra con Google o escribe al desarrollador.', googleBlocked: 'El botón de Google no se cargó. Prueba otra vez o abre el sitio en otro navegador.',
   },
   fr: {
     navMontage: 'Montage', moTitle: 'Montage d’une vidéo courte', moSub: 'Ajoutez une vidéo de quelqu’un qui parle. Le site coupe les silences, affiche un signe à côté du mot quand il est dit et écrit les sous-titres.',
@@ -39,6 +43,7 @@ export const MONTAGE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr',
     moComing: 'Le montage est en cours. Il apparaîtra ici une fois prêt.', moNone: 'Aucun montage prêt pour l’instant.', signsOn: 'Des signes qui suivent les mots et des rapprochements du visage', err_DNS_RESOLUTION_FAILED: 'Impossible de joindre le site qui héberge la vidéo. Réessayez dans une minute ou importez le fichier.', err_MONTAGE_TOO_LONG: 'Le montage accepte une vidéo de 5 minutes au plus. Pour une plus longue, choisissez « Nouvelle vidéo » et on en tire des reels.',
     logoSub: 'Importez votre logo, il se place dans un coin de chaque nouveau reel.', planProSub: 'Pour ceux qui publient chaque jour.', guideLink: 'Choisir un bon début', err_CLIP_LENGTH: 'Un reel doit durer entre 3 secondes et 5 minutes.',
     faq8: 'Quelle différence entre « Nouvelle vidéo » et « Montage » ?', faq8a: '« Nouvelle vidéo » sert pour un long épisode : on choisit les meilleurs passages et on en fait des reels. « Montage » sert pour une vidéo de 5 minutes au plus : elle reste entière, sans silences, avec des signes qui suivent les mots.',
+    codeLabel: 'Code d’accès', ownerPass: 'Mot de passe du propriétaire du site', signSafe: 'Le bouton Google ouvre la page de Google. Nous recevons seulement votre nom et votre e-mail. Nous ne demandons jamais votre mot de passe Google ni aucun autre.', signInSub: 'Saisissez le code d’accès reçu.', noCodeYet: 'Pas de code ? Connectez-vous avec Google ou écrivez au développeur.', googleBlocked: 'Le bouton Google ne s’est pas chargé. Réessayez ou ouvrez le site dans un autre navigateur.',
   },
   de: {
     navMontage: 'Schnitt', moTitle: 'Schnitt für ein kurzes Video', moSub: 'Füge ein Video hinzu, in dem jemand spricht. Die Seite schneidet Pausen heraus, zeigt ein Zeichen neben dem Wort, sobald es fällt, und schreibt die Untertitel.',
@@ -48,6 +53,7 @@ export const MONTAGE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr',
     moComing: 'Der Schnitt läuft. Er erscheint hier, sobald er fertig ist.', moNone: 'Noch kein Schnitt fertig.', signsOn: 'Zeichen, die den Worten folgen, und Nähe zum Gesicht', err_DNS_RESOLUTION_FAILED: 'Die Seite mit dem Video war nicht erreichbar. Versuche es in einer Minute erneut oder lade die Datei hoch.', err_MONTAGE_TOO_LONG: 'Der Schnitt nimmt Videos bis 5 Minuten. Für längere wähle „Neues Video“, dann schneiden wir Reels daraus.',
     logoSub: 'Lade dein Logo hoch, es steht in einer Ecke jedes neuen Reels.', planProSub: 'Für alle, die jeden Tag posten.', guideLink: 'So findest du einen starken Anfang', err_CLIP_LENGTH: 'Ein Reel muss zwischen 3 Sekunden und 5 Minuten lang sein.',
     faq8: 'Was ist der Unterschied zwischen „Neues Video“ und „Schnitt“?', faq8a: '„Neues Video“ ist für eine lange Folge: Wir wählen die stärksten Stellen und machen Reels daraus. „Schnitt“ ist für ein kurzes Video bis 5 Minuten: Es bleibt ganz, ohne Pausen und mit Zeichen, die den Worten folgen.',
+    codeLabel: 'Zugangscode', ownerPass: 'Passwort des Seiteninhabers', signSafe: 'Der Google-Knopf öffnet die Seite von Google selbst. Wir erhalten nur deinen Namen und deine E-Mail. Wir fragen nie nach deinem Google-Passwort oder einem anderen Passwort.', signInSub: 'Gib den Zugangscode ein, den du bekommen hast.', noCodeYet: 'Kein Code? Melde dich mit Google an oder schreib dem Entwickler.', googleBlocked: 'Der Google-Knopf wurde nicht geladen. Versuch es erneut oder öffne die Seite in einem anderen Browser.',
   },
   tr: {
     navMontage: 'Montaj', moTitle: 'Kısa video için montaj', moSub: 'Konuşan birinin videosunu ekle. Site sessizlikleri keser, kelime söylendiğinde yanında bir işaret çıkarır ve altyazıyı yazar.',
@@ -57,5 +63,6 @@ export const MONTAGE_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr',
     moComing: 'Montaj yapılıyor. Bitince burada görünecek.', moNone: 'Henüz hazır montaj yok.', signsOn: 'Kelimeleri izleyen işaretler ve yüze yaklaşma', err_DNS_RESOLUTION_FAILED: 'Videonun bulunduğu siteye ulaşamadık. Bir dakika sonra dene ya da dosyayı yükle.', err_MONTAGE_TOO_LONG: 'Montaj en fazla 5 dakikalık video alır. Daha uzunu için “Yeni video”yu seç, ondan reels keselim.',
     logoSub: 'Logonu yükle, her yeni reels’in köşesinde dursun.', planProSub: 'Her gün paylaşanlar için.', guideLink: 'Güçlü bir başlangıç nasıl seçilir', err_CLIP_LENGTH: 'Bir reels 3 saniye ile 5 dakika arasında olmalı.',
     faq8: '“Yeni video” ile “Montaj” arasındaki fark ne?', faq8a: '“Yeni video” uzun bir bölüm içindir: en güçlü yerleri seçip reels yaparız. “Montaj” en fazla 5 dakikalık kısa bir video içindir: video bütün kalır, sessizlikler kesilir ve işaretler kelimeleri izler.',
+    codeLabel: 'Giriş kodu', ownerPass: 'Site sahibinin şifresi', signSafe: 'Google düğmesi Google’ın kendi sayfasını açar. Bize yalnızca adın ve e-postan gelir. Google şifreni ya da başka bir şifreni asla istemeyiz.', signInSub: 'Sana gelen giriş kodunu yaz.', noCodeYet: 'Kodun yok mu? Google ile giriş yap ya da geliştiriciye yaz.', googleBlocked: 'Google düğmesi yüklenmedi. Tekrar dene ya da siteyi başka bir tarayıcıda aç.',
   },
 };
