@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { UI_DICTIONARY } from '../packages/i18n/locales';
 
 /** Words that really are the same in both languages, or names. */
-const SAME = new Set(['appName', 'clips', 'fontRuqaa', 'fontKufi', 'fontAmiri', 'planMax', 'score', 'campSource', 'edPause', 'status', 'name', 'campOtherVideo', 'navText', 'txWords', 'pubPlatform', 'thName', 'thCode', 'thStatus']);
+const SAME = new Set(['qualityHd', 'appName', 'clips', 'fontRuqaa', 'fontKufi', 'fontAmiri', 'planMax', 'score', 'campSource', 'edPause', 'status', 'name', 'campOtherVideo', 'navText', 'txWords', 'pubPlatform', 'thName', 'thCode', 'thStatus']);
 
 describe('interface languages', () => {
   const en = UI_DICTIONARY.en;

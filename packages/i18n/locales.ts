@@ -3,6 +3,7 @@ import { SIMPLE_DICTIONARY } from './simpleLocales';
 import { LAUNCH_DICTIONARY } from './launchLocales';
 import { TOOL_DICTIONARY } from './toolLocales';
 import { HOME_DICTIONARY } from './homeLocales';
+import { CLEAR_DICTIONARY } from './clearLocales';
 import { MORE_DICTIONARY } from './moreLocales';
 import { ERROR_DICTIONARY } from './errorLocales';
 
@@ -26,11 +27,11 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     dropRelease: "اتركه هون",
     qualityLabel: "جودة التصدير",
     quality4k: "4K فائقة الوضوح",
-    qualityHd: "Full HD (الأفضل للريلز)",
+    qualityHd: "Full HD",
     qualityFast: "720p (أسرع)",
     framingLabel: "شكل الفيديو داخل الريل",
     framingBlur: "الفيديو كامل مع خلفية مموّهة",
-    framingFill: "ملء الشاشة ويتبع المتحدث (الأفضل للريلز)",
+    framingFill: "ملء الشاشة ومتابعة المتكلم",
     framingFit: "كامل مع حواف سوداء",
     hookTitleOn: "عرض عنوان الهوك أعلى الفيديو",
     autoExportOn: "تصدير كل الريلز تلقائياً بعد التحليل",
@@ -205,7 +206,7 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     openProject: "افتح المشروع",
     kpiBusy: "قيد المعالجة",
     kpiDone: "مكتملة",
-    createSub: "سمّي المشروع، وبتضيف الفيديو بالصفحة الجاي.",
+    createSub: "سمّي المشروع، وبتضيف الفيديو بالصفحة الجاية.",
     stage_importing: "استيراد",
     stage_transcribing: "تحويل الكلام لنص",
     stage_analyzing: "تحليل واختيار",
@@ -220,7 +221,7 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     uploading: "جارٍ رفع الملف… لا تغلق الصفحة.",
     processingStarted: "بدأت المعالجة ✓",
     retry: "أعد المحاولة",
-    saved: "تم الحفظ",
+    saved: "انحفظ",
     seconds: "ثانية",
     reExport: "إعادة التصدير",
     showTranscript: "عرض نص المقطع",
@@ -257,7 +258,7 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     copyMessage: "نسخ رسالة جاهزة",
     inviteMessage: "أهلاً! هذا رابط قصريل وكود دخولك:",
     yourCode: "الكود",
-    err_TOO_MANY_ATTEMPTS: "محاولات كثيرة. انتظر ربع ساعة ثم حاول مرة أخرى.",
+    err_TOO_MANY_ATTEMPTS: "محاولات كتيرة. استنى ربع ساعة وجرّب مرة ثانية.",
     err_INVALID_ACCESS_CODE: "الكود غير صحيح أو منتهي أو موقوف.",
     err_WRONG_PASSWORD: "كلمة السر غير صحيحة.",
     err_EXPIRY_IN_PAST: "تاريخ الانتهاء في الماضي.",
@@ -311,10 +312,10 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     myProjects: "مشاريعي",
     createProject: "إنشاء مشروع",
     projectTitle: "عنوان المشروع",
-    noProjects: "لا توجد مشاريع بعد. أنشئ مشروعك الأول.",
+    noProjects: "ما في مشاريع لسا. اعمل أول مشروع.",
     back: "رجوع",
     deleteProject: "حذف المشروع",
-    confirmDelete: "هل تريد حذف هذا المشروع؟",
+    confirmDelete: "بدك تحذف هالمشروع؟",
     sourceSection: "مصدر الفيديو",
     sourceUrl: "رابط الفيديو",
     sourceUrlHint: "روابط YouTube أو Instagram أو Facebook فقط (https)",
@@ -362,11 +363,11 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
     dropRelease: "Release to add it",
     qualityLabel: "Export quality",
     quality4k: "4K Ultra HD",
-    qualityHd: "Full HD (best for reels)",
+    qualityHd: "Full HD",
     qualityFast: "720p (faster)",
     framingLabel: "Video framing in the reel",
     framingBlur: "Full video on a blurred background",
-    framingFill: "Fill the screen, follow the speaker (best for reels)",
+    framingFill: "Fill the screen, follow the speaker",
     framingFit: "Full frame with black bars",
     hookTitleOn: "Show the hook headline on top of the video",
     autoExportOn: "Export all reels automatically after analysis",
@@ -910,5 +911,5 @@ const BASE_DICTIONARY: Record<SupportedLocale, Record<string, string>> = {
 
 /** The interface texts; Campaign Mode texts are kept in their own file and merged in. */
 export const UI_DICTIONARY: Record<SupportedLocale, Record<string, string>> = Object.fromEntries(
-  (Object.keys(BASE_DICTIONARY) as SupportedLocale[]).map((l) => [l, { ...BASE_DICTIONARY[l], ...CAMPAIGN_DICTIONARY[l], ...CAPTION_DICTIONARY[l], ...SIMPLE_DICTIONARY[l], ...(LAUNCH_DICTIONARY[l] as Record<string, string>), ...(TOOL_DICTIONARY[l] as Record<string, string>), ...MORE_DICTIONARY[l], ...ERROR_DICTIONARY[l], ...(HOME_DICTIONARY[l] as Record<string, string>) }])
+  (Object.keys(BASE_DICTIONARY) as SupportedLocale[]).map((l) => [l, { ...BASE_DICTIONARY[l], ...CAMPAIGN_DICTIONARY[l], ...CAPTION_DICTIONARY[l], ...SIMPLE_DICTIONARY[l], ...(LAUNCH_DICTIONARY[l] as Record<string, string>), ...(TOOL_DICTIONARY[l] as Record<string, string>), ...MORE_DICTIONARY[l], ...ERROR_DICTIONARY[l], ...(HOME_DICTIONARY[l] as Record<string, string>), ...(CLEAR_DICTIONARY[l] as Record<string, string>) }])
 ) as Record<SupportedLocale, Record<string, string>>;

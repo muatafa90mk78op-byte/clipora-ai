@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buffer } from 'node:stream/consumers';
-import { basicDiscovery, durationsIn, extractLinks, hashtagsIn, mentionsIn, mergeDiscovery } from '../packages/shared-types/campaignDiscovery';
+import { basicDiscovery, durationsIn, extractLinks, forbiddenIn, hashtagsIn, mentionsIn, mergeDiscovery } from '../packages/shared-types/campaignDiscovery';
 import { extractDocText } from '../apps/api/docText';
 import { zipStream } from '../packages/server-common/zipStream';
 
@@ -72,5 +72,13 @@ describe('reading terms files', () => {
 
   it('refuses other file types', async () => {
     await expect(extractDocText(Buffer.from('MZ'), 'x.exe')).rejects.toThrow('UNSUPPORTED_DOC_TYPE');
+  });
+});
+
+describe('forbiddenIn', () => {
+  it('reads the listed words only', () => {
+    expect(forbiddenIn('الطول 20-45 ثانية\nالكلمات الممنوعة: مجاني، ربح سريع\nشكراً')).toEqual(['مجاني', 'ربح سريع']);
+    expect(forbiddenIn('Banned words: free, "easy money".')).toEqual(['free', 'easy money']);
+    expect(forbiddenIn('ممنوع أي كلام عن السياسة')).toEqual([]);
   });
 });

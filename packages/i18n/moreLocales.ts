@@ -7,7 +7,7 @@ stage_exporting|Exportar reels|Exporter les reels|Reels exportieren|Reelleri dı
 quality4k|4K ultra alta definición|4K ultra haute définition|4K, höchste Auflösung|4K çok yüksek çözünürlük
 framingLabel|Encuadre del video en el reel|Cadrage de la vidéo dans le reel|Bildausschnitt im Reel|Videonun reeldeki kadrajı
 framingBlur|Video completo sobre fondo desenfocado|Vidéo entière sur fond flou|Ganzes Video vor unscharfem Hintergrund|Bulanık arka plan üzerinde videonun tamamı
-framingFill|Llenar la pantalla y seguir a quien habla (lo mejor para reels)|Plein écran, en suivant la personne qui parle (idéal pour les reels)|Bild füllen und der sprechenden Person folgen (am besten für Reels)|Ekranı doldur, konuşanı takip et (reel için en iyisi)
+framingFill|Llenar la pantalla y seguir a quien habla|Plein écran, en suivant la personne qui parle|Bild füllen und der sprechenden Person folgen|Ekranı doldur, konuşanı takip et
 framingFit|Imagen completa con franjas negras|Image entière avec bandes noires|Ganzes Bild mit schwarzen Balken|Siyah şeritlerle tam kare
 hookTitleOn|Mostrar el gancho sobre el video|Afficher l’accroche sur la vidéo|Hook-Zeile über dem Video zeigen|Giriş cümlesini videonun üstünde göster
 autoExportOn|Exportar todos los reels al terminar el análisis|Exporter tous les reels dès la fin de l’analyse|Nach der Analyse alle Reels automatisch exportieren|Analiz bitince bütün reelleri dışa aktar
@@ -85,7 +85,7 @@ plansTitle|Planes y pagos|Offres et paiement|Tarife|Planlar ve ödeme
 currentPlan|Tu plan actual|Votre offre actuelle|Dein aktueller Tarif|Şu anki planın
 comingSoon|Próximamente|Bientôt|Demnächst|Yakında
 planPro|Profesional|Professionnel|Profi|Profesyonel
-planBusiness|Negocio|Entreprise|Geschäft|İşletme
+planBusiness|Negocio|Affaires|Geschäft|İşletme
 pb4|Gestor de cuenta propio|Interlocuteur dédié|Eigene Ansprechperson|Özel hesap yöneticisi
 reportsSub|Problemas que enviaron los usuarios desde el asistente, con capturas y un resumen.|Problèmes envoyés depuis l’assistant, avec captures et résumé.|Probleme, die über den Assistenten gemeldet wurden, mit Screenshots und Zusammenfassung.|Kullanıcıların asistandan gönderdiği sorunlar, ekran görüntüleri ve özetle.
 reportOpen|Abierto|Ouvert|Offen|Açık

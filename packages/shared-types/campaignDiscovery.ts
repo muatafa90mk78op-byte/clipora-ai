@@ -66,6 +66,13 @@ export function durationsIn(text: string): { min: number | null; max: number | n
   return { min: min && min >= 5 && min <= 180 ? min : null, max: max && max >= 10 && max <= 300 && (!min || max > min) ? max : null };
 }
 
+/** Words listed after "Forbidden words:" / «الكلمات الممنوعة:», up to the end of that line. */
+export function forbiddenIn(text: string): string[] {
+  const line = /(?:الكلمات الممنوعة|كلمات ممنوعة|(?:forbidden|banned|prohibited) words|palabras prohibidas|mots interdits|verbotene wörter|yasaklı kelimeler)\s*[:：]\s*([^\n]+)/giu;
+  const words = [...(text ?? '').matchAll(line)].flatMap((m) => (m[1] ?? '').split(/[،,;؛|/]/)).map((w) => w.replace(/["“”«».]/g, '').trim());
+  return [...new Set(words.filter((w) => w && w.length <= 60))].slice(0, 100);
+}
+
 /** What can be read from the text without the assistant (also the safety net when it is unavailable). */
 export function basicDiscovery(terms: string): Discovery {
   const tags = mentionsIn(terms);
@@ -75,7 +82,7 @@ export function basicDiscovery(terms: string): Discovery {
     mainTag: tags[0] ?? '',
     platformTags: {},
     hashtags: hashtagsIn(terms).join(' '),
-    forbiddenWords: [],
+    forbiddenWords: forbiddenIn(terms),
     minDuration: min,
     maxDuration: max,
     blockShorts: true,
@@ -122,7 +129,7 @@ export function mergeDiscovery(terms: string, basic: Discovery, ai: Partial<Reco
     mainTag: inText(mainTag) ? mainTag : basic.mainTag,
     platformTags,
     hashtags: keptTags.length ? keptTags.join(' ') : basic.hashtags,
-    forbiddenWords: [...new Set(words.map((w) => String(w).trim()).filter((w) => w && w.length <= 100))].slice(0, 300),
+    forbiddenWords: [...new Set([...basic.forbiddenWords, ...words].map((w) => String(w).trim()).filter((w) => w && w.length <= 100))].slice(0, 300),
     minDuration,
     maxDuration,
     blockShorts: typeof ai.blockShorts === 'boolean' ? ai.blockShorts : basic.blockShorts,

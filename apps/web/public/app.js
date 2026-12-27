@@ -114,6 +114,87 @@ function flagEmpty(input) {
   input.focus();
 }
 
+// ---- say what is missing, at the place where it is missing ----
+const backText = () => `${document.documentElement.dir === 'rtl' ? '→' : '←'} ${t('back')}`;
+/** Arabic counts days and reels in its own way: يوم، يومين، 3 أيام، 30 يوم. Other languages carry the noun in the sentence. */
+const counted = (n, one, two, few, many) => (state.locale !== 'ar' ? String(n) : n === 1 ? one : n === 2 ? two : `${n} ${n <= 10 ? few : many}`);
+const daysText = (n) => counted(n, 'يوم', 'يومين', 'أيام', 'يوم');
+const retentionText = () => t('retentionNote').replace('{v}', daysText(state.user.limits?.keepVideoDays)).replace('{r}', daysText(state.user.limits?.keepReelDays));
+
+/** The ownership box was not ticked: say so beside it and bring it into view. */
+function askRights(box) {
+  const label = box.closest('label');
+  let note = label.nextElementSibling;
+  if (!note?.classList.contains('field-error')) label.after(note = h('p', { class: 'field-error', role: 'alert' }));
+  note.textContent = t('needRights');
+  box.setAttribute('aria-invalid', 'true');
+  box.addEventListener('change', () => { box.removeAttribute('aria-invalid'); note.remove(); }, { once: true });
+  label.scrollIntoView({ block: 'center', behavior: CALM.matches ? 'auto' : 'smooth' });
+  box.focus({ preventScroll: true });
+}
+
+/** The reel lengths and count: names the wrong field and its limits. True when all are fine. */
+function numbersOk(minD, maxD, count) {
+  for (const [el, key] of [[minD, 'minDuration'], [maxD, 'maxDuration'], [count, 'targetCount']]) {
+    if (el.value !== '' && el.validity.valid) continue;
+    toast(t('badNumber').replace('{field}', t(key)).replace('{min}', el.min).replace('{max}', el.max), true);
+    flagEmpty(el); return false;
+  }
+  if (Number(minD.value) < Number(maxD.value)) return true;
+  toast(t('badRange'), true); flagEmpty(minD); return false;
+}
+
+const MEDIA_SITES = /^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be|(www\.)?instagram\.com|(www\.|m\.)?facebook\.com|fb\.watch|drive\.google\.com|(www\.)?dropbox\.com)\//i;
+/** The link inside whatever was pasted: shared text around it is dropped, and a missing https:// is added. */
+function cleanLink(text) {
+  const v = text.trim(), inside = v.match(/https?:\/\/\S+/i)?.[0] ?? v.match(/(?:[\w-]+\.)+[a-z]{2,}\/\S+/i)?.[0];
+  return inside ? inside.replace(/^(https?:\/\/)?/i, 'https://').replace(/[.,;!?،؛؟)»"']+$/, '') : v;
+}
+/** Tidies the pasted link; returns null, with the reason on screen, when it cannot be a video link. */
+function readLink(input) {
+  const url = cleanLink(input.value);
+  const wrong = !url ? 'txNeedSource' : !/^https:\/\//.test(url) ? 'err_MALFORMED_URL' : url.length > 2048 ? 'err_INVALID_URL_LENGTH' : !MEDIA_SITES.test(url) ? 'err_UNSUPPORTED_PROVIDER' : null;
+  if (wrong) { toast(t(wrong), true); flagEmpty(input); return null; }
+  input.value = url;
+  return url;
+}
+/** A pasted link survives a refresh or a trip to another page, in this tab only. */
+function keepLink(input, key) {
+  try {
+    const name = `clipora.link.${key}`;
+    if (!input.value) input.value = sessionStorage.getItem(name) ?? '';
+    input.addEventListener('input', () => { if (input.value) sessionStorage.setItem(name, input.value); else sessionStorage.removeItem(name); });
+  } catch { /* storage is off: the field simply starts empty */ }
+}
+
+/** Tells screen readers about something that changed without a page change. */
+function announce(text) {
+  let live = document.getElementById('live');
+  if (!live) document.body.append(live = h('div', { id: 'live', class: 'sr-only', role: 'status', 'aria-live': 'polite' }));
+  if (live.textContent !== text) live.textContent = text;
+}
+
+// The words come from the server, so these few are kept here for when it cannot be reached at all.
+const OFF_WORDS = {
+  ar: ['ما قدرنا نوصل للموقع', 'شكله النت قطع أو الموقع عم يرجع يشتغل. مشاريعك مكانها.', 'جرّب مرة ثانية'],
+  en: ['We could not reach the site', 'Your connection may have dropped, or the site is starting up. Your projects are safe.', 'Try again'],
+  es: ['No pudimos conectar con el sitio', 'Puede que se haya cortado tu conexión. Tus proyectos siguen ahí.', 'Reintentar'],
+  fr: ['Impossible de joindre le site', 'Votre connexion a peut-être été coupée. Vos projets sont toujours là.', 'Réessayer'],
+  de: ['Die Seite ist gerade nicht erreichbar', 'Vielleicht ist deine Verbindung abgebrochen. Deine Projekte sind noch da.', 'Noch einmal versuchen'],
+  tr: ['Siteye ulaşamadık', 'Bağlantın kopmuş olabilir. Projelerin yerinde duruyor.', 'Tekrar dene'],
+};
+let offAgain = null; // what to do when the connection comes back; null when the page is fine
+function showOffline(again, e) {
+  const words = OFF_WORDS[state.locale] ?? OFF_WORDS.ar;
+  const said = state.i18n && e && e.message !== 'NETWORK' && !(e.status >= 500) ? errorText(e.message) : null;
+  offAgain = again;
+  window.scrollTo(0, 0);
+  show(h('div', { class: 'card trial-ended off-card', role: 'alert' }, h('div', { class: 'big' }, icon('alert')),
+    h('h1', { text: said ?? words[0] }), said ? null : h('p', { class: 'muted', text: words[1] }),
+    h('button', { class: 'btn lg', type: 'button', text: words[2], onclick: () => { offAgain = null; again(); } })));
+}
+window.addEventListener('online', () => { const again = offAgain; offAgain = null; again?.(); });
+
 /** Puts a page on the screen. Parts that do not apply are null, and the browser would print them as the word "null". */
 const show = (...parts) => $app.replaceChildren(...parts.filter(Boolean));
 
@@ -158,8 +239,11 @@ function uploadText(f, secondsLeft) {
 /** Sends a file with its true progress (fetch cannot report it), and a button under `drop` that stops it. Errors look like api()'s. */
 function uploadForm(path, body, onProgress, drop) {
   let stop;
+  const leaving = (e) => { e.preventDefault(); e.returnValue = ''; };
+  window.addEventListener('beforeunload', leaving);
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest(), began = performance.now();
+    state.upload = { hash: location.hash, stop: () => x.abort() };
     stop = h('button', { class: 'btn secondary upload-stop', type: 'button', text: t('upStop'), onclick: () => x.abort() });
     drop.after(stop);
     x.onabort = () => reject(new Error('UPLOAD_STOPPED'));
@@ -176,7 +260,7 @@ function uploadForm(path, body, onProgress, drop) {
     };
     x.onerror = () => reject(new Error('NETWORK'));
     x.send(body);
-  }).finally(() => stop.remove());
+  }).finally(() => { stop.remove(); state.upload = null; window.removeEventListener('beforeunload', leaving); });
 }
 
 function toast(msg, isError = false) {
@@ -194,6 +278,10 @@ function applyLocale() {
   document.documentElement.lang = state.locale;
   document.documentElement.dir = cfg.dir;
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  const ar = state.locale === 'ar';
+  document.querySelector('.footer-link[data-i18n=guideLink]')?.setAttribute('href', `/${ar ? 'ar' : 'en'}/clipping-campaigns`);
+  document.querySelector('.footer-link[data-i18n=privacyLink]')?.setAttribute('href', ar ? '/privacy' : '/privacy#en');
+  document.getElementById('locale-select').setAttribute('aria-label', t('interfaceLanguage'));
   skinPicker();
 }
 
@@ -304,7 +392,7 @@ function renderNav() {
         h('span', { class: 'badge completed', text: t('codeActive') })),
       h('p', { text: state.user.isOwner ? t('planOwnerSub')
         : state.user.access?.limited ? (state.user.access.ended ? t('trialEndedShort') : t('trialDaysLeft').replace('{n}', String(state.user.access.daysLeft)))
-        : t('retentionNote').replace('{v}', state.user.limits?.keepVideoDays).replace('{r}', state.user.limits?.keepReelDays) }),
+        : retentionText() }),
       limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / (state.user.limits?.monthlyMinutes == null ? 3 : 30) * 100))}%` })) : null,
       h('a', { class: 'btn secondary sm', href: '#/plans', text: t('viewPlans') })));
   // The lit pill slides from the page you left to the one you opened.
@@ -510,7 +598,7 @@ function sampleTalk() {
 }
 
 async function renderLanding() {
-  const [signin] = await Promise.all([signinCard(), loadTrial()]);
+  const [signin] = await Promise.all([signinCard(), loadTrial().catch(() => {})]);
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
   const talk = sampleTalk();
   const step = (n, ...more) => h('li', { class: `card fp-step s${n}${n === 2 ? ' jewel' : ''}` }, h('span', { class: 'num', text: String(n) }), h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) }), ...more);
@@ -534,8 +622,8 @@ async function renderLanding() {
 }
 
 // ---- Trying the site without signing in: one real video, up to two reels ----
-async function loadTrial() { state.trial = await api('/api/try').catch(() => null); }
-const trialText = (k) => t(k).replace('{m}', state.trial?.minutes).replace('{r}', state.trial?.reels).replace('{h}', state.trial?.hours);
+async function loadTrial() { state.trial = await api('/api/try'); }
+const trialText = (k) => t(k).replace('{m}', state.trial?.minutes).replace('{r}', counted(state.trial?.reels, 'ريل', 'ريلين', 'ريلز', 'ريل')).replace('{h}', state.trial?.hours);
 
 async function renderTry() {
   await loadTrial();
@@ -594,6 +682,7 @@ function platformWarning(input, toFile) {
 function tryForm(source, refused) {
   const link = h('input', { id: 'try-link', class: 'ltr', type: 'url', inputmode: 'url', placeholder: t('tryPh'), value: state.tryLink || (refused ? '' : source?.source_url) || '', 'aria-describedby': 'try-link-hint' });
   state.tryLink = '';
+  if (!refused) keepLink(link, 'try');
   const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1' });
   const rights = h('input', { type: 'checkbox', id: 'try-rights' });
   const hint = h('small', { text: t('txDropHint') });
@@ -613,9 +702,9 @@ function tryForm(source, refused) {
   const go = h('button', { class: 'btn lg glow', type: 'submit', text: t('tryGo') });
   return h('form', { class: 'try-pane', novalidate: true, onsubmit: async (ev) => {
     ev.preventDefault();
-    const url = link.value.trim();
-    if (!picked && !url) return toast(t('txNeedSource'), true);
-    if (!rights.checked) { rights.focus(); return toast(t('rightsConfirm'), true); }
+    let url = null;
+    if (!picked && !(url = readLink(link))) return;
+    if (!rights.checked) return askRights(rights);
     if (picked && picked.size > state.trial.maxUploadMb * 1048576) return toast(errorText('FILE_TOO_LARGE'), true);
     go.disabled = true;
     try {
@@ -629,7 +718,7 @@ function tryForm(source, refused) {
       } else await api(`/api/projects/${projectId}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
       await api(`/api/projects/${projectId}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       if (location.hash === '#/try') await renderTry();
-    } catch (e) { fail(e); go.disabled = false; drop.classList.remove('sending'); note.textContent = trialText('tryNote'); }
+    } catch (e) { fail(e); go.disabled = false; drop.classList.remove('sending'); note.textContent = e.message === 'UPLOAD_STOPPED' ? trialText('tryNote') : errorText(e.message); }
   } },
     drop, file, h('small', { class: 'faint', text: t('fastTip') }),
     h('label', { class: 'field', for: 'try-link' }, h('span', { text: t('tryLink') }), link, h('small', { class: 'faint', id: 'try-link-hint', text: t('sourceUrlHint') })), platformWarning(link, () => file.click()),
@@ -649,7 +738,7 @@ function priceList() {
   paid.forEach((p) => { p.el = h('button', { class: 'card fp-plan', type: 'button', onclick: () => find?.go(p.tier) }, ...words({ name: t(PAID_PLANS[p.tier]), limits: [`${p.k}1`, `${p.k}2`] }), price(state.prices[p.tier])); });
   find?.draw();
   return h('section', { id: 'prices', class: 'fp-sec' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'fp-sub', text: t('plansSub') }),
-    h('div', { class: 'fp-prices' }, find?.el, h('div', { class: 'fp-plans' }, h('div', { class: 'card fp-plan free' }, ...words({ name: t('planFreeName'), limits: ['pf1', 'pf2'] }), price(0)), paid.map((p) => p.el))));
+    h('div', { class: 'fp-prices' }, find?.el, h('div', { class: 'fp-plans' }, h('div', { class: 'card fp-plan free' }, ...words({ name: t('planFreeName'), limits: ['pf1', 'pf2'] }), price(0)), paid.map((p) => p.el))), h('p', { class: 'fp-sub fp-pay', text: t('plansPay') }));
 }
 
 /** The slider: the smallest plan that covers the hours picked lights up in the list. */
@@ -780,7 +869,7 @@ function projectCard(p) {
       statusBadge(p.status), h('span', { text: p.status === 'completed' ? (p.purpose === 'text' && !p.clip_count ? '📝' : '🎬') : IN_FLIGHT.includes(p.status) ? '⏳' : p.status === 'failed' ? '⚠️' : '📁' })),
     h('div', { class: 'project-body' },
       h('h3', { text: p.title }),
-      h('div', { class: 'meta' }, h('span', { text: t('reelsN').replace('{n}', p.clip_count) }), h('span', { text: fmtDate(p.updated_at || p.created_at) })),
+      h('div', { class: 'meta' }, h('span', { text: p.purpose === 'text' && !p.clip_count ? t('navText') : t('reelsN').replace('{n}', p.clip_count) }), h('span', { text: fmtDate(p.updated_at || p.created_at) })),
       h('span', { class: 'card-open', text: t('openProject') })));
 }
 
@@ -788,7 +877,10 @@ function projectCard(p) {
 async function createProject(title) {
   const d = loadDefaults();
   const settings = { outputLanguage: state.locale };
-  for (const k of ['minDuration', 'maxDuration', 'targetCount']) if (Number.isInteger(d[k])) settings[k] = d[k];
+  // Impossible numbers saved by an older version are left out, so the server's own defaults apply.
+  const within = (k, lo, hi) => Number.isInteger(d[k]) && d[k] >= lo && d[k] <= hi;
+  if (within('minDuration', 5, 180) && within('maxDuration', 10, 300) && d.minDuration < d.maxDuration) Object.assign(settings, { minDuration: d.minDuration, maxDuration: d.maxDuration });
+  if (within('targetCount', 1, 20)) settings.targetCount = d.targetCount;
   for (const k of ['aspectRatio', 'captionLanguage', 'captionFont', 'captionColor', 'framing', 'quality']) if (typeof d[k] === 'string') settings[k] = d[k];
   for (const k of ['captions', 'autoExport']) if (typeof d[k] === 'boolean') settings[k] = d[k];
   settings.tighten = d.tighten !== false;
@@ -800,7 +892,7 @@ async function createProject(title) {
 function newProjectCard() {
   const title = h('input', { placeholder: t('projectTitle'), 'aria-label': t('projectTitle'), maxlength: '200' });
   const create = async () => {
-    if (!title.value.trim()) return flagEmpty(title);
+    if (!title.value.trim()) { toast(t('needName'), true); return flagEmpty(title); }
     try {
       location.hash = `#/p/${await createProject(title.value.trim())}`;
     } catch (e) { fail(e); }
@@ -836,7 +928,7 @@ function newVideoCard() {
     ondrop: (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files[0]) start({ file: ev.dataTransfer.files[0] }); } },
     h('span', { class: 'round big', 'aria-hidden': 'true' }, icon('upload')), h('strong', { text: t('dropTitle') }), h('small', { text: t('dropHint') }));
   return h('section', { class: 'card new' }, cardHead(t('dockNew')), drop, file,
-    h('form', { class: 'paste', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = link.value.trim(); if (!url) return flagEmpty(link); start({ link: url }); } },
+    h('form', { class: 'paste', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = readLink(link); if (url) start({ link: url }); } },
       icon('link'), link, h('button', { class: 'btn sm', type: 'submit', text: t('pasteGo') })), platformWarning(link, () => file.click()));
 }
 
@@ -977,7 +1069,7 @@ async function renderAllClips() {
   show(
     h('div', { class: 'page-head slim' },
       h('h1', { text: t('allClipsTitle') }),
-      h('a', { href: '#/', class: 'btn ghost sm', text: `→ ${t('back')}` })),
+      h('a', { href: '#/', class: 'btn ghost sm', text: backText() })),
     h('div', { class: 'card' },
       h('div', { class: 'card-title' },
         h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }),
@@ -1008,7 +1100,7 @@ async function renderProjectList({ f: initialFilter = 'all', q: words = '' } = {
     const page = await api(query(''));
     if (mine !== seq) return; // a newer search already answered
     counts = page.counts;
-    chips.replaceChildren(...groups.map((g) => h('button', { type: 'button', class: `chip${filter === g ? ' on' : ''}`,
+    chips.replaceChildren(...groups.map((g) => h('button', { type: 'button', class: `chip${filter === g ? ' on' : ''}`, 'aria-pressed': String(filter === g),
       onclick: () => { filter = g; draw().catch(fail); } }, h('span', { text: t('filter_' + g) }), h('span', { class: 'count', text: String(counts[g] ?? 0) }))));
     if (!page.projects.length) {
       grid.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'big', text: '🔎' }), h('p', { text: counts.all ? t('noMatches') : t('noProjects') })));
@@ -1043,6 +1135,7 @@ const STAGES = [
 ];
 
 function stepper(status, progress, queue) {
+  announce(t(`status_${status}`));
   const idx = STAGES.findIndex(([, list]) => list.includes(status));
   return h('div', {},
     h('div', { class: 'stepper' }, STAGES.map(([key], i) => {
@@ -1162,13 +1255,13 @@ function campaignGrid(campaigns, hasMore, remove) {
 /** "📎 Add a file" next to a box: PDF, Word or text; its text (and links) come back from the server. */
 function docButton(onText) {
   const input = h('input', { type: 'file', accept: '.pdf,.docx,.txt,.md,.csv,application/pdf,text/plain', class: 'hidden' });
-  const btn = h('button', { class: 'btn secondary sm', type: 'button', text: `📎 ${t('campAddFile')}`, onclick: () => input.click() });
+  const label = `📎 ${t('campAddFile')}`;
+  const btn = h('button', { class: 'btn secondary sm', type: 'button', text: label, onclick: () => input.click() });
   input.addEventListener('change', async () => {
     const f = input.files[0];
     if (!f) return;
     btn.disabled = true;
-    const label = btn.textContent;
-    btn.textContent = `⏳ ${t('campReadingFile')}`;
+    setText(btn, `⏳ ${t('campReadingFile')}`);
     try {
       const fd = new FormData();
       fd.append('file', f);
@@ -1200,7 +1293,7 @@ async function renderCampaignEditor(id) {
     if (!name.value.trim()) return flagEmpty(name);
     const links = [...new Set(sources.value.split(/\s+/).map((l) => l.trim()).filter(Boolean))];
     const bad = links.filter((l) => !MEDIA_LINK_RE.test(l));
-    if (bad.length) { toast(`${t('campSourceInvalid')}: ${bad[0]}`, true); return flagEmpty(sources); }
+    if (bad.length) { toast(`${t('campSourceInvalid')} ${bad[0].slice(0, 60)}`, true); return flagEmpty(sources); }
     if (!links.length && !terms.value.trim()) { toast(t('campNeedSomething'), true); return flagEmpty(sources); }
     save.disabled = true;
     try {
@@ -1217,7 +1310,7 @@ async function renderCampaignEditor(id) {
     ...body);
   show(h('div', { class: 'narrow-page' },
     h('div', { class: 'page-head' },
-      h('div', {}, h('a', { href: id ? `#/campaigns/${id}` : '#/campaigns', class: 'btn ghost sm', text: `→ ${t('back')}` }),
+      h('div', {}, h('a', { href: id ? `#/campaigns/${id}` : '#/campaigns', class: 'btn ghost sm', text: backText() }),
         h('h1', { style: 'margin-top:8px', text: id ? t('campEditTitle') : t('campNew') }), h('p', { text: t('campSimpleSub') }))),
     step(1, t('campName'), null, name),
     step(2, t('campAllowedSources'), t('campSourcesHelp'),
@@ -1290,7 +1383,7 @@ async function renderCampaignDetail(id) {
     try { await api(`/api/campaigns/${campaign.id}/analyze`, { method: 'POST', body: { lang: state.locale } }); route(); } catch (e) { fail(e); analyze.disabled = false; }
   } });
   const head = h('div', { class: 'page-head' },
-    h('div', {}, h('a', { href: '#/campaigns', class: 'btn ghost sm', text: `→ ${t('back')}` }),
+    h('div', {}, h('a', { href: '#/campaigns', class: 'btn ghost sm', text: backText() }),
       h('h1', { style: 'margin-top:8px', text: campaign.name }), h('p', { text: t('campDetailSimpleSub') })),
     h('div', { class: 'row' }, analyze, h('a', { class: 'btn secondary', href: `#/campaigns/${campaign.id}/edit`, text: `⚙ ${t('campEdit')}` })));
 
@@ -1347,7 +1440,7 @@ async function renderCampaignDetail(id) {
   const start = h('button', { class: 'btn lg', type: 'button', text: `▶ ${t('campStartSelected')}`, disabled: !boxes.length, onclick: async () => {
     const picked = boxes.filter((b) => b.box.checked);
     if (!picked.length) { toast(t('campPickOne'), true); return; }
-    if (!rights.checked) { toast(t('rightsConfirm'), true); return flagEmpty(rights); }
+    if (!rights.checked) return askRights(rights);
     start.disabled = true;
     try {
       for (const [k, b] of picked.entries()) {
@@ -1532,7 +1625,7 @@ async function renderProject(id) {
   };
   const header = h('div', { class: 'card' },
     h('div', { class: 'row between' },
-      h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: `→ ${t('back')}` }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status),
+      h('div', { class: 'row' }, h('a', { href: '#/projects', class: 'btn ghost sm', text: backText() }), h('h1', { style: 'font-size:1.4rem', text: project.title }), statusBadge(project.status),
         campaignInfo ? h('a', { class: 'badge campaign', href: `#/campaigns/${campaignInfo.id}`, text: `🎯 ${campaignInfo.name}` }) : null),
       del),
     project.status !== 'draft' ? stepper(project.status, latestJob?.progress, data.queue) : h('p', { class: 'muted', style: 'margin-top:12px', text: t('draftHint') }),
@@ -1570,7 +1663,12 @@ async function renderProject(id) {
 
   let mode = source?.source_url && source.provider !== 'upload' && latestJob?.error_code !== 'SOURCE_BLOCKED_BY_PLATFORM' ? 'link' : 'file'; // a file never gets refused, so it comes first
   const urlCheck = sourceCheckLine(() => campSel.value, urlInput);
-  campSel.addEventListener('change', () => urlCheck.run());
+  campSel.addEventListener('change', () => {
+    urlCheck.run();
+    const c = campaigns.find((x) => x.id === campSel.value); // the campaign's own reel length, when it has one
+    if (c?.min_duration) minD.value = c.min_duration;
+    if (c?.max_duration) maxD.value = c.max_duration;
+  });
   if (urlInput.value) urlCheck.run();
   const linkPane = h('div', { class: 'stack' }, h('label', { class: 'field' }, h('span', { text: t('sourceUrl') }), urlInput), platformWarning(urlInput, () => { setMode('file'); fileInput.click(); }), urlCheck, h('small', { class: 'faint', text: t('sourceUrlHint') }));
   const filePane = h('div', { class: 'stack' }, drop, fileInput, h('small', { class: 'faint', text: `${t('fastTip')} ${t('keepTip')}` }));
@@ -1583,18 +1681,20 @@ async function renderProject(id) {
     const { file, link } = state.incoming;
     state.incoming = null;
     if (file) { const box = new DataTransfer(); box.items.add(file); fileInput.files = box.files; pickFile(fileInput.files); setMode('file'); }
-    else { urlInput.value = link; setMode('link'); urlInput.dispatchEvent(new Event('input')); urlCheck.run(); }
-  }
+    else { urlInput.value = link; keepLink(urlInput, id); setMode('link'); urlInput.dispatchEvent(new Event('input')); urlCheck.run(); }
+  } else if (!source) { keepLink(urlInput, id); if (urlInput.value) { setMode('link'); urlInput.dispatchEvent(new Event('input')); } }
 
   const uploadNote = h('small', { class: 'faint' });
   const saveAndStart = h('button', { class: 'btn', style: 'width:100%', disabled: busy, text: `▶ ${source ? t('saveAndRestart') : t('saveAndStart')}`, onclick: async () => {
-    if (!rights.checked) { toast(t('rightsConfirm'), true); return; }
+    if (mode === 'file' && !fileInput.files[0]) { toast(t('txNeedSource'), true); return; }
+    if (mode === 'link' && !readLink(urlInput)) return;
+    if (!numbersOk(minD, maxD, count)) return;
+    if (!rights.checked) return askRights(rights);
     if (mode === 'link' && urlCheck.result?.status === 'not_allowed' && !confirm(t('srcNotAllowedConfirm'))) return;
     saveAndStart.disabled = true;
     try {
       await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: formSettings() } });
       if (mode === 'file') {
-        if (!fileInput.files[0]) { toast(t('dropTitle'), true); saveAndStart.disabled = false; return; }
         const maxMb = state.user?.limits?.maxUploadMb;
         if (maxMb && fileInput.files[0].size > maxMb * 1024 * 1024) { toast(errorText('FILE_TOO_LARGE'), true); saveAndStart.disabled = false; return; }
         dropProgress(0);
@@ -1604,14 +1704,13 @@ async function renderProject(id) {
         await uploadForm(`/api/projects/${id}/source/upload`, fd, dropProgress, drop);
         uploadNote.textContent = '';
       } else {
-        if (!urlInput.value.trim()) { urlInput.focus(); saveAndStart.disabled = false; return; }
         const res = await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url: urlInput.value.trim(), rightsConfirmed: true } });
         if (res?.campaignCheck?.status === 'not_allowed') toast(t('srcNotAllowed'), true);
       }
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       toast(t('processingStarted'));
       route();
-    } catch (e) { fail(e); saveAndStart.disabled = false; dropProgress(null); uploadNote.textContent = ''; }
+    } catch (e) { fail(e); saveAndStart.disabled = false; dropProgress(null); uploadNote.textContent = e.message === 'UPLOAD_STOPPED' ? '' : errorText(e.message); }
   } });
   const retry = source && !busy && project.status === 'failed'
     ? h('button', { class: 'btn secondary', style: 'width:100%', text: `↻ ${t('retry')}`, onclick: async (ev) => {
@@ -1656,6 +1755,7 @@ async function renderProject(id) {
     };
   }
   const saveOnly = h('button', { class: 'btn ghost sm', type: 'button', text: t('saveSettings'), disabled: busy, onclick: async () => {
+    if (!numbersOk(minD, maxD, count)) return;
     try { await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: formSettings() } }); toast(`✓ ${t('saved')}`); } catch (e) { fail(e); }
   } });
   const setupBody = [
@@ -1682,7 +1782,7 @@ async function renderProject(id) {
     // The caption font and color sit right above Start, so they are chosen before processing begins.
     capBox,
     h('div', { class: 'stack' }, allowance(), saveAndStart, retry, uploadNote, h('div', { class: 'row center' }, saveOnly),
-      state.user?.limits?.keepVideoDays ? h('small', { class: 'faint center', text: t('retentionNote').replace('{v}', state.user.limits.keepVideoDays).replace('{r}', state.user.limits.keepReelDays) }) : null),
+      state.user?.limits?.keepVideoDays ? h('small', { class: 'faint center', text: retentionText() }) : null),
   ];
   const setupTitle = h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎥' }), h('h2', { text: t('videoAndSettings') }));
   // Before the first reels the setup is open; afterwards it folds away under the reels.
@@ -1873,9 +1973,9 @@ async function renderTexts() {
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); take(ev.dataTransfer.files[0]); });
   link.addEventListener('input', () => { if (link.value) { picked = null; drop.classList.remove('picked'); hint.textContent = t('txDropHint'); } });
   const go = h('button', { class: 'btn', type: 'button', text: t('txStart'), onclick: async () => {
-    const url = link.value.trim();
-    if (!picked && !url) return toast(t('txNeedSource'), true);
-    if (!rights.checked) return toast(t('rightsConfirm'), true);
+    let url = null;
+    if (!picked && !(url = readLink(link))) return;
+    if (!rights.checked) return askRights(rights);
     const max = state.user?.limits?.maxUploadMb;
     if (picked && max && picked.size > max * 1048576) return toast(errorText('FILE_TOO_LARGE'), true);
     go.disabled = true;
@@ -2066,7 +2166,7 @@ async function renderTranscript(id) {
   const failedJob = project.status === 'failed' && job?.error_code;
   show(h('div', { class: 'tx-page' },
     h('div', { class: 'page-head slim' }, h('h1', { dir: 'auto', text: project.title }), h('div', { class: 'row' }, statusBadge(project.status),
-      h('a', { href: '#/text', class: 'btn ghost sm', text: `→ ${t('back')}` }),
+      h('a', { href: '#/text', class: 'btn ghost sm', text: backText() }),
       h('button', { class: 'btn danger sm', type: 'button', text: t('deleteProject'), onclick: async () => { if (!confirm(t('confirmDelete'))) return; try { await api(`/api/projects/${id}`, { method: 'DELETE' }); location.hash = '#/text'; } catch (e) { fail(e); } } }))),
     lines.length ? h('div', { class: 'tx-grid' }, side, h('div', { class: 'card tx-main' }, tabs, pane))
       : h('div', { class: 'card tx-empty' }, failedJob
@@ -2460,7 +2560,7 @@ async function imageToDataUrl(file) {
 
 function chatView({ compact }) {
   const list = h('div', { class: 'chat-list' });
-  const input = h('textarea', { rows: '1', placeholder: t('assistantPlaceholder'), 'aria-label': t('askAssistant'), maxlength: '4000' });
+  const input = h('textarea', { rows: '1', placeholder: matchMedia('(pointer: coarse)').matches ? t('assistantPlaceholder').split('…')[0] + '…' : t('assistantPlaceholder'), 'aria-label': t('askAssistant'), maxlength: '4000' });
   const fileInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'hidden' });
   const preview = h('div', { class: 'chat-preview' });
   const sendBtn = h('button', { class: 'btn chat-send', type: 'button', title: t('send'), text: '➤' });
@@ -2525,7 +2625,7 @@ function chatView({ compact }) {
       const res = await api('/api/assistant', { method: 'POST', body: {
         messages: chat.messages.slice(-12).map((m) => ({ role: m.role, content: m.content || (m.image || m.hadImage ? t('screenshotOnly') : '…') })),
         image: turn.image, page: chat.page, locale: state.locale } });
-      chat.messages.push({ role: 'assistant', content: res.reply, report: res.report, summary: res.summary });
+      chat.messages.push({ role: 'assistant', content: res.reply, report: res.report, summary: res.summary }); announce(res.reply);
     } catch (e) {
       const k = 'err_' + e.message; const v = t(k);
       chat.messages.push({ role: 'assistant', content: v === k ? t('assistantDown') : v, report: true, summary: `Assistant error: ${e.message}` });
@@ -2546,7 +2646,7 @@ function chatView({ compact }) {
   const root = h('div', { class: `chat${compact ? ' compact' : ''}` },
     h('div', { class: 'chat-head' },
       h('div', { class: 'row' }, h('div', { class: 'teaser-icon sm', text: '✨' }),
-        h('div', {}, h('b', { text: t('assistantName') }), h('div', { class: 'muted small' }, h('span', { class: 'dot online' }), ` ${t('assistantOnline')}`))),
+        h('div', {}, h('b', { text: t('assistantName') }), h('div', { class: 'muted small' }, t('assistantOnline')))),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn ghost sm', title: t('newChat'), text: `🧹 ${t('newChat')}`, onclick: () => { chat.messages = []; saveChat(); draw(); } }),
         compact ? h('a', { class: 'icon-btn', href: '#/assistant', title: t('expand'), text: '⤢', onclick: () => closeAssistant() }) : null,
@@ -2564,9 +2664,12 @@ function chatView({ compact }) {
   return root;
 }
 
+let assistantFrom = null; // the button that opened it gets the focus back
 function openAssistant(prefill) {
   if (!state.user) return;
   const drawer = document.getElementById('assistant-drawer');
+  assistantFrom = document.activeElement;
+  drawer.setAttribute('role', 'dialog'); drawer.setAttribute('aria-label', t('assistantName'));
   drawer.replaceChildren(chatView({ compact: true }));
   drawer.hidden = false;
   document.getElementById('assistant-fab').hidden = true;
@@ -2575,10 +2678,12 @@ function openAssistant(prefill) {
 function closeAssistant() {
   const drawer = document.getElementById('assistant-drawer');
   if (!drawer) return;
+  const had = !drawer.hidden && drawer.contains(document.activeElement);
   drawer.hidden = true;
   drawer.replaceChildren();
   const fab = document.getElementById('assistant-fab');
   if (fab && state.user && !(location.hash || '').startsWith('#/assistant')) fab.hidden = false;
+  if (had && assistantFrom?.isConnected) assistantFrom.focus();
 }
 
 function renderAssistantPage() {
@@ -2616,7 +2721,7 @@ function renderSettings() {
         h('div', { class: 'profile' },
           h('div', { class: 'avatar lg', text: (state.user.displayName || '?').trim().charAt(0).toUpperCase() }),
           h('div', {}, h('b', { text: state.user.displayName }), h('div', { class: 'muted', text: account }),
-            h('span', { class: 'badge completed', style: 'margin-top:6px', text: state.user.isOwner ? t('planOwner') : t('planFree') }))),
+            h('span', { class: 'badge completed', style: 'margin-top:6px', text: planName() }))),
         h('button', { class: 'btn ghost', type: 'button', style: 'margin-top:16px', text: t('signOut'), onclick: () => document.getElementById('logout-btn').click() })),
       h('div', { class: 'card' },
         h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎨' }), h('h2', { text: t('appearance') }))),
@@ -2644,8 +2749,8 @@ function renderSettings() {
           h('label', { class: 'check', for: 'def-tighten' }, tighten, h('span', { text: t('tightenOn') })),
           h('label', { class: 'check', for: 'def-auto' }, autoExport, h('span', { text: t('autoExportOn') }))),
         h('button', { class: 'btn', type: 'button', text: t('saveSettings'), onclick: () => {
+          if (!numbersOk(minD, maxD, count)) return;
           const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, ...(state.user.hasLogo ? { logo: logo.value } : {}) };
-          if (!(v.maxDuration > v.minDuration)) return toast(t('err_VALIDATION_FAILED'), true);
           localStorage.setItem('clipora.defaults', JSON.stringify(v)); toast(`✓ ${t('saved')}`);
         } }))));
 }
@@ -2680,7 +2785,7 @@ function renderPlans() {
   const mine = state.user.limits?.plan, prices = state.user.planPrices;
   const plan = (tier, features) => {
     const key = PAID_PLANS[tier], price = `$${prices[tier]}`, per = t('perMonth'), lead = tier === 'pro', current = mine === tier;
-    const ask = h('button', { class: `btn${lead ? '' : ' secondary'}`, type: 'button', text: t(current ? 'subRenew' : 'subAsk'), onclick: () => {
+    const ask = h('button', { class: `btn${lead ? '' : ' secondary'}`, type: 'button', text: t(current ? 'subRenew' : 'subAsk'), 'aria-label': `${t(current ? 'subRenew' : 'subAsk')}: ${t(key)}`, onclick: () => {
       // The owner's list is a help, not a gate: the person can still write even if saving the request fails.
       api('/api/subscription-requests', { method: 'POST', body: { plan: tier } }).catch(() => {});
       openPayDialog(t(key), price, per);
@@ -2764,7 +2869,10 @@ async function route() {
   const moved = member() && hash !== shownHash;
   shownHash = hash;
   if (moved) $app.classList.add('leaving');
+  offAgain = null;
+  const slow = setTimeout(() => $app.classList.add('slow'), 700);
   try { await showRoute(); } finally {
+    clearTimeout(slow); $app.classList.remove('slow');
     $app.classList.remove('leaving');
     if (moved && !CALM.matches) {
       clearTimeout(turnTimer); $app.classList.remove('turn'); void $app.offsetWidth; $app.classList.add('turn');
@@ -2774,12 +2882,12 @@ async function route() {
 }
 
 /** The tab says which page it is, so several open tabs can be told apart. */
-const SITE_TITLE = document.title;
+const SITE_TITLE = document.title, SITE_LANG = document.documentElement.lang; // read before any language change
 const PAGE_TITLES = [['#/projects', 'navProjects'], ['#/clips', 'kpiClips'], ['#/text', 'navText'], ['#/campaigns', 'navCampaigns'], ['#/settings', 'navSettings'], ['#/plans', 'navPlans'], ['#/admin', 'adminPanel'], ['#/assistant', 'assistantName'], ['#/login', 'loginNav'], ['#/try', 'tryTitle']];
 function setTitle() {
   const hash = location.hash || '#/';
   const key = LOST ? 'nfTitle' : PAGE_TITLES.find(([p]) => hash.startsWith(p))?.[1] ?? (member() ? 'homeTitle' : null);
-  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'قصريل' : 'Qasreel'}` : SITE_TITLE;
+  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'قصريل' : 'Qasreel'}` : state.locale === SITE_LANG || !state.i18n ? SITE_TITLE : `${state.locale === 'ar' ? 'قصريل' : 'Qasreel'} | ${t('tagline')}`;
 }
 
 /** An address the site does not have (the server answers it with this same page and a 404). */
@@ -2835,7 +2943,7 @@ async function showRoute() {
   } catch (e) {
     if (e.status === 401) { state.user = null; renderNav(); return renderLanding(); }
     if (e.status === 402) { state.user = (await api('/api/me').catch(() => ({ user: null }))).user; renderNav(); return state.user ? renderTrialEnded() : renderLanding(); }
-    fail(e);
+    showOffline(route, e);
   }
 }
 
@@ -2933,8 +3041,14 @@ async function loadWords(locale) {
   state.i18n = { ...got, dictionary: { ...state.i18n?.dictionary, ...got.dictionary } };
 }
 
+/** Who is signed in: null for a visitor. A lost connection is an error, not "signed out", so it is tried once more and then said. */
+const whoAmI = () => {
+  const ask = () => api('/api/me').catch((e) => { if (e.status === 401) return null; throw e; });
+  return ask().catch(() => new Promise((r) => setTimeout(r, 1500)).then(ask));
+};
+
 async function boot(asked) {
-  state.user = (await (asked ?? api('/api/me').catch(() => null)))?.user ?? null;
+  try { state.user = (await (asked ?? whoAmI()))?.user ?? null; } catch (e) { applyLocale(); return showOffline(boot, e); }
   if (!localStorage.getItem('clipora.locale') && state.user?.preferredLocale && state.user.preferredLocale !== state.locale) {
     await loadWords(state.user.preferredLocale).then(() => { state.locale = state.user.preferredLocale; }, () => {});
   }
@@ -2945,11 +3059,15 @@ async function boot(asked) {
 }
 
 async function init() {
-  const me = api('/api/me').catch(() => null); // asked for at the same time as the words, not after them
+  const me = whoAmI(); // asked for at the same time as the words, not after them
+  me.catch(() => {}); // boot() reports it
   await loadWords(state.locale);
   if (!state.i18n.locales[state.locale]) await loadWords(state.locale = 'ar');
   const sel = document.getElementById('locale-select');
-  sel.replaceChildren(...Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label })));
+  // A phone has room for two letters in the closed box: the code comes first there, and the full name shows in the open list.
+  const narrow = matchMedia('(max-width: 480px)');
+  const fillLocales = () => { sel.replaceChildren(...Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: narrow.matches ? `${code.toUpperCase()} · ${c.label}` : c.label }))); sel.value = state.locale; };
+  fillLocales(); narrow.addEventListener('change', fillLocales);
   sel.addEventListener('change', async () => {
     try { await loadWords(sel.value); } catch (e) { sel.value = state.locale; return fail(e); }
     state.locale = sel.value;
@@ -2972,7 +3090,18 @@ async function init() {
     location.hash = '#/';
     boot();
   });
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => {
+    const up = state.upload;
+    if (up) { // Back or a menu link while a file is going up: ask first, and keep the page as it is on "no"
+      if (location.hash === up.hash) return;
+      if (!confirm(t('leaveUpload'))) { location.hash = up.hash; return; }
+      up.stop();
+    }
+    document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+    route().then(() => { if ([document.body, null].includes(document.activeElement)) $app.focus({ preventScroll: true }); });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('assistant-drawer').hidden && !document.querySelector('dialog[open]')) closeAssistant(); });
+  document.getElementById('skin-picker').addEventListener('focusout', (e) => { if (e.relatedTarget && !e.relatedTarget.closest('#skin-picker, #skin-btn')) skinPicker(false); });
   document.getElementById('assistant-fab').addEventListener('click', () => openAssistant());
   document.getElementById('assistant-top').addEventListener('click', () => (document.getElementById('assistant-drawer').hidden ? openAssistant() : closeAssistant()));
   const topQ = document.getElementById('top-q');
@@ -3019,4 +3148,4 @@ function startDhikr() {
   setInterval(showDhikr, DHIKR_EVERY_MS);
 }
 
-init().catch(fail);
+init().catch((e) => (state.i18n ? fail(e) : showOffline(() => location.reload(), e)));
