@@ -1366,7 +1366,10 @@ async function renderProject(id) {
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       toast(t('processingStarted'));
       if (location.hash === `#/p/${id}`) { await route(); scrollTo(0, 0); refocus(); } // the progress is at the top
-    } catch (e) { fail(e); saveAndStart.disabled = false; dropProgress(null); uploadNote.textContent = e.message === 'UPLOAD_STOPPED' ? '' : errorText(e.message); }
+    } catch (e) {
+      fail(e);
+      if (/^(PROJECT_BUSY|PROJECT_NOT_FOUND)$/.test(e.message) && location.hash === `#/p/${id}`) { await route(); return; } // started or deleted in another tab: show what is true now
+      saveAndStart.disabled = false; dropProgress(null); uploadNote.textContent = e.message === 'UPLOAD_STOPPED' ? '' : errorText(e.message); }
   } });
   const retry = source && !busy && project.status === 'failed'
     ? h('button', { class: 'btn secondary', style: 'width:100%', text: `↻ ${t('retry')}`, onclick: async (ev) => {
@@ -1413,7 +1416,7 @@ async function renderProject(id) {
   }
   const saveOnly = h('button', { class: 'btn ghost sm', type: 'button', text: t('saveSettings'), disabled: busy, onclick: async () => {
     if (!numbersOk(minD, maxD, count)) return;
-    try { await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: formSettings() } }); toast(`✓ ${t('saved')}`); } catch (e) { fail(e); }
+    try { await api(`/api/projects/${id}`, { method: 'PATCH', body: { settings: formSettings() } }); toast(`✓ ${t('saved')}`); } catch (e) { fail(e); if (e.status === 404) route(); }
   } });
   const setupBody = [
     source ? h('div', { class: 'source-now' }, h('span', { text: source.provider === 'upload' ? '📁' : '🔗' }),
