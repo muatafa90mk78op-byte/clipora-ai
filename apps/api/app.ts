@@ -211,6 +211,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number; code?: string }, req, reply) => {
+    // An address of the API opened as a page (an old download link): a readable page, not a line of code.
+    if (err instanceof HttpError && err.statusCode < 500 && req.method === 'GET' && req.headers['sec-fetch-dest'] === 'document') {
+      return err.statusCode === 401 || err.message === 'SIGN_IN_NEEDED' ? reply.redirect('/#/login', 302) : sendIndex(reply.code(err.statusCode));
+    }
     if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message });
     if (err instanceof z.ZodError) return reply.code(400).send({ error: 'VALIDATION_FAILED', issues: err.issues });
     const known: Record<string, number> = {
@@ -221,7 +225,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     };
     if (err.message in known) return reply.code(known[err.message]).send({ error: err.message });
     const status = (err as { statusCode?: number }).statusCode;
-    if (status === 429) return reply.code(429).send({ error: 'RATE_LIMITED' });
+    if (status === 429) return reply.code(429).send({ error: err.message === 'TRY_FULL' ? 'TRY_FULL' : 'RATE_LIMITED' });
     if (status && status < 500) return reply.code(status).send({ error: err.code ?? 'BAD_REQUEST' });
     req.log.error({ err: { message: scrubText(err.message), stack: err.stack && scrubText(err.stack) } }, 'request failed');
     captureError(err, { where: 'api', route: req.routeOptions?.url ?? 'unknown', method: req.method });
@@ -442,7 +446,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     projectId: req.user?.guest ? await guestProject(db, req.user.id) : null,
     open: (await placesLeft(db, config.GUEST_DAILY_PLACES)) > 0,
   }));
-  app.post('/api/try', { config: { rateLimit: { max: 5, timeWindow: '24 hours' } } }, async (req, reply) => {
+  // New visitors only: someone who already has a try gets the same one back, however often they start again.
+  // Phones of one company often share an address, so the ceiling is above what one home needs.
+  app.post('/api/try', { config: { rateLimit: { max: 15, timeWindow: '24 hours', hook: 'preHandler', allowList: (req: FastifyRequest) => Boolean(req.user), errorResponseBuilder: () => Object.assign(new Error('TRY_FULL'), { statusCode: 429, code: 'TRY_FULL' }) } } }, async (req, reply) => {
     const { locale } = z.object({ locale: z.enum(LOCALES).default('ar') }).parse(req.body ?? {});
     if (req.user) {
       if (!req.user.guest) throw new HttpError(409, 'ALREADY_SIGNED_IN');
@@ -1381,14 +1387,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (req.query.inline === '1') {
         // In-page preview: plays in the browser, not counted as an export.
         const url = await deps.storage.presignDownload(asset.rows[0].storage_key, 'preview.mp4', 3600, true);
-        return reply.header('Cache-Control', 'private, max-age=1800').redirect(url, 302);
+        return reply.headers({ 'Cache-Control': 'private, max-age=1800', Vary: 'Cookie' }).redirect(url, 302);
       }
       await db.query(
         `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)
          VALUES ($1, $2, $3, 'export_count', 1)`,
         [user.id, project.id, `export:${crypto.randomUUID()}`]
       );
-      const url = await deps.storage.presignDownload(asset.rows[0].storage_key, `${clipFileBase(asset.rows[0].title)}.mp4`);
+      const url = await deps.storage.presignDownload(asset.rows[0].storage_key, `${clipFileBase(asset.rows[0].title)}${aspectRatio === '9:16' ? '' : `-${aspectRatio.replace(':', 'x')}`}.mp4`);
       return reply.redirect(url, 302);
     }
   );
@@ -1410,7 +1416,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       const download = req.query.download === '1';
       const url = await deps.storage.presignDownload(asset.rows[0].cover_key, `${clipFileBase(asset.rows[0].title)}-cover.jpg`,
         download ? 300 : 3600, !download, 'image/jpeg');
-      return reply.header('Cache-Control', download ? 'no-store' : 'private, max-age=1800').redirect(url, 302);
+      return reply.headers({ 'Cache-Control': download ? 'no-store' : 'private, max-age=1800', Vary: 'Cookie' }).redirect(url, 302);
     }
   );
 

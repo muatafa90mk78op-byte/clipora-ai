@@ -168,7 +168,8 @@ export function signEvents(signs: Sign[], w: number, h: number): { styles: strin
     const x = Math.round(w * (tall ? (left ? 0.23 : 0.75) : left ? 0.13 : 0.87)), y = Math.round(h * (tall ? 0.5 : 0.36));
     const pop = (scale: number, delay = 0) => { const v = Math.round(scale * 100); return `\\fscx${Math.round(v * 0.2)}\\fscy${Math.round(v * 0.2)}\\t(${delay},${delay + 130},\\fscx${Math.round(v * 1.12)}\\fscy${Math.round(v * 1.12)})\\t(${delay + 130},${delay + 220},\\fscx${v}\\fscy${v})\\fad(60,140)`; };
     const line = (layer: number, style: string, tags: string, body: string) => `Dialogue: ${layer},${time(s.at)},${time(s.end)},${style},,0,0,0,,{\\an5${tags}}${body}`;
-    const words = `${/[\u0590-\u08ff]/.test(s.text) ? '\u200f' : ''}${plain(s.text)}`;
+    // The direction mark gets a strip of its own from libass, a dot off, so only text that would come out in the wrong order has it.
+    const words = `${/^[^\p{L}]*\p{Script=Latin}.*\p{Script=Arabic}/u.test(s.text) ? '\u200f' : ''}${plain(s.text)}`;
     // Long words get smaller letters and move inward, so the strip always stays inside the picture.
     const fit = (size: number) => {
       const fs = Math.round(Math.min(size, (w * (tall ? 0.56 : 0.34)) / (Math.max(1, plain(s.text).length) * 0.5))), half = plain(s.text).length * fs * 0.25 + size * 0.3 + w * 0.03;

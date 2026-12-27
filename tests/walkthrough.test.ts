@@ -126,3 +126,12 @@ describe('a video stored in pieces', () => {
     expect(await openStretch('small', undefined, store)).toBeNull();
   });
 });
+
+describe('a job after the server restarts', () => {
+  it('is picked up again after four quiet minutes, never while it still beats', async () => {
+    const asked: string[] = [];
+    await requeueStaleJobs({ query: async (sql: string) => { asked.push(sql); return { rows: [], rowCount: 0 }; } } as any);
+    expect(asked.length).toBeGreaterThan(0);
+    for (const sql of asked) expect(sql).toMatch(/updated_at < NOW\(\) - make_interval\(mins => 4\)/);
+  });
+});

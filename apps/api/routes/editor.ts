@@ -79,12 +79,16 @@ export function registerEditorRoutes(app: FastifyInstance, deps: EditorDeps) {
     const key = (await db.query(`SELECT storage_key FROM source_media WHERE project_id = $1`, [project.id])).rows[0]?.storage_key;
     if (!key) throw new HttpError(404, 'SOURCE_EXPIRED');
     // Bigger uploads are kept in pieces: those are joined here, a stretch at a time.
-    const part = await deps.openStretch?.(key, req.headers.range).catch((e) => { if (e instanceof RangeError) throw new HttpError(416, 'RANGE_OUTSIDE_FILE'); throw e; });
+    const part = await deps.openStretch?.(key, req.headers.range).catch((e) => {
+      if (e instanceof RangeError) throw new HttpError(416, 'RANGE_OUTSIDE_FILE');
+      if (e?.name === 'NoSuchKey') throw new HttpError(404, 'SOURCE_EXPIRED');
+      throw e;
+    });
     if (part) {
       return reply.code(206).headers({ 'Content-Type': part.contentType.startsWith('video/') ? part.contentType : 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store',
         'Content-Range': `bytes ${part.start}-${part.end}/${part.size}`, 'Content-Length': String(part.end - part.start + 1) }).send(part.body);
     }
-    return reply.header('Cache-Control', 'private, max-age=1800').redirect(await deps.presignDownload(key, 'source.mp4', 3600, true), 302);
+    return reply.headers({ 'Cache-Control': 'private, max-age=1800', Vary: 'Cookie' }).redirect(await deps.presignDownload(key, 'source.mp4', 3600, true), 302);
   });
 
   app.put<{ Params: { id: string; clipId: string } }>('/api/projects/:id/clips/:clipId/edit', async (req) => {
@@ -108,7 +112,7 @@ export function registerEditorRoutes(app: FastifyInstance, deps: EditorDeps) {
     const saved: SavedCues | null = cues ? { target: String(project.settings_json?.captionLanguage ?? 'original'), edited: true, from: start, to: end, cues } : null;
     const transcript = (cues ?? buildCaptionCues(await segmentsOf(project.id), start, end)).map((c) => c.text).join(' ');
     await db.query(
-      `UPDATE clip_candidates SET start_time = $2, end_time = $3, caption_cues = $4::jsonb, transcript = COALESCE(NULLIF($5, ''), transcript), edited_at = NOW() WHERE id = $1`,
+      `UPDATE clip_candidates SET start_time = $2, end_time = $3, caption_cues = $4::jsonb, transcript = CASE WHEN $4::jsonb IS NULL THEN COALESCE(NULLIF($5, ''), transcript) ELSE $5 END, edited_at = NOW() WHERE id = $1`,
       [clip.id, start, end, saved ? JSON.stringify(saved) : null, transcript]
     );
     return { ok: true, start, end };

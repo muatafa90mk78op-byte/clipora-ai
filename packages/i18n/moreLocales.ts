@@ -147,7 +147,7 @@ stage_transcribing|Transcribir|Transcription|Transkribieren|Yazıya dökme
 stage_analyzing|Analizar y elegir|Analyse et choix|Analysieren und auswählen|İnceleme ve seçim
 stage_completed|Listo|Prêt|Fertig|Hazır
 draftHint|Agrega un video en «Fuente del video» y pulsa «Guardar y empezar».|Ajoutez une vidéo dans la partie source, puis appuyez sur « Enregistrer et démarrer ».|Füge oben ein Video hinzu und tippe auf „Speichern und starten“.|Yukarıdan bir video ekle, sonra “Kaydet ve başlat”a bas.
-dropHint|MP4, MOV o WEBM, hasta 3 GB|MP4, MOV ou WEBM, jusqu’à 3 Go|MP4, MOV oder WEBM, bis 3 GB|MP4, MOV ya da WEBM, en fazla 3 GB
+dropHint|MP4, MOV o WEBM, hasta {size}|MP4, MOV ou WEBM, jusqu’à {size}|MP4, MOV oder WEBM, bis {size}|MP4, MOV ya da WEBM, en fazla {size}
 tabLink|Enlace|Lien|Per Link|Bağlantı
 tabFile|Subir archivo|Envoyer un fichier|Datei hochladen|Dosya yükle
 saveAndStart|Guardar y empezar|Enregistrer et démarrer|Speichern und starten|Kaydet ve başlat

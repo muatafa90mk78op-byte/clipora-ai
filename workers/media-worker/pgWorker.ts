@@ -3,7 +3,9 @@ import type { Queryable } from '../../apps/api/jobsService';
 import { runJob, type MediaJobData, type WorkerDeps } from './processors';
 
 const MAX_ATTEMPTS = 3;
-const STALE_AFTER_MINUTES = 45;
+/** A running job says it is alive every half minute; after this long in silence its server is gone (a restart or a new version). */
+const STALE_AFTER_MINUTES = 4;
+const BEAT_MS = 30_000;
 
 /**
  * Claims the oldest runnable job. SKIP LOCKED lets several worker processes poll safely.
@@ -52,6 +54,7 @@ export async function processOneJob(deps: WorkerDeps): Promise<boolean> {
   if (!job) return false;
   const { attempts, ...data } = job;
   const isFinal = attempts + 1 >= MAX_ATTEMPTS;
+  const beat = setInterval(() => deps.db.query(`UPDATE analysis_jobs SET updated_at = NOW() WHERE id = $1 AND status = 'running'`, [data.jobId]).catch(() => {}), BEAT_MS);
   try {
     await runJob(deps, data, { isFinal });
   } catch (err) {
@@ -66,6 +69,8 @@ export async function processOneJob(deps: WorkerDeps): Promise<boolean> {
     console.error(`job ${data.jobId} (${data.jobType}) attempt ${attempts + 1} failed: ${scrubText((err as Error).message)}`);
     // Alert only when the job has really failed (not on a retry that may still succeed).
     if (isFinal) captureError(err, { where: 'worker', jobType: data.jobType, jobId: data.jobId });
+  } finally {
+    clearInterval(beat);
   }
   return true;
 }
@@ -86,7 +91,7 @@ export function startPgWorker(deps: WorkerDeps, opts: { concurrency?: number; id
       }
     }
   });
-  const staleTimer = setInterval(() => requeueStaleJobs(deps.db).catch(() => {}), 5 * 60_000);
+  const staleTimer = setInterval(() => requeueStaleJobs(deps.db).catch(() => {}), 60_000);
   return {
     async stop() {
       stopped = true;

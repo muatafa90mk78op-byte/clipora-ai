@@ -355,7 +355,7 @@ body .site-footer :is(.site-footer-inner, .footer-faith, .footer-link, strong, s
   .nav-jump, body.app-mode :is(#locale-select, #logout-btn) { display: none; } .nav { margin-inline: auto 0; } .topbar-actions { margin-inline-start: auto; } body.app-mode .topbar-actions { margin-inline-start: auto; }
   .container, body.app-mode .container { padding: 16px 14px 32px; }
   .hello .btn { display: none; } .hello { flex-wrap: wrap; }
-  .home { display: flex; flex-direction: column; gap: 14px; } .home > .card { padding: 17px; } .home > .lead { flex-direction: column; align-items: stretch; padding: 20px; } .lead > .gz { position: absolute; top: 16px; inset-inline-end: 16px; } .lead .hring { width: 78px; } .lead .hring b { font-size: 1.4rem; } .lead .hring small { display: none; } .lead .hring::before { -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); } .lead:has(.gz) h2 { padding-inline-end: 88px; min-height: 60px; } .lead h2, [data-skin=beige] .lead h2 { font-size: 1.35rem; } .stages span { display: none; } .stages { margin: 16px 0; } .stages li > i { margin: 0; } .acts .btn { flex: 1; padding: 0 10px; }
+  .home { display: flex; flex-direction: column; gap: 14px; } .home > .card { padding: 17px; } .home > .lead { flex-direction: column; align-items: stretch; padding: 20px; } .lead > .gz { position: absolute; top: 16px; inset-inline-end: 16px; } .lead .hring { width: 78px; } .lead .hring b { font-size: 1.4rem; } .lead .hring small { display: none; } .lead .hring::before { -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); } .lead:has(.gz) h2 { min-height: 60px; } [dir=ltr] .lead:has(.gz) h2 { padding-right: 88px; } [dir=rtl] .lead:has(.gz) h2 { padding-left: 88px; } .lead h2, [data-skin=beige] .lead h2 { font-size: 1.35rem; } .stages span { display: none; } .stages { margin: 16px 0; } .stages li > i { margin: 0; } .acts .btn { flex: 1; padding: 0 10px; }
   .kpis { grid-template-columns: 1fr 1fr; gap: 12px; } [data-skin=beige] .kpis { gap: 22px 16px; } .reel-row { display: flex; overflow-x: auto; margin: 0 -17px; padding: 0 17px; scrollbar-width: none; } .reel-row article { flex: 0 0 146px; } .home-block .tips { grid-template-columns: 1fr; } .fp-row .btn { flex: 1; padding: 0 12px; }
   .site-footer, body.app-mode .site-footer { width: auto; margin: 24px 14px 14px; } body.app-mode .site-footer { margin-bottom: 108px; } .site-footer-inner, body.app-mode .site-footer-inner { padding: 24px 18px 8px; } .footer-faith, body.app-mode .footer-faith { padding: 8px 18px 22px; }
   /* the bar at the bottom: five places, and the rest opens above it */
@@ -494,3 +494,30 @@ body.app-mode .site-footer strong { font-size: 1rem; }
 /* One arrow for every list, a little away from the edge. */
 body select:not(#locale-select):not(.compact) { appearance: none; -webkit-appearance: none; padding-inline-end: 40px; background-image: linear-gradient(45deg, transparent 50%, var(--mut) 50%), linear-gradient(-45deg, transparent 50%, var(--mut) 50%); background-size: 6px 6px; background-repeat: no-repeat; background-position: right 20px center, right 14px center; }
 [dir=rtl] body select:not(#locale-select):not(.compact) { background-position: left 14px center, left 20px center; }
+/* What a visitor typed never widens the page, however long the word. */
+body { overflow-wrap: break-word; }
+.ext-msg, .msg, [dir=auto] { overflow-wrap: anywhere; }
+/* Long words: a step says its name when it is its turn, instead of five names cut in pieces. */
+.stepper { grid-template-columns: repeat(5, minmax(0, 1fr)); } .stepper .s { position: relative; align-content: start; } .stepper .s > i { width: 100%; }
+:is(.stages li, .stepper .s):is(:lang(de), :lang(fr), :lang(es), :lang(tr)) > span { white-space: nowrap; }
+:is(.stages li:not(.c):not(.d:last-child), .stepper .s:not(.current):not(.done:last-child)):is(:lang(de), :lang(fr), :lang(es), :lang(tr)) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.stepper .s:last-child:is(:lang(de), :lang(fr), :lang(es), :lang(tr)) { justify-items: end; }
+.ring:is(:lang(de), :lang(es)) { width: 80px; height: 80px; } .ring:is(:lang(de), :lang(es)) small { font-size: .68rem; }
+.side-plan-head { flex-wrap: wrap; }
+.bar-row:lang(de) { grid-template-columns: 118px minmax(0, 1fr) 30px; }
+.chat-empty { max-width: min(420px, 100%); } .chat-empty .chip { white-space: normal; max-width: 100%; }
+.reels.slim .btn { white-space: normal; max-width: 100%; }
+@media (max-width: 379px) {
+  [dir] body:not(.app-mode) #locale-select { appearance: none; background-image: none; padding-inline: 0; text-align: center; text-align-last: center; }
+  .reels.slim .reel { grid-template-columns: minmax(0, 1fr) !important; } .reels.slim .reel-media { max-width: 150px; } .reels.slim .reel > * { min-width: 0; }
+}
+/* A phone set to very large text (em here is the reader's own size): everything may wrap, nothing leaves the screen. */
+@media (max-width: 17em) {
+  .btn, .badge, .chip { white-space: normal; height: auto; max-width: 100%; }
+  .login *, .lx *, .ed * { min-width: 0; overflow-wrap: anywhere; }
+  .stepper .s:not(.current) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stepper .s.current > span { white-space: nowrap; }
+  h1, h2 { hyphens: auto; font-size: 1.15rem !important; }
+  .side-text { font-size: 11px !important; }
+  .topbar .btn, .topbar select, .topbar .brand { font-size: 15px !important; } .topbar .btn { white-space: nowrap; padding-inline: 10px; }
+}

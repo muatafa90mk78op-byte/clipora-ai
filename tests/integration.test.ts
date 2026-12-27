@@ -969,6 +969,12 @@ suite('integration: API + media pipeline', () => {
     expect(detail.clips[0].renders.map((r: any) => r.aspectRatio).sort()).toEqual(['1:1', '9:16']);
 
     const preview = await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${clipId}/download?aspectRatio=9:16&inline=1`, headers: alice });
+    expect(preview.headers.vary).toContain('Cookie'); // the next account on the same browser never gets it from the cache
+    // The address opened as a page: words for people, not a line of code.
+    const opened = (headers: Record<string, string>) => app.inject({ method: 'GET', url: `/api/projects/${id}/export.zip`, headers: { ...headers, 'sec-fetch-dest': 'document' } });
+    expect((await opened({})).headers.location).toBe('/#/login');
+    const other = await opened(await login('passer-by@example.com'));
+    expect([other.statusCode, other.headers['content-type']]).toEqual([404, 'text/html; charset=utf-8']);
     expect(preview.statusCode).toBe(302);
 
     const dl = await app.inject({ method: 'GET', url: `/api/projects/${id}/clips/${clipId}/download?aspectRatio=9:16`, headers: alice });
@@ -1355,7 +1361,7 @@ suite('integration: API + media pipeline', () => {
       expect(g.cookie!.maxAge).toBe(24 * 3600);
       const id = g.body.projectId;
       // Asking again keeps the same one.
-      expect((await app.inject({ method: 'POST', url: '/api/try', headers: g.h, payload: {} })).json().projectId).toBe(id);
+      for (let i = 0; i < 17; i++) expect((await app.inject({ method: 'POST', url: '/api/try', headers: g.h, payload: {} })).json().projectId).toBe(id); // starting again is never counted against them
       const me = (await app.inject({ method: 'GET', url: '/api/me', headers: g.h })).json().user;
       expect(me).toMatchObject({ guest: true, isOwner: false, limits: { plan: 'guest', dailyProcessing: 1, maxUploadMb: 300 } });
 
@@ -1401,9 +1407,9 @@ suite('integration: API + media pipeline', () => {
       expect((await app.inject({ method: 'GET', url: '/api/try' })).json().open).toBe(false);
       expect((await start('10.1.1.6')).body.error).toBe('TRY_FULL');
       // One address can only ask a few times a day.
-      const asked = [];
-      for (let i = 0; i < 6; i++) asked.push((await start('10.1.1.7')).body.error);
-      expect(asked.at(-1)).not.toBe('TRY_FULL');
+      let last;
+      for (let i = 0; i < 16; i++) last = await app.inject({ method: 'POST', url: '/api/try', remoteAddress: '10.1.1.7', headers: { origin: ORIGIN }, payload: {} });
+      expect([last!.statusCode, last!.json().error, last!.headers['x-ratelimit-remaining']]).toEqual([429, 'TRY_FULL', '0']);
     });
   });
 

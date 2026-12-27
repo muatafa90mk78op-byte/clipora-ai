@@ -1,5 +1,5 @@
 // Qasreel web client. Vanilla JS, no build step. All user/model text is rendered with textContent.
-const state = { i18n: null, locale: localStorage.getItem('clipora.locale') || document.documentElement.lang || 'ar', user: null, pollTimer: null };
+const state = { i18n: null, locale: localStorage.getItem('clipora.locale') || (location.pathname.startsWith('/en/') ? 'en' : document.documentElement.lang) || 'ar', user: null, pollTimer: null };
 const IN_FLIGHT = ['queued', 'validating', 'importing', 'transcribing', 'analyzing', 'rendering', 'quality_checking'];
 const ASPECTS = ['9:16', '16:9', '1:1', '4:5'];
 
@@ -10,6 +10,12 @@ const untilNext = () => {
   const min = Math.max(1, Math.ceil((new Date(state.user?.limits?.nextAt ?? Date.now() + 86_400_000) - Date.now()) / 60_000));
   const [n, unit] = min >= 60 ? [Math.round(min / 60), 'hour'] : [min, 'minute'];
   return new Intl.NumberFormat(state.locale === 'ar' ? 'ar-u-nu-latn' : state.locale, { style: 'unit', unit, unitDisplay: 'long' }).format(n);
+};
+/** The biggest file this visitor or account may send, as people say it: 300 MB, 1 GB. */
+const sizeText = () => {
+  const mb = state.user?.limits?.maxUploadMb ?? state.trial?.maxUploadMb ?? 1024;
+  const big = mb >= 1024, n = big ? Math.floor(mb / 102.4) / 10 : mb;
+  return state.locale === 'ar' ? `${n} ${big ? 'جيجا' : 'ميجا'}` : `${n.toLocaleString(state.locale)} ${state.locale === 'fr' ? (big ? 'Go' : 'Mo') : big ? 'GB' : 'MB'}`;
 };
 const withLimits = (text) => text.replace('{h}', untilNext).replace('{n}', state.user?.limits?.dailyProcessing ?? '').replace('{mb}', state.user?.limits?.maxUploadMb ?? state.trial?.maxUploadMb ?? '');
 const errorText = (code) => { const k = 'err_' + (/^(LLM_|TRANSCRIPTION_FAILED)/.test(code) ? 'AI_BUSY' : code); const v = t(k); return v === k ? t('err_INTERNAL_ERROR') : withLimits(v); }; // never a bare code
@@ -116,6 +122,8 @@ function flagEmpty(input) {
 
 // ---- say what is missing, at the place where it is missing ----
 const backText = () => `➜ ${t('back')}`; // the icon turns with the reading direction (styles)
+/** After an action redrew the page: the next Tab starts at its content, not at the top menu again. */
+const refocus = () => { if ([document.body, null].includes(document.activeElement)) $app.focus({ preventScroll: true }); };
 /** Arabic counts days and reels in its own way: يوم، يومين، 3 أيام، 30 يوم. Other languages carry the noun in the sentence. */
 const counted = (n, one, two, few, many) => (state.locale !== 'ar' ? String(n) : n === 1 ? one : n === 2 ? two : `${n} ${n <= 10 ? few : many}`);
 const daysText = (n) => counted(n, 'يوم', 'يومين', 'أيام', 'يوم');
@@ -255,6 +263,8 @@ function uploadForm(path, body, onProgress, drop) {
     state.upload = { hash: location.hash, stop: () => x.abort() };
     stop = h('button', { class: 'btn secondary upload-stop', type: 'button', text: t('upStop'), onclick: () => x.abort() });
     drop.after(stop);
+    drop.inert = true; // another file waits until this one is sent or stopped
+    document.getElementById('toast').hidden = true; // what went wrong with the last file no longer counts
     x.onabort = () => reject(new Error('UPLOAD_STOPPED'));
     x.open('POST', path); x.responseType = 'json';
     x.upload.onprogress = (e) => { 
@@ -269,7 +279,7 @@ function uploadForm(path, body, onProgress, drop) {
     };
     x.onerror = () => reject(new Error('NETWORK'));
     x.send(body);
-  }).finally(() => { stop.remove(); state.upload = null; window.removeEventListener('beforeunload', leaving); });
+  }).finally(() => { stop.remove(); drop.inert = false; state.upload = null; window.removeEventListener('beforeunload', leaving); });
 }
 
 function toast(msg, isError = false) {
@@ -399,8 +409,8 @@ function renderNav() {
       OWNER_NAV.map((n) => item(n, n[0] === '#/admin' && ((state.openReports || 0) + (state.pendingExt || 0)) ? String((state.openReports || 0) + (state.pendingExt || 0)) : null)))] : []),
     h('div', { class: 'side-plan' },
       h('div', { class: 'side-plan-head' }, h('b', { text: planName() }),
-        h('span', { class: 'badge completed', text: t('codeActive') })),
-      h('p', { text: state.user.isOwner ? t('planOwnerSub')
+        state.user.access?.stopped || state.user.access?.ended ? null : h('span', { class: 'badge completed', text: t('codeActive') })),
+      state.user.access?.stopped ? null : h('p', { text: state.user.isOwner ? t('planOwnerSub')
         : state.user.access?.limited ? (state.user.access.ended ? t('trialEndedShort') : t('trialDaysLeft').replace('{n}', String(state.user.access.daysLeft)))
         : retentionText() }),
       limited ? h('div', { class: 'side-meter', 'aria-hidden': 'true' }, h('i', { style: `--v:${Math.min(100, Math.max(6, state.user.access.daysLeft / (state.user.limits?.monthlyMinutes == null ? 3 : 30) * 100))}%` })) : null,
@@ -647,7 +657,7 @@ function goAfter(hash) { try { sessionStorage.setItem('clipora.after', hash); } 
 function takeAfter() { try { const to = sessionStorage.getItem('clipora.after'); sessionStorage.removeItem('clipora.after'); return to; } catch { return null; } }
 
 async function loadTrial() { state.trial = await api('/api/try'); }
-const trialText = (k) => t(k).replace('{m}', state.trial?.minutes).replace('{r}', counted(state.trial?.reels, 'ريل', 'ريلين', 'ريلز', 'ريل')).replace('{h}', state.trial?.hours);
+const trialText = (k) => t(k).replace('{m}', state.trial?.minutes).replace('{r}', counted(state.trial?.reels, 'ريل', 'ريلين', 'ريلز', 'ريل')).replace('{h}', state.trial?.hours).replace('{size}', sizeText());
 
 async function renderTry() {
   await loadTrial();
@@ -690,6 +700,7 @@ async function renderTry() {
   if (!(watching && state.pollTimer)) {
     show(h('div', { class: 'landing try' }, body));
   }
+  if (made && !busy && state.pollTimer) announce(t('tryReady'));
   clearTimeout(state.pollTimer);
   state.pollTimer = busy ? setTimeout(() => location.hash === '#/try' && renderTry().catch(fail), 4000) : null;
 }
@@ -711,7 +722,7 @@ function tryForm(source, refused) {
   const rights = h('input', { type: 'checkbox', id: 'try-rights' });
   const hint = h('small', { text: t('txDropHint') });
   let picked = null, projectId = null; // one project for the whole form: stopping and starting again must not use up the visitor's tries
-  const take = (f) => { if (!f) return; picked = f; hint.textContent = `${f.name} · ${Math.max(1, Math.round(f.size / 1048576))} MB`; drop.classList.add('picked'); link.value = ''; };
+  const take = (f) => { if (!f) return; picked = f; hint.textContent = `${f.name} · ${Math.max(1, Math.round(f.size / 1048576))} MB`; drop.classList.add('picked'); link.value = ''; link.dispatchEvent(new Event('input')); };
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
     h('strong', { class: 'drop-idle', text: t('dropTitle') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), hint,
@@ -741,7 +752,7 @@ function tryForm(source, refused) {
         await uploadForm(`/api/projects/${projectId}/source/upload`, fd, (f, left) => { drop.classList.add('sending'); drop.style.setProperty('--p', `${Math.round(f * 100)}%`); note.textContent = uploadText(f, left); }, drop);
       } else await api(`/api/projects/${projectId}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
       await api(`/api/projects/${projectId}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
-      if (location.hash === '#/try') await renderTry();
+      if (location.hash === '#/try') { await renderTry(); scrollTo(0, 0); refocus(); }
     } catch (e) { fail(e); go.disabled = false; drop.classList.remove('sending'); note.textContent = e.message === 'UPLOAD_STOPPED' ? trialText('tryNote') : errorText(e.message); }
   } },
     drop, file, h('small', { class: 'faint', text: t('fastTip') }),
@@ -758,10 +769,10 @@ function priceList() {
   const paid = [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']].map(([tier, k]) => ({ tier, k, el: null }));
   const row = (name, limits, n) => [h('strong', { text: name }), h('span', { class: 'lx-lim' }, limits.map((l) => h('span', { text: t(l) }))), h('span', { class: 'price' }, h('b', { class: 'ltr', text: `$${n}` }), h('span', { text: t('perMonth') }))];
   const find = state.planHours ? planFinder(paid) : null;
-  paid.forEach((p) => { p.el = h('button', { class: 'lx-plan', type: 'button', onclick: () => find?.go(p.tier) }, ...row(t(PAID_PLANS[p.tier]), [`${p.k}1`, `${p.k}2`], state.prices[p.tier])); });
+  paid.forEach((p) => { p.el = h('button', { class: 'lx-plan', type: 'button', onclick: () => find?.go(p.tier) }, ...row(t(PAID_PLANS[p.tier]), p.tier === 'starter' ? ['ps1', 'ps2', 'ps3', 'ps4'] : [`${p.k}1`, `${p.k}2`], state.prices[p.tier])); });
   find?.draw();
   return h('section', { id: 'prices', class: 'lx-band' }, h('div', { class: 'lx-in' }, h('div', { class: 'lx-pt' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'lx-lead', text: t('plansSub') }), find?.el),
-    h('div', { class: 'lx-plans' }, h('div', { class: 'lx-plan' }, ...row(t('planFreeName'), ['pf1', 'pf2'], 0)), paid.map((p) => p.el), h('p', { class: 'lx-pay', text: t('plansPay') }))));
+    h('div', { class: 'lx-plans' }, h('div', { class: 'lx-plan' }, ...row(t('planFreeName'), ['pf1', 'pf2', 'pf3'], 0)), paid.map((p) => p.el), h('p', { class: 'lx-pay', text: t('plansPay') }))));
 }
 
 /** The slider: the smallest plan that covers the hours picked lights up in the list. */
@@ -851,19 +862,22 @@ async function logoPng(file) {
 }
 
 /** The user's own logo for their reels. */
-function logoCard() {
+function logoCard(changed) {
+  // Only this card is drawn again: what is typed in the rest of the page and not saved yet stays.
+  const again = () => { card.replaceWith(logoCard(changed)); changed(); };
   const has = state.user.hasLogo;
   const pick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'sr-only', id: 'logo-file', onchange: async () => {
     if (!pick.files[0]) return;
-    try { await api('/api/me/logo', { method: 'PUT', body: { png: await logoPng(pick.files[0]) } }); state.user.hasLogo = true; toast(`✓ ${t('saved')}`); renderSettings(); } catch (e) { fail(e); }
+    try { await api('/api/me/logo', { method: 'PUT', body: { png: await logoPng(pick.files[0]) } }); state.user.hasLogo = true; toast(`✓ ${t('saved')}`); again(); } catch (e) { fail(e); }
   } });
-  return h('div', { class: 'card span-2 logo-card' },
+  const card = h('div', { class: 'card span-2 logo-card' },
     h('div', { class: 'logo-view' }, has ? h('img', { src: `/api/me/logo?${Date.now()}`, alt: t('logoTitle') }) : icon('image')),
     h('div', { class: 'logo-copy' }, h('h2', { text: t('logoTitle') }), h('p', { class: 'muted', text: t('logoSub') }),
       h('div', { class: 'row' }, pick, h('label', { class: `btn sm${has ? ' secondary' : ''}`, for: 'logo-file', text: t(has ? 'logoChange' : 'logoPick') }),
         has ? h('button', { class: 'btn ghost sm', type: 'button', text: t('logoRemove'), onclick: async () => {
-          try { await api('/api/me/logo', { method: 'DELETE' }); state.user.hasLogo = false; renderSettings(); } catch (e) { fail(e); }
+          try { await api('/api/me/logo', { method: 'DELETE' }); state.user.hasLogo = false; again(); } catch (e) { fail(e); }
         } }) : null)));
+  return card;
 }
 
 /** Export quality, up to what the server can make (4K appears by itself on a stronger server). */
@@ -875,7 +889,15 @@ function qualitySelect(value) {
 }
 
 // ---------------- home + projects ----------------
-const loadDefaults = () => { try { return JSON.parse(localStorage.getItem('clipora.defaults') || '{}'); } catch { return {}; } };
+/** Kept on this device, for each account apart. What an older version kept for everybody goes to the first one who opens the site. */
+const defaultsKey = () => `clipora.defaults.${state.user?.id ?? ''}`;
+const loadDefaults = () => {
+  try {
+    const old = localStorage.getItem('clipora.defaults');
+    if (old && state.user) { if (!localStorage.getItem(defaultsKey())) localStorage.setItem(defaultsKey(), old); localStorage.removeItem('clipora.defaults'); }
+    return JSON.parse(localStorage.getItem(defaultsKey()) || '{}');
+  } catch { return {}; }
+};
 
 /** A reel's cover image: one frame from the reel itself (shown as the video's poster, or downloaded as a JPEG). */
 const coverUrl = (projectId, clipId, aspect, download) =>
@@ -949,7 +971,7 @@ function newVideoCard() {
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } },
     ondragover: (ev) => { ev.preventDefault(); drop.classList.add('drag'); }, ondragleave: (ev) => { if (!drop.contains(ev.relatedTarget)) drop.classList.remove('drag'); },
     ondrop: (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files[0]) start({ file: ev.dataTransfer.files[0] }); } },
-    h('span', { class: 'round big', 'aria-hidden': 'true' }, icon('upload')), h('strong', { text: t('dropTitle') }), h('small', { text: t('dropHint') }));
+    h('span', { class: 'round big', 'aria-hidden': 'true' }, icon('upload')), h('strong', { text: t('dropTitle') }), h('small', { text: t('dropHint').replace('{size}', sizeText()) }));
   return h('section', { class: 'card new' }, cardHead(t('dockNew')), drop, file,
     h('form', { class: 'paste', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = readLink(link); if (url) start({ link: url }); } },
       icon('link'), link, h('button', { class: 'btn sm', type: 'submit', text: t('pasteGo') })), platformWarning(link, () => file.click()));
@@ -1109,13 +1131,18 @@ async function renderProjectList({ f: initialFilter = 'all', q: words = '' } = {
   let counts = null;
   let seq = 0;
   const query = (extra) => `/api/projects?limit=20&status=${filter}&q=${encodeURIComponent(search.value.trim())}${extra}`;
+  // The address always says what is on the screen, so a reload or Back brings the same list.
+  const keep = () => {
+    const q = search.value.trim(), p = new URLSearchParams([...(filter === 'all' ? [] : [['f', filter]]), ...(q ? [['q', q]] : [])]).toString();
+    history.replaceState(history.state, '', p ? `#/projects?${p}` : '#/projects');
+  };
   const draw = async () => {
     const mine = ++seq;
     const page = await api(query(''));
     if (mine !== seq) return; // a newer search already answered
     counts = page.counts;
     chips.replaceChildren(...groups.map((g) => h('button', { type: 'button', class: `chip${filter === g ? ' on' : ''}`, 'aria-pressed': String(filter === g),
-      onclick: () => { filter = g; draw().catch(fail); } }, h('span', { text: t('filter_' + g) }), h('span', { class: 'count', text: String(counts[g] ?? 0) }))));
+      onclick: () => { filter = g; keep(); draw().catch(fail); } }, h('span', { text: t('filter_' + g) }), h('span', { class: 'count', text: String(counts[g] ?? 0) }))));
     if (!page.projects.length) {
       grid.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'big', text: '🔎' }), h('p', { text: counts.all ? t('noMatches') : t('noProjects') })));
       return;
@@ -1131,7 +1158,7 @@ async function renderProjectList({ f: initialFilter = 'all', q: words = '' } = {
     }, page.hasMore));
   };
   let timer;
-  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => draw().catch(fail), 300); });
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { if (!search.isConnected) return; keep(); draw().catch(fail); }, 300); });
   await draw();
   show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('navProjects') }), h('p', { text: t('projectsSub') }))),
@@ -1209,6 +1236,8 @@ async function renderProject(id) {
     throw e;
   }
   const { project, source, jobs, clips } = data;
+  state.seen = { id, status: project.status };
+  if (location.hash.startsWith(`#/p/${id}`)) document.title = `${project.title} | ${state.locale === 'ar' ? 'قصريل' : 'Qasreel'}`;
   const busy = IN_FLIGHT.includes(project.status);
   const latestJob = jobs[0];
   const s = project.settings_json || {};
@@ -1241,7 +1270,7 @@ async function renderProject(id) {
   const rights = h('input', { type: 'checkbox', id: 'rights' });
   const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://drive.google.com/file/…', value: source?.source_url || '' });
   const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
-  const fileLabel = h('small', { text: t('dropHint') });
+  const fileLabel = h('small', { text: t('dropHint').replace('{size}', sizeText()) });
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => fileInput.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fileInput.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
     h('strong', { class: 'drop-idle', text: t('dropTitle') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), fileLabel,
@@ -1291,7 +1320,7 @@ async function renderProject(id) {
       }
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       toast(t('processingStarted'));
-      route();
+      if (location.hash === `#/p/${id}`) { await route(); scrollTo(0, 0); refocus(); } // the progress is at the top
     } catch (e) { fail(e); saveAndStart.disabled = false; dropProgress(null); uploadNote.textContent = e.message === 'UPLOAD_STOPPED' ? '' : errorText(e.message); }
   } });
   const retry = source && !busy && project.status === 'failed'
@@ -1555,7 +1584,7 @@ async function renderMontage() {
     if (!f) return;
     const long = await videoSeconds(f) > MONTAGE_SECONDS;
     if (long) { picked = null; file.value = ''; drop.classList.remove('picked'); hint.textContent = t('moDropHint'); return toast(errorText('MONTAGE_TOO_LONG'), true); }
-    picked = f; hint.textContent = `${f.name} · ${(f.size / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); link.value = '';
+    picked = f; hint.textContent = `${f.name} · ${(f.size / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); link.value = ''; link.dispatchEvent(new Event('input'));
   };
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
@@ -1678,11 +1707,11 @@ async function openReelEditor(projectId, clip, aspect, opener) {
   };
   startIn.addEventListener('input', () => move('start', Number(startIn.value)));
   endIn.addEventListener('input', () => move('end', Number(endIn.value)));
-  const nudges = (side, label, out) => h('div', { class: 'ed-side' }, h('span', { text: label }), out,
+  const nudges = (side, label, out) => h('div', { class: 'ed-side', dir: document.documentElement.dir }, h('span', { text: label }), out,
     h('div', { class: 'row' },
       h('button', { class: 'btn ghost sm ltr', type: 'button', text: '−0.5', 'aria-label': `${label} −0.5`, onclick: () => move(side, (side === 'start' ? start : end) - 0.5) }),
       h('button', { class: 'btn ghost sm ltr', type: 'button', text: '+0.5', 'aria-label': `${label} +0.5`, onclick: () => move(side, (side === 'start' ? start : end) + 0.5) }),
-      h('button', { class: 'btn ghost sm', type: 'button', text: t('edHere'), title: t('edHereHint'), onclick: () => move(side, video.currentTime) })));
+      h('button', { class: 'btn ghost sm', type: 'button', text: t('edHere'), title: t('edHereHint'), 'aria-label': `${label}: ${t('edHere')}`, onclick: () => move(side, video.currentTime) })));
 
   let frame = 0;
   const loop = () => { if (video.currentTime >= end) { video.pause(); video.currentTime = start; } tick(); frame = video.paused ? 0 : requestAnimationFrame(loop); };
@@ -1699,12 +1728,18 @@ async function openReelEditor(projectId, clip, aspect, opener) {
       dirty = false; dlg.close();
       await api(`/api/projects/${projectId}/clips/${clip.id}/render`, { method: 'POST', body: { aspectRatio: aspect }, headers: { 'Idempotency-Key': `render-${crypto.randomUUID()}` } });
       toast(t('renderQueued'));
-      route();
+      await route(); refocus();
     } catch (e) { fail(e); btn.disabled = false; if (!dlg.open) route(); }
   };
   const mayClose = () => !dirty || confirm(t('edDiscard'));
   dlg.addEventListener('cancel', (ev) => { if (!mayClose()) ev.preventDefault(); });
-  dlg.addEventListener('close', () => { cancelAnimationFrame(frame); video.pause(); video.removeAttribute('src'); dlg.remove(); });
+  // Escape is answered here: browsers close a dialog on the third press even when it was refused.
+  dlg.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); if (mayClose()) dlg.close(); } });
+  // The browser's Back closes the editor first, and asks like the other ways out.
+  let stepped = true;
+  const back = () => { stepped = false; if (mayClose()) return dlg.close(); history.pushState(null, ''); stepped = true; };
+  history.pushState(null, ''); addEventListener('popstate', back);
+  dlg.addEventListener('close', () => { removeEventListener('popstate', back); if (stepped) history.back(); cancelAnimationFrame(frame); video.pause(); video.removeAttribute('src'); dlg.remove(); if (opener?.isConnected) opener.focus({ preventScroll: true }); });
   dlg.append(
     h('div', { class: 'pay-head' }, h('h2', { id: 'ed-title', text: t('edTitle') }),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('close'), text: '✕', onclick: () => mayClose() && dlg.close() })),
@@ -1713,7 +1748,7 @@ async function openReelEditor(projectId, clip, aspect, opener) {
         h('div', { class: 'ed-screen' }, video, caption), note,
         h('div', { class: 'row between' }, playBtn, now, h('span', { class: 'muted' }, `${t('edLength')} `, length)),
         h('div', { class: 'ed-track', dir: 'ltr' }, fill, head, startIn, endIn),
-        h('div', { class: 'ed-sides' }, nudges('start', t('edStart'), startOut), nudges('end', t('edEnd'), endOut))),
+        h('div', { class: 'ed-sides', dir: 'ltr' }, nudges('start', t('edStart'), startOut), nudges('end', t('edEnd'), endOut))),
       h('div', { class: 'ed-words' }, h('h3', { text: t('edLines') }), h('p', { class: 'muted small', text: t('edLinesHint') }), list)),
     h('div', { class: 'ed-foot' },
       h('button', { class: 'btn', type: 'button', text: t('edSave'), onclick: (ev) => save(textChanged, ev.currentTarget) }),
@@ -1739,7 +1774,7 @@ async function renderAdmin() {
   const trialUsers = userPage.users;
 
   // ---- create code
-  const label = h('input', { placeholder: t('codeLabel'), 'aria-label': t('codeLabel'), maxlength: '100' });
+  const label = h('input', { 'aria-label': t('codeFor'), maxlength: '100' });
   const duration = h('select', {}, [['life', 'durLifetime'], ['7', 'dur7'], ['30', 'dur30'], ['90', 'dur90'], ['182', 'dur180'], ['365', 'dur365']]
     .map(([v, k]) => h('option', { value: v, text: t(k) })));
   const reveal = h('div');
@@ -1834,7 +1869,7 @@ async function renderAdmin() {
   const resolveExt = async (r, body, row) => {
     try {
       await api(`/api/admin/extension-requests/${r.id}`, { method: 'PATCH', body });
-      toast(`✓ ${body.action === 'approve' ? t('extApproved').replace('{n}', String(body.days)) : t('extDeclined')}`);
+      toast(`✓ ${body.action === 'approve' ? t('extApproved').replace('{n}', daysText(body.days)) : t('extDeclined')}`);
       renderAdmin();
     } catch (e) { fail(e); row.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
   };
@@ -1898,7 +1933,7 @@ async function renderAdmin() {
   const cookieFile = h('input', { type: 'file', 'aria-label': t('ytChooseFile'), accept: '.txt,text/plain' });
   cookieFile.addEventListener('change', async () => { if (cookieFile.files[0]) area.value = await cookieFile.files[0].text(); });
   const saveCookies = h('button', { class: 'btn', text: t('ytSave'), onclick: async () => {
-    if (area.value.trim().length < 20) return area.focus();
+    if (area.value.trim().length < 20) return fieldError(area, t('err_COOKIES_INVALID'));
     saveCookies.disabled = true;
     try { await api('/api/admin/youtube-cookies', { method: 'PUT', body: { cookies: area.value } }); toast(t('ytSaved')); renderAdmin(); }
     catch (e) { fail(e); saveCookies.disabled = false; }
@@ -1914,7 +1949,7 @@ async function renderAdmin() {
       h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎟️' }),
         h('div', {}, h('h2', { text: t('codesTitle') }), h('div', { class: 'sub', text: t('codesSub') })))),
       h('div', { class: 'new-code' },
-        h('label', { class: 'field' }, h('span', { text: t('codeLabel') }), label),
+        h('label', { class: 'field' }, h('span', { text: t('codeFor') }), label),
         h('label', { class: 'field' }, h('span', { text: t('codeDuration') }), duration),
         createBtn),
       h('div', { id: 'code-reveal' }, reveal),
@@ -1964,6 +1999,9 @@ const chat = (() => {
 })();
 chat.pendingImage = null;
 chat.busy = false;
+/** Every open view of the chat (the side panel, the full page): an answer shows in the one on screen now, not in the one that asked. */
+const chatViews = new Set();
+const drawChat = () => { for (const v of chatViews) if (v.root.isConnected) v.draw(); else chatViews.delete(v); };
 const saveChat = () => {
   // Images stay in memory only; the stored history keeps text.
   sessionStorage.setItem('clipora.chat', JSON.stringify({ messages: chat.messages.slice(-30).map(({ image, ...m }) => ({ ...m, hadImage: !!image || m.hadImage })) }));
@@ -2008,7 +2046,7 @@ function chatView({ compact }) {
       await api('/api/support/reports', { method: 'POST', body: {
         message: userTurns.slice(-4).map((m) => m.content).filter(Boolean).join('\n— ') || t('screenshotOnly'),
         summary: msg.summary || null, image: lastUser.image || null, page: chat.page || location.hash || '#/' } });
-      msg.reported = true; saveChat(); draw();
+      msg.reported = true; saveChat(); drawChat();
       toast(`✓ ${t('reportSent')}`);
     } catch (e) { fail(e); btn.disabled = false; }
   };
@@ -2047,17 +2085,18 @@ function chatView({ compact }) {
     chat.messages.push(turn);
     input.value = ''; input.style.height = '';
     chat.pendingImage = null; drawPreview();
-    chat.busy = true; draw();
+    chat.busy = true; drawChat();
+    const talk = chat.messages; // "new chat" or signing out while waiting: the late answer is dropped
     try {
       const res = await api('/api/assistant', { method: 'POST', body: {
         messages: chat.messages.slice(-12).map((m) => ({ role: m.role, content: m.content || (m.image || m.hadImage ? t('screenshotOnly') : '…') })),
         image: turn.image, page: chat.page, locale: state.locale } });
-      chat.messages.push({ role: 'assistant', content: res.reply, report: res.report, summary: res.summary }); announce(res.reply);
+      talk.push({ role: 'assistant', content: res.reply, report: res.report, summary: res.summary }); announce(res.reply);
     } catch (e) {
       const k = 'err_' + e.message; const v = t(k);
-      chat.messages.push({ role: 'assistant', content: v === k ? t('assistantDown') : v, report: true, summary: `Assistant error: ${e.message}` });
+      talk.push({ role: 'assistant', content: v === k ? t('assistantDown') : v, report: true, summary: `Assistant error: ${e.message}` });
     } finally {
-      chat.busy = false; saveChat(); draw();
+      chat.busy = false; saveChat(); drawChat();
     }
   };
 
@@ -2076,7 +2115,7 @@ function chatView({ compact }) {
       !compact ? h('span') : h('div', { class: 'row' }, h('div', { class: 'teaser-icon sm', text: '✨' }),
         h('div', {}, h('b', { text: t('assistantName') }), h('div', { class: 'muted small' }, t('assistantOnline')))),
       h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'btn ghost sm', title: t('newChat'), text: `🧹 ${t('newChat')}`, onclick: () => { chat.messages = []; saveChat(); draw(); } }),
+        h('button', { type: 'button', class: 'btn ghost sm', title: t('newChat'), text: `🧹 ${t('newChat')}`, onclick: () => { chat.messages = []; saveChat(); drawChat(); } }),
         compact ? h('a', { class: 'icon-btn', href: '#/assistant', title: t('expand'), text: '⤢', onclick: () => closeAssistant() }) : null,
         compact ? h('button', { type: 'button', class: 'icon-btn', title: t('close'), text: '✕', onclick: () => closeAssistant() }) : null)),
     list,
@@ -2088,6 +2127,7 @@ function chatView({ compact }) {
       h('div', { class: 'chat-hint', text: t('assistantHint') })));
   drawPreview();
   draw();
+  chatViews.add({ root, draw });
   setTimeout(() => input.focus(), 50);
   return root;
 }
@@ -2140,6 +2180,7 @@ function renderSettings() {
   const lang = h('select', {}, Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: code === state.locale })));
   lang.addEventListener('change', () => { const sel = document.getElementById('locale-select'); sel.value = lang.value; sel.dispatchEvent(new Event('change')); });
 
+  const logoField = h('label', { class: 'field', hidden: !state.user.hasLogo }, h('span', { text: t('logoPlace') }), logo);
   const account = isCodeAccount(state.user) ? t('signedInWithCode') : state.user.email;
   show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('navSettings') }), h('p', { text: t('settingsSub') }))),
@@ -2158,7 +2199,7 @@ function renderSettings() {
         h('label', { class: 'check', for: 'dhikr-on', style: 'margin-top:16px' },
           h('input', { type: 'checkbox', id: 'dhikr-on', checked: dhikrOn(), onchange: (ev) => localStorage.setItem('clipora.dhikr', ev.target.checked ? 'on' : 'off') }),
           h('span', { text: t('dhikrToggle') }))),
-      logoCard(),
+      logoCard(() => { logoField.hidden = !state.user.hasLogo; logo.value = state.user.hasLogo ? 'tr' : 'off'; }),
       h('div', { class: 'card span-2' },
         h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '✂️' }),
           h('div', {}, h('h2', { text: t('clipDefaults') }), h('div', { class: 'sub', text: t('clipDefaultsSub') })))),
@@ -2170,7 +2211,7 @@ function renderSettings() {
           h('label', { class: 'field' }, h('span', { text: t('captionLanguage') }), capLang),
           h('label', { class: 'field' }, h('span', { text: t('framingLabel') }), framing),
           h('label', { class: 'field' }, h('span', { text: t('qualityLabel') }), quality),
-          state.user.hasLogo ? h('label', { class: 'field' }, h('span', { text: t('logoPlace') }), logo) : null,
+          logoField,
           capStyle.el),
         h('div', { class: 'stack', style: 'margin:16px 0; gap:10px' },
           h('label', { class: 'check', for: 'def-captions' }, captions, h('span', { text: t('captionsOn') })),
@@ -2179,7 +2220,7 @@ function renderSettings() {
         h('button', { class: 'btn', type: 'button', text: t('saveSettings'), onclick: () => {
           if (!numbersOk(minD, maxD, count)) return;
           const v = { minDuration: Number(minD.value), maxDuration: Number(maxD.value), targetCount: Number(count.value), aspectRatio: aspect.value, captions: captions.checked, captionLanguage: capLang.value, ...capStyle.value(), framing: framing.value, quality: quality.value, autoExport: autoExport.checked, tighten: tighten.checked, ...(state.user.hasLogo ? { logo: logo.value } : {}) };
-          localStorage.setItem('clipora.defaults', JSON.stringify(v)); toast(`✓ ${t('saved')}`);
+          localStorage.setItem(defaultsKey(), JSON.stringify(v)); toast(`✓ ${t('saved')}`);
         } }))));
 }
 
@@ -2266,7 +2307,7 @@ function reportList(reports, hasMore, who) {
   const card = (r) => h('div', { class: `card report ${r.status}` },
       h('div', { class: 'report-head' },
         h('div', { class: 'row' }, h('div', { class: 'avatar', text: who(r).charAt(0).toUpperCase() }),
-          h('div', {}, h('b', { text: who(r) }), h('div', { class: 'muted small', text: `${new Date(r.created_at).toLocaleString(state.locale)}${r.page ? ' · ' + r.page : ''}` }))),
+          h('div', {}, h('b', { text: who(r) }), h('div', { class: 'muted small', text: `${new Date(r.created_at).toLocaleString(state.locale)}${r.page ? ` · \u2066${r.page}\u2069` : ''}` }))),
         h('span', { class: `badge ${r.status === 'open' ? 'failed' : 'completed'}`, text: r.status === 'open' ? t('reportOpen') : t('reportResolved') })),
       h('div', { class: 'report-body' },
         h('div', { class: 'grow' },
@@ -2329,6 +2370,14 @@ function renderNotFound() {
   show(h('section', { class: 'card not-found' }, h('b', { class: 'ltr', 'aria-hidden': 'true', text: '404' }), h('h1', { text: t('nfTitle') }), h('p', { text: t('nfSub') }), h('a', { class: 'btn', href: '/', text: t('nfBack') })));
 }
 
+// Coming back to this tab: a project that was started, finished or deleted in another one is drawn again.
+document.addEventListener('visibilitychange', async () => {
+  const seen = state.seen;
+  if (document.hidden || !seen || location.hash !== `#/p/${seen.id}` || state.upload || document.querySelector('dialog[open]')) return;
+  const now = await api(`/api/projects/${seen.id}`).then((d) => d.project.status, (e) => (e.status === 404 ? 'gone' : null));
+  if (now && now !== seen.status && location.hash === `#/p/${seen.id}`) renderProject(seen.id).catch(fail);
+});
+
 async function showRoute() {
   clearTimeout(state.pollTimer);
   state.pollTimer = null;
@@ -2337,6 +2386,7 @@ async function showRoute() {
   setTitle();
   try {
     if (LOST) return renderNotFound();
+    if (!member() && /^#\/p\/[0-9a-f-]{36}$/i.test(location.hash)) { goAfter(location.hash); location.replace('#/login'); return; } // a project's own address: sign in, then straight to it
     if (!member()) return await (location.hash === '#/login' || location.hash === '#/owner' ? renderLogin(location.hash === '#/owner') : location.hash === '#/try' ? renderTry() : renderLanding());
     if (['#/login', '#/owner', '#/try'].includes(location.hash)) { location.hash = takeAfter() || '#/'; return; }
     if (state.user.access?.stopped) return renderTrialEnded();
@@ -2363,7 +2413,7 @@ async function showRoute() {
     if (hash === '#/new') { const el = document.querySelector('.new'); el?.scrollIntoView({ block: 'center' }); el?.querySelector('.dropzone').focus({ preventScroll: true }); }
     return;
   } catch (e) {
-    if (e.status === 401) { state.user = null; renderNav(); return renderLanding(); }
+    if (e.status === 401) { state.user = null; chat.messages = []; saveChat(); renderNav(); return renderLanding(); }
     if (e.status === 402) { state.user = (await api('/api/me').catch(() => ({ user: null }))).user; renderNav(); return state.user ? renderTrialEnded() : renderLanding(); }
     showOffline(route, e);
   }
@@ -2472,7 +2522,9 @@ const whoAmI = () => {
 async function boot(asked) {
   try { state.user = (await (asked ?? whoAmI()))?.user ?? null; } catch (e) { applyLocale(); return showOffline(boot, e); }
   if (!localStorage.getItem('clipora.locale') && state.user?.preferredLocale && state.user.preferredLocale !== state.locale) {
-    await loadWords(state.user.preferredLocale).then(() => { state.locale = state.user.preferredLocale; }, () => {});
+    // Someone who came in by the English page stays in English; the account starts as Arabic until told otherwise.
+    if (state.locale !== 'ar') { localStorage.setItem('clipora.locale', state.locale); if (member()) api('/api/me', { method: 'PATCH', body: { preferredLocale: state.locale } }).catch(() => {}); }
+    else await loadWords(state.user.preferredLocale).then(() => { state.locale = state.user.preferredLocale; }, () => {});
   }
   applyLocale();
   document.getElementById('locale-select').value = state.locale;
@@ -2487,9 +2539,9 @@ async function init() {
   if (!state.i18n.locales[state.locale]) await loadWords(state.locale = 'ar');
   const sel = document.getElementById('locale-select');
   // A phone has room for two letters in the closed box: the code comes first there, and the full name shows in the open list.
-  const narrow = matchMedia('(max-width: 480px)');
-  const fillLocales = () => { sel.replaceChildren(...Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: narrow.matches ? `${code.toUpperCase()} · ${c.label}` : c.label }))); sel.value = state.locale; };
-  fillLocales(); narrow.addEventListener('change', fillLocales);
+  const narrow = matchMedia('(max-width: 480px)'), tiny = matchMedia('(max-width: 379px)');
+  const fillLocales = () => { sel.replaceChildren(...Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: tiny.matches ? code.toUpperCase() : narrow.matches ? `${code.toUpperCase()} · ${c.label}` : c.label }))); sel.value = state.locale; };
+  fillLocales(); narrow.addEventListener('change', fillLocales); tiny.addEventListener('change', fillLocales);
   sel.addEventListener('change', async () => {
     try { await loadWords(sel.value); } catch (e) { sel.value = state.locale; return fail(e); }
     state.locale = sel.value;
@@ -2508,9 +2560,10 @@ async function init() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('skin-picker').hidden) { skinPicker(false); document.getElementById('skin-btn').focus(); } });
   document.getElementById('logout-btn').addEventListener('click', async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    state.user = null;
-    location.hash = '#/';
-    boot();
+    // The next person on this browser starts from nothing: no chat, no pasted link, no page left in memory.
+    try { for (const k of Object.keys(sessionStorage)) if (k.startsWith('clipora.')) sessionStorage.removeItem(k); } catch { /* storage is off: nothing was kept */ }
+    location.replace('/#/');
+    location.reload();
   });
   window.addEventListener('hashchange', () => {
     const up = state.upload;
