@@ -1068,7 +1068,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         `SELECT c.id, c.start_time, c.end_time, c.score, c.rationale, c.transcript, c.title, c.description, c.rank, c.score_breakdown, c.hook_text,
                 c.caption_hook, c.caption_body, c.caption_variant, c.caption_overrides,
                 COALESCE(json_agg(json_build_object('aspectRatio', a.aspect_ratio, 'resolution', a.resolution,
-                         'durationSeconds', a.duration_seconds, 'cover', a.cover_key IS NOT NULL,
+                         'durationSeconds', a.duration_seconds, 'cover', a.cover_key IS NOT NULL, 'notes', a.notes,
                          'stale', c.edited_at IS NOT NULL AND a.created_at < c.edited_at, 'subtitles', COALESCE(jsonb_array_length(a.captions), 0) > 0)) FILTER (WHERE a.id IS NOT NULL), '[]') AS renders
            FROM clip_candidates c LEFT JOIN rendered_assets a ON a.clip_id = c.id
           WHERE c.project_id = $1 GROUP BY c.id ORDER BY c.rank ASC NULLS LAST`,

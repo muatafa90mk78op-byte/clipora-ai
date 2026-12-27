@@ -23,6 +23,7 @@ import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File 
 import { CAPTION_FONTS, CAPTION_STYLES, buildAssSubtitles, buildCaptionCues, mapCue, withText, type CaptionCue } from './captions';
 import { planPro, PRO_COLOUR, PRO_VOICE, proAss, shotFilter, type ProDirector, type ProPlan } from './proMontage';
 import { planMontage, pushFilter, withSigns, type MontageDirector, type MontagePlan } from './montage';
+import { checkVideo, type VideoNote } from './videoCheck';
 import type { CaptionTranslator } from './captionTranslator';
 import { writeNotes, writeTranslation, type TranscriptWriter } from './transcriptWriter';
 import { transcribeMedia, type Transcriber } from './transcriber';
@@ -56,6 +57,8 @@ export interface WorkerDeps {
   montageDirector?: MontageDirector;
   /** Chooses the scenes of the professional montage; without it they are read from the words themselves. */
   proDirector?: ProDirector;
+  /** Looks at a finished reel before it is handed over (replaced in tests). */
+  checkVideo?: typeof checkVideo;
   /** Summary, chapters, quotes and translations of a whole transcript. */
   transcriptWriter?: TranscriptWriter;
   /** Returns the downloaded file, and what is known of who published it (older callers return the path only). */
@@ -604,6 +607,12 @@ async function renderClipAsset(
 
   const probe = await probeMediaFile(output);
   if (Math.abs(probe.durationSeconds - length) > 1.5) throw new Error('RENDER_DURATION_MISMATCH');
+  // Somebody has to look at the reel before its owner does. A check that cannot run never holds a good reel back.
+  const notes = await (deps.checkVideo ?? checkVideo)(output, probe.durationSeconds, { path: input, start, seconds: end - start }).catch((err): VideoNote[] => {
+    if ((err as Error).message === 'RENDER_BROKEN') throw err;
+    console.error(`reel check failed for clip ${clip.id}: ${(err as Error).message}`);
+    return [];
+  });
 
   const checksum = await sha256File(output);
   const key = `projects/${project.id}/clips/${clip.id}-${aspectRatio.replace(':', 'x')}.mp4`;
@@ -620,14 +629,14 @@ async function renderClipAsset(
   }
 
   await db.query(
-    `INSERT INTO rendered_assets (clip_id, storage_key, format, resolution, duration_seconds, checksum_sha256, aspect_ratio, cover_key, captions)
-     VALUES ($1, $2, 'mp4', $3, $4, $5, $6, $7, $8::jsonb)
+    `INSERT INTO rendered_assets (clip_id, storage_key, format, resolution, duration_seconds, checksum_sha256, aspect_ratio, cover_key, captions, notes)
+     VALUES ($1, $2, 'mp4', $3, $4, $5, $6, $7, $8::jsonb, $9)
      ON CONFLICT (clip_id, aspect_ratio) DO UPDATE
        SET storage_key = EXCLUDED.storage_key, resolution = EXCLUDED.resolution,
            duration_seconds = EXCLUDED.duration_seconds, checksum_sha256 = EXCLUDED.checksum_sha256,
-           cover_key = EXCLUDED.cover_key, captions = EXCLUDED.captions, created_at = NOW()`,
+           cover_key = EXCLUDED.cover_key, captions = EXCLUDED.captions, notes = EXCLUDED.notes, created_at = NOW()`,
     [clip.id, key, `${probe.width}x${probe.height}`, probe.durationSeconds.toFixed(2), checksum, aspectRatio, coverKey,
-     JSON.stringify(shown.map((c) => ({ start: Math.round(c.start * 1000) / 1000, end: Math.round(c.end * 1000) / 1000, text: c.text })))]
+     JSON.stringify(shown.map((c) => ({ start: Math.round(c.start * 1000) / 1000, end: Math.round(c.end * 1000) / 1000, text: c.text }))), notes]
   );
   await db.query(
     `INSERT INTO usage_ledger (user_id, project_id, idempotency_key, metric_type, quantity)

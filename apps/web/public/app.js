@@ -1555,6 +1555,7 @@ async function renderProject(id) {
           c.description ? h('p', { class: 'muted', dir: 'auto', text: c.description }) : null,
           c.transcript ? h('p', { dir: 'auto', text: c.transcript }) : null) : null,
         renderedFor(shown)?.stale && !busy ? h('p', { class: 'stale-note', text: t('edStale') }) : null,
+        !busy && renderedFor(shown)?.notes?.length ? h('ul', { class: 'reel-notes' }, renderedFor(shown).notes.map((n) => h('li', { text: t(`note_${n}`) }))) : null,
         h('div', { class: 'clip-actions' },
           shown ? h('a', { class: 'btn sm', href: downloadUrl(c, shown), text: `⬇ ${t('downloadReel')} ${shown}`, onclick: () => setTimeout(() => fetchFile(captionTxtUrl(c)), 700) }) : null,
           source && !busy ? h('button', { class: 'btn secondary sm', type: 'button', onclick: (ev) => openReelEditor(id, c, shown || mainAspect, ev.currentTarget) }, icon('pencil'), h('span', { text: t('edOpen') })) : null,

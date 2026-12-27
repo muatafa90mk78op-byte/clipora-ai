@@ -1236,6 +1236,7 @@ html:not([lang^="ar"]) .wm-ar { display: none; } html:not([lang^="ar"]) .wm-lati
 .ed-line { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; } .ed-line[hidden] { display: none; }
 .ed-time { min-height: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-variant-numeric: tabular-nums; cursor: pointer; } .ed-line.on .ed-time { color: var(--accent-text); font-weight: 700; } .ed-line.on input { border-color: var(--accent); }
 .ed-foot { display: flex; flex-wrap: wrap; gap: 12px; position: sticky; bottom: -24px; margin: 0 -24px -24px; padding: 14px 24px; background: var(--surface); border-top: 1px solid var(--line-2); }
+.reel-notes { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; color: var(--amber); font-size: .92rem; }
 .stale-note { margin: 0; color: var(--amber); font-size: .92rem; }
 .cap-preview[data-look=highlight] .lit { color: #ffd23f; } .cap-preview[data-look=highlight][data-color=black] .lit { color: #0a6c84; }
 .cap-preview[data-look=single] span span:not(.lit) { display: none; } .cap-preview[data-look=single] .lit { font-size: 1.35em; }
