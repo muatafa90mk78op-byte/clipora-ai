@@ -12,7 +12,7 @@ const untilNext = () => {
   return new Intl.NumberFormat(state.locale === 'ar' ? 'ar-u-nu-latn' : state.locale, { style: 'unit', unit, unitDisplay: 'long' }).format(n);
 };
 const withLimits = (text) => text.replace('{h}', untilNext).replace('{n}', state.user?.limits?.dailyProcessing ?? '').replace('{mb}', state.user?.limits?.maxUploadMb ?? state.trial?.maxUploadMb ?? '');
-const errorText = (code) => { const k = 'err_' + code; const v = t(k); return v === k ? t('err_INTERNAL_ERROR') : withLimits(v); }; // never a bare code
+const errorText = (code) => { const k = 'err_' + (/^(LLM_|TRANSCRIPTION_FAILED)/.test(code) ? 'AI_BUSY' : code); const v = t(k); return v === k ? t('err_INTERNAL_ERROR') : withLimits(v); }; // never a bare code
 
 // Line icons (24px grid, one stroke weight) used in place of emoji. Built with createElementNS: no innerHTML.
 const ICONS = {
@@ -121,6 +121,16 @@ const counted = (n, one, two, few, many) => (state.locale !== 'ar' ? String(n) :
 const daysText = (n) => counted(n, 'يوم', 'يومين', 'أيام', 'يوم');
 const retentionText = () => t('retentionNote').replace('{v}', daysText(state.user.limits?.keepVideoDays)).replace('{r}', daysText(state.user.limits?.keepReelDays));
 
+/** Says what is wrong right under the field, and keeps it there until the field changes. */
+function fieldError(input, msg) {
+  const host = input.closest('label') ?? input;
+  let note = host.nextElementSibling;
+  if (!note?.classList.contains('field-error')) host.after(note = h('p', { class: 'field-error', role: 'alert' }));
+  note.textContent = msg;
+  input.addEventListener('input', () => note.remove(), { once: true });
+  flagEmpty(input);
+}
+
 /** The ownership box was not ticked: say so beside it and bring it into view. */
 function askRights(box) {
   const label = box.closest('label');
@@ -137,11 +147,10 @@ function askRights(box) {
 function numbersOk(minD, maxD, count) {
   for (const [el, key] of [[minD, 'minDuration'], [maxD, 'maxDuration'], [count, 'targetCount']]) {
     if (el.value !== '' && el.validity.valid) continue;
-    toast(t('badNumber').replace('{field}', t(key)).replace('{min}', el.min).replace('{max}', el.max), true);
-    flagEmpty(el); return false;
+    fieldError(el, t('badNumber').replace('{field}', t(key)).replace('{min}', el.min).replace('{max}', el.max)); return false;
   }
   if (Number(minD.value) < Number(maxD.value)) return true;
-  toast(t('badRange'), true); flagEmpty(minD); return false;
+  fieldError(minD, t('badRange')); return false;
 }
 
 const MEDIA_SITES = /^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be|(www\.)?instagram\.com|(www\.|m\.)?facebook\.com|fb\.watch|drive\.google\.com|(www\.)?dropbox\.com)\//i;
@@ -154,7 +163,7 @@ function cleanLink(text) {
 function readLink(input) {
   const url = cleanLink(input.value);
   const wrong = !url ? 'txNeedSource' : !/^https:\/\//.test(url) ? 'err_MALFORMED_URL' : url.length > 2048 ? 'err_INVALID_URL_LENGTH' : !MEDIA_SITES.test(url) ? 'err_UNSUPPORTED_PROVIDER' : null;
-  if (wrong) { toast(t(wrong), true); flagEmpty(input); return null; }
+  if (wrong) { fieldError(input, t(wrong)); return null; }
   input.value = url;
   return url;
 }
@@ -265,11 +274,11 @@ function uploadForm(path, body, onProgress, drop) {
 
 function toast(msg, isError = false) {
   const el = document.getElementById('toast');
-  setText(el, msg);
   el.classList.toggle('error', isError);
-  el.hidden = false;
+  el.hidden = false; // shown first: screen readers skip words written into something hidden
+  setText(el, msg);
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (el.hidden = true), 4500);
+  toast.timer = setTimeout(() => (el.hidden = true), isError ? 9000 : 4500);
 }
 const fail = (e) => { const k = 'err_' + e.message; const v = t(k); if (!state.i18n) return toast(state.locale === 'ar' ? 'ما قدرنا نحمّل الصفحة. استنى دقيقة وحدّثها.' : 'The page could not load. Wait a minute and refresh.', true); if (v === k) console.warn(e.message); toast(errorText(e.message), e.message !== 'UPLOAD_STOPPED'); };
 
@@ -281,6 +290,9 @@ function applyLocale() {
   const ar = state.locale === 'ar';
   document.querySelector('.footer-link[data-i18n=guideLink]')?.setAttribute('href', `/${ar ? 'ar' : 'en'}/strong-hook`);
   document.querySelector('.footer-link[data-i18n=privacyLink]')?.setAttribute('href', ar ? '/privacy' : '/privacy#en');
+  document.querySelectorAll('[data-guide]').forEach((a) => { a.href = `/${ar ? 'ar' : 'en'}/${a.dataset.guide}`; });
+  const other = document.querySelector('[data-other-lang]');
+  other.href = ar ? '/en' : '/'; other.textContent = ar ? 'English' : 'العربية'; other.lang = other.hreflang = ar ? 'en' : 'ar';
   document.getElementById('locale-select').setAttribute('aria-label', t('interfaceLanguage'));
   skinPicker();
 }
@@ -567,7 +579,7 @@ const SPOT_HALF = 9;
 /** The first page's one idea: the whole talk is a strip across the screen, a red line reads it, and the reels stand on the parts it picked. */
 function sampleTalk() {
   const lines = t('lpTalk').split('|'), picks = lines.filter((l) => l.startsWith('*')).map((l) => l.slice(1));
-  const why = h('p', { role: 'status' }), score = h('b', { class: 'ltr' }), reels = [], said = [], marks = [];
+  const why = h('p', { 'aria-live': 'off' }), score = h('b', { class: 'ltr' }), reels = [], said = [], marks = [];
   let now = -1;
   const choose = (n) => {
     if (n === now) return;
@@ -590,10 +602,10 @@ function sampleTalk() {
     h('div', { class: 'tl-film', 'aria-hidden': 'true', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, marks),
     draw(`<svg class="tl-wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="${bars}"/></svg>`),
     h('span', { class: 'tl-line', 'aria-hidden': 'true' }), line);
-  // The line walks by itself until someone takes it, and only while it is on screen.
+  // The line walks through once by itself, only while it is on screen, and stops when someone takes it.
   let free = !CALM.matches, seen = false, last = 0, pos = SPOTS[0], frame = 0;
-  const hold = () => { free = false; cancelAnimationFrame(frame); };
-  const walk = (time) => { if (!free || !seen || !strip.isConnected) return; if (last) { pos = (pos + Math.min(60, time - last) * .0055) % 100; at(pos); } last = time; frame = requestAnimationFrame(walk); };
+  const hold = () => { free = false; cancelAnimationFrame(frame); why.setAttribute('aria-live', 'polite'); };
+  const walk = (time) => { if (!free || !seen || !strip.isConnected) return; if (last) { pos += Math.min(60, time - last) * .0055; if (pos >= 100) { free = false; return at(SPOTS[0]); } at(pos); } last = time; frame = requestAnimationFrame(walk); };
   if (free && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => { seen = e.isIntersecting; last = 0; cancelAnimationFrame(frame); if (seen) frame = requestAnimationFrame(walk); }).observe(strip);
   let k = 0;
   const speech = h('p', { class: 'lx-speech' }, lines.flatMap((l) => {
@@ -621,15 +633,19 @@ async function renderLanding() {
       h('div', { class: 'lx-said' }, h('h2', { text: t('lpTalkTitle') }), talk.speech, h('p', { class: 'lx-hint', text: t('lpHint') })), talk.why,
       h('ol', { class: 'lx-steps', 'aria-label': t('howItWorks') }, [1, 2, 3].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true', text: String(n) }), h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) })))))),
     h('section', { class: 'lx-in lx-mo', id: 'montage' }, montageShot(), h('div', {}, h('h2', { text: t('moLand') }), h('p', { class: 'lx-lead', text: t('moSub') }),
-      h('ul', {}, ['mo1', 'mo2', 'mo3', 'mo4'].map((k) => h('li', { text: t(k) }))), h('a', { class: 'btn lg secondary', href: '#/login', text: t('moGo') }))),
+      h('ul', {}, ['mo1', 'mo2', 'mo3', 'mo4'].map((k) => h('li', { text: t(k) }))), h('a', { class: 'btn lg secondary', href: '#/login', text: t('moGo'), onclick: () => goAfter('#/montage') }))),
     h('section', { class: 'lx-in', id: 'watch' }, explainerVideo(), h('p', { class: 'lx-facts', text: t('lpFacts') })),
     priceList(),
     h('section', { class: 'lx-in lx-faq', id: 'questions' }, h('h2', { text: t('faqTitle') }),
-      h('div', {}, ['faq8', 'faq7', 'faq1', 'faq2', 'faq3', 'faq4'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
+      h('div', {}, ['faq8', 'faq7', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
     h('section', { class: 'lx-in lx-end' }, h('div', {}, h('h2', { text: t('lpEnd') }), h('p', { class: 'lx-lead', text: t('lpEndSub') }), heroTry()), signin)));
 }
 
 // ---- Trying the site without signing in: one real video, up to two reels ----
+/** Where to go once signed in, in this tab only. */
+function goAfter(hash) { try { sessionStorage.setItem('clipora.after', hash); } catch { /* storage is off: home it is */ } }
+function takeAfter() { try { const to = sessionStorage.getItem('clipora.after'); sessionStorage.removeItem('clipora.after'); return to; } catch { return null; } }
+
 async function loadTrial() { state.trial = await api('/api/try'); }
 const trialText = (k) => t(k).replace('{m}', state.trial?.minutes).replace('{r}', counted(state.trial?.reels, 'ريل', 'ريلين', 'ريلز', 'ريل')).replace('{h}', state.trial?.hours);
 
@@ -646,7 +662,7 @@ async function renderTry() {
 
   const save = h('aside', { class: 'try-save' },
     h('div', {}, h('h2', { text: t('trySave') }), h('p', { text: t('trySaveSub') })),
-    h('a', { class: 'btn lg glow', href: '#/login', text: t('trySaveBtn') }));
+    h('a', { class: 'btn lg glow', href: '#/login', text: t('trySaveBtn'), onclick: () => id && goAfter(`#/p/${id}`) }));
   const head = (title, sub) => h('header', { class: 'try-head' }, h('h1', { text: title }), h('p', { class: 'lead', text: sub }));
   let body;
   if (busy && !reels.some((c) => c.renders.length)) {
@@ -660,8 +676,8 @@ async function renderTry() {
         return h('article', { class: 'try-reel' },
           h('div', { class: 'reel-media r-9x16' }, r ? h('video', { src: url(c, r.aspectRatio, '&inline=1'), controls: true, playsinline: true, preload: 'metadata', poster: r.cover ? coverUrl(id, c.id, r.aspectRatio) : null })
             : h('div', { class: 'ph-state' }, h('span', { class: 'spinner' }), h('span', { text: t('reelPreparing') }))),
-          h('div', { class: 'try-info' }, scoreRing(c.score), h('h2', { text: c.hook_text || c.title || '' }),
-            c.rationale ? h('p', { class: 'muted', text: c.rationale }) : null,
+          h('div', { class: 'try-info' }, scoreRing(c.score), h('h2', { dir: 'auto', text: c.hook_text || c.title || '' }),
+            c.rationale ? h('p', { class: 'muted', dir: 'auto', text: c.rationale }) : null,
             c.score_breakdown ? scoreBars(c.score_breakdown) : null,
             r ? h('a', { class: 'btn', href: url(c, r.aspectRatio, ''), text: `⬇ ${t('downloadReel')}` }) : null));
       })), save];
@@ -706,7 +722,7 @@ function tryForm(source, refused) {
   drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('drag'); take(ev.dataTransfer.files[0]); });
   link.addEventListener('input', () => { if (link.value) { picked = null; file.value = ''; drop.classList.remove('picked'); hint.textContent = t('txDropHint'); } });
   if (state.tryFile) { take(state.tryFile); state.tryFile = null; } // picked on the first page
-  const note = h('p', { class: 'try-note', role: 'status', text: trialText('tryNote') });
+  const note = h('p', { class: 'try-note', text: trialText('tryNote') });
   const go = h('button', { class: 'btn lg glow', type: 'submit', text: t('tryGo') });
   return h('form', { class: 'try-pane', novalidate: true, onsubmit: async (ev) => {
     ev.preventDefault();
@@ -971,7 +987,7 @@ function usageCard(ready, total) {
   const [title, used, of, note] = state.user.isOwner || (l.monthlyMinutes == null && l.dailyProcessing == null) ? [t('useReels'), ready, total, t('useReady')]
     : l.monthlyMinutes != null ? [t('useHours'), l.minutesUsed / 60, l.monthlyMinutes / 60, t('monthLeft').replace('{m}', String(Math.max(0, l.monthlyMinutes - l.minutesUsed)))]
     : [t('useToday'), l.usedToday, l.dailyProcessing, allowance()?.querySelector('span')?.textContent ?? ''];
-  return h('section', { class: 'card use' }, cardHead(title, '#/plans', t('navPlans')), gauge(of ? used / of : 0, one(used), t('ofN').replace('{n}', one(of))), h('p', { class: 'use-note', text: note }));
+  return h('section', { class: `card use${state.user.isOwner ? ' own' : ''}` }, cardHead(title, '#/plans', t('navPlans')), gauge(of ? used / of : 0, one(used), t('ofN').replace('{n}', one(of))), h('p', { class: 'use-note', text: note }));
 }
 
 /** The last seven days: how many projects moved on each. */
@@ -1039,13 +1055,13 @@ async function renderAllClips() {
       shown
         ? h('div', { class: `reel-media ${ratioClass}` }, h('video', { src: url(c, shown, true), controls: true, preload: 'metadata', playsinline: true,
             poster: c.renders.find((r) => r.aspectRatio === shown)?.cover ? coverUrl(c.project_id, c.id, shown) : null }))
-        : h('div', { class: `reel-media placeholder ${ratioClass}` }, h('div', { class: 'ph-hook', text: c.hook_text || c.title || '' }),
+        : h('div', { class: `reel-media placeholder ${ratioClass}` }, h('div', { class: 'ph-hook', dir: 'auto', text: c.hook_text || c.title || '' }),
             h('div', { class: 'ph-state' }, h('span', { text: t('reelNotExported') }))),
       h('div', { class: 'reel-info' },
         h('div', { class: 'reel-top' },
           h('div', { class: 'grow' },
-            c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}` }), h('b', { text: c.hook_text })) : null,
-            h('h3', { text: c.title || '' }),
+            c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}` }), h('b', { dir: 'auto', text: c.hook_text })) : null,
+            h('h3', { dir: 'auto', text: c.title || '' }),
             h('div', { class: 'chips' },
               h('a', { class: 'chip', href: `#/p/${c.project_id}`, text: `📁 ${c.project_title}` }),
               h('span', { class: 'chip', text: `${durationSec} ${t('seconds')}` }))),
@@ -1226,7 +1242,7 @@ async function renderProject(id) {
   const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://drive.google.com/file/…', value: source?.source_url || '' });
   const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
   const fileLabel = h('small', { text: t('dropHint') });
-  const drop = h('div', { class: 'dropzone', tabindex: '0', onclick: () => fileInput.click() },
+  const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => fileInput.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fileInput.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
     h('strong', { class: 'drop-idle', text: t('dropTitle') }), h('strong', { class: 'drop-now', text: t('dropRelease') }), fileLabel,
     h('div', { class: 'drop-bar', 'aria-hidden': 'true' }, h('b')));
@@ -1242,7 +1258,7 @@ async function renderProject(id) {
   const filePane = h('div', { class: 'stack' }, drop, fileInput, h('small', { class: 'faint', text: `${t('fastTip')} ${t('keepTip')}` }));
   const tabLink = h('button', { type: 'button', text: `🔗 ${t('tabLink')}` });
   const tabFile = h('button', { type: 'button', text: `⬆ ${t('tabFile')}` });
-  const setMode = (m) => { mode = m; tabLink.className = m === 'link' ? 'on' : ''; tabFile.className = m === 'file' ? 'on' : ''; linkPane.hidden = m !== 'link'; filePane.hidden = m !== 'file'; };
+  const setMode = (m) => { mode = m; tabLink.className = m === 'link' ? 'on' : ''; tabFile.className = m === 'file' ? 'on' : ''; tabLink.setAttribute('aria-pressed', String(m === 'link')); tabFile.setAttribute('aria-pressed', String(m === 'file')); linkPane.hidden = m !== 'link'; filePane.hidden = m !== 'file'; };
   tabLink.onclick = () => setMode('link'); tabFile.onclick = () => setMode('file');
   setMode(mode);
   if (state.incoming?.id === id) { // the file or link given on the home page
@@ -1372,7 +1388,7 @@ async function renderProject(id) {
     const box = h('pre', { class: 'caption-preview small' });
     box.textContent = displayCaption(text); // plain text: a caption may start with an emoji
     const issues = h('div', { class: 'stack cap-issues' }, issueLines(c.caption_issues?.[p]));
-    const editor = h('textarea', { dir: 'auto', rows: '7', class: 'prose', hidden: true });
+    const editor = h('textarea', { dir: 'auto', rows: '7', class: 'prose', hidden: true, 'aria-label': t('captionReady') });
     const badge = h('span', { class: 'chip', text: t('capEditedBadge'), hidden: !c.caption_edited?.[p] });
     const show = (next, iss, edited) => { text = next; box.textContent = displayCaption(next); c.captions[p] = next; issues.replaceChildren(...issueLines(iss)); badge.hidden = !edited; };
     const editBtn = h('button', { class: 'btn ghost sm', type: 'button', text: `✏ ${t('capEdit')}` });
@@ -1424,7 +1440,7 @@ async function renderProject(id) {
           h('video', { src: previewUrl(c, shown), controls: true, preload: 'metadata', playsinline: true,
             poster: renderedFor(shown)?.cover ? coverUrl(id, c.id, shown) : null }))
       : h('div', { class: `reel-media placeholder ${ratioClass}` },
-          h('div', { class: 'ph-hook', text: c.hook_text || c.title || '' }),
+          h('div', { class: 'ph-hook', dir: 'auto', text: c.hook_text || c.title || '' }),
           h('div', { class: 'ph-state' }, exporting ? h('span', { class: 'spinner' }) : null, h('span', { text: exporting ? t('reelPreparing') : t('reelNotExported') })));
 
     const pick = h('select', { class: 'compact', 'aria-label': t('aspectRatio') }, ASPECTS.map((a) => h('option', { value: a, text: a, selected: mainAspect === a })));
@@ -1446,17 +1462,17 @@ async function renderProject(id) {
         h('div', { class: 'reel-top' },
           montage ? null : h('div', { class: 'rank', text: `#${c.rank}` }),
           h('div', { class: 'grow' },
-            c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}${c.score_breakdown?.hook ? ` ${Math.round(c.score_breakdown.hook)}` : ''}` }), h('b', { text: c.hook_text })) : null,
-            h('h3', { text: c.title || '' }),
-            h('div', { class: 'chips' },
+            c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}${c.score_breakdown?.hook ? ` ${Math.round(c.score_breakdown.hook)}` : ''}` }), h('b', { dir: 'auto', text: c.hook_text })) : null,
+            h('h3', { dir: 'auto', text: c.title || '' }),
+            montage ? null : h('div', { class: 'chips' },
               h('span', { class: 'chip ltr', text: `⏱ ${fmtTime(c.start_time)} – ${fmtTime(c.end_time)}` }),
               h('span', { class: 'chip', text: `${durationSec} ${t('seconds')}` }))),
           montage ? null : scoreRing(c.score)),
         c.score_breakdown ? scoreBars(c.score_breakdown) : null,
-        c.rationale ? h('div', { class: 'why' }, h('b', { text: `💡 ${t('why')} ` }), c.rationale) : null,
+        c.rationale ? h('div', { class: 'why' }, h('b', { text: `💡 ${t('why')} ` }), h('bdi', { text: c.rationale })) : null,
         c.description || c.transcript ? h('details', {}, h('summary', { text: t('showTranscript') }),
-          c.description ? h('p', { class: 'muted', text: c.description }) : null,
-          c.transcript ? h('p', { text: c.transcript }) : null) : null,
+          c.description ? h('p', { class: 'muted', dir: 'auto', text: c.description }) : null,
+          c.transcript ? h('p', { dir: 'auto', text: c.transcript }) : null) : null,
         renderedFor(shown)?.stale && !busy ? h('p', { class: 'stale-note', text: t('edStale') }) : null,
         h('div', { class: 'clip-actions' },
           shown ? h('a', { class: 'btn sm', href: downloadUrl(c, shown), text: `⬇ ${t('downloadReel')} ${shown}`, onclick: () => setTimeout(() => fetchFile(captionTxtUrl(c)), 700) }) : null,
@@ -1513,7 +1529,12 @@ async function renderProject(id) {
   const watching = [...$app.querySelectorAll('video')].some((v) => !v.paused);
   if (!((typing || watching) && state.pollTimer)) {
     const first = source && project.status !== 'draft' ? [clipsSection, setupCard] : [setupCard, clipsSection];
-    show(h('div', { class: 'project-center' }, header, ...first));
+    // The page redraws itself while work runs: what was opened stays open, and the keyboard stays where it was.
+    const again = $app.firstElementChild?.dataset.id === id, stops = 'a[href],button,input,select,textarea,summary,[tabindex]';
+    const open = again ? [...$app.querySelectorAll('details')].map((d) => d.open) : [], at = again ? [...$app.querySelectorAll(stops)].indexOf(document.activeElement) : -1;
+    show(h('div', { class: 'project-center', 'data-id': id }, header, ...first));
+    $app.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
+    if (at >= 0) $app.querySelectorAll(stops)[at]?.focus({ preventScroll: true });
   }
 
   clearTimeout(state.pollTimer);
@@ -1533,7 +1554,7 @@ async function renderMontage() {
   const take = async (f) => {
     if (!f) return;
     const long = await videoSeconds(f) > MONTAGE_SECONDS;
-    if (long) return toast(errorText('MONTAGE_TOO_LONG'), true);
+    if (long) { picked = null; file.value = ''; drop.classList.remove('picked'); hint.textContent = t('moDropHint'); return toast(errorText('MONTAGE_TOO_LONG'), true); }
     picked = f; hint.textContent = `${f.name} · ${(f.size / 1048576).toFixed(0)} MB`; drop.classList.add('picked'); link.value = '';
   };
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => file.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); file.click(); } } },
@@ -1554,7 +1575,7 @@ async function renderMontage() {
     const max = state.user?.limits?.maxUploadMb;
     if (picked && max && picked.size > max * 1048576) return toast(errorText('FILE_TOO_LARGE'), true);
     go.disabled = true;
-    let id = null;
+    let id = null, sent = false;
     try {
       const title = (picked ? picked.name.replace(/\.[^.]+$/, '') : `${t('navMontage')} ${fmtDate(Date.now())}`).slice(0, 200) || t('navMontage');
       id = await createProject(title, { purpose: 'montage', aspectRatio: shape.value, captions: true, captionStyle: 'highlight' });
@@ -1562,13 +1583,16 @@ async function renderMontage() {
         const fd = new FormData();
         fd.append('rightsConfirmed', 'true'); // must precede the file part
         fd.append('file', picked);
-        drop.classList.add('sending');
+        drop.classList.add('sending'); drop.scrollIntoView({ block: 'center' }); announce(t('uploading'));
         await uploadForm(`/api/projects/${id}/source/upload`, fd, (f, left) => { drop.style.setProperty('--p', `${Math.round(f * 100)}%`); hint.textContent = uploadText(f, left); }, drop);
       } else await api(`/api/projects/${id}/source/url`, { method: 'POST', body: { url, rightsConfirmed: true } });
+      sent = true;
       await api(`/api/projects/${id}/process`, { method: 'POST', headers: { 'Idempotency-Key': `process-${crypto.randomUUID()}` } });
       location.hash = `#/p/${id}`;
     } catch (e) {
-      fail(e); go.disabled = false; drop.classList.remove('sending');
+      fail(e);
+      if (sent) { location.hash = `#/p/${id}`; return; } // the video is there: it starts from its own page, with no second upload
+      go.disabled = false; drop.classList.remove('sending');
       if (picked) take(picked);
       if (id) api(`/api/projects/${id}`, { method: 'DELETE' }).catch(() => {}); // nothing started: leave no empty project behind
     }
@@ -1598,7 +1622,7 @@ async function openReelEditor(projectId, clip, aspect, opener) {
   let data;
   try { data = await api(`/api/projects/${projectId}/clips/${clip.id}/editor`); } catch (e) { fail(e); return; } finally { if (opener) opener.disabled = false; }
   if (!data.sourceAvailable) return toast(t('err_SOURCE_EXPIRED'), true);
-  const lo = data.windowStart, hi = data.windowEnd;
+  const lo = data.windowStart, hi = data.windowEnd, least = Math.min(3, hi - lo);
   let { start, end } = data;
   const cues = data.cues.map((c) => ({ ...c }));
   let textChanged = data.edited, dirty = false;
@@ -1626,7 +1650,7 @@ async function openReelEditor(projectId, clip, aspect, opener) {
   const list = h('div', { class: 'ed-lines' });
   const rows = cues.map((c) => {
     const input = h('input', { type: 'text', dir: 'auto', value: c.text, maxlength: '300', 'aria-label': `${t('edLines')} ${clock(c.start)}`,
-      oninput: () => { c.text = input.value; textChanged = dirty = true; tick(); }, onfocus: () => { if (video.paused) video.currentTime = Math.max(start, c.start + 0.01); } });
+      oninput: () => { c.text = input.value; delete c.raw; textChanged = dirty = true; tick(); }, onfocus: () => { if (video.paused) video.currentTime = Math.max(start, c.start + 0.01); } });
     const row = h('div', { class: 'ed-line' }, h('button', { class: 'ed-time ltr', type: 'button', text: clock(c.start), 'aria-label': `${t('edPlay')} ${clock(c.start)}`, onclick: () => { video.currentTime = Math.max(start, c.start); video.play().catch(() => {}); } }), input);
     list.append(row);
     return { c, row };
@@ -1648,8 +1672,8 @@ async function openReelEditor(projectId, clip, aspect, opener) {
   };
   const move = (side, value) => {
     dirty = true;
-    if (side === 'start') { start = Math.round(Math.min(end - 3, Math.max(lo, value)) * 100) / 100; video.currentTime = start; }
-    else { end = Math.round(Math.max(start + 3, Math.min(hi, value)) * 100) / 100; video.currentTime = Math.max(start, end - 1.5); }
+    if (side === 'start') { start = Math.round(Math.max(lo, Math.min(end - least, value)) * 100) / 100; video.currentTime = start; }
+    else { end = Math.round(Math.min(hi, Math.max(start + least, value)) * 100) / 100; video.currentTime = Math.max(start, end - 1.5); }
     paint();
   };
   startIn.addEventListener('input', () => move('start', Number(startIn.value)));
@@ -1882,10 +1906,10 @@ async function renderAdmin() {
 
   show(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('adminPanel') }), h('p', { text: t('adminSub') }))),
-    extCard,
     ov ? h('div', { class: 'kpis four' },
       [['👥', ov.users, 'ovUsers'], ['🎟️', ov.active_codes, 'ovCodes'], ['⏳', ov.active_jobs, 'kpiBusy'], ['⚠️', ov.failed_24h, 'ovFailed'], ['📨', ov.open_reports, 'ovReports']].map(([i, n, k]) =>
         h(k === 'ovReports' ? 'a' : 'div', { class: 'kpi', href: k === 'ovReports' ? '#/admin/reports' : null }, h('div', { class: 'section-icon', text: i }), h('div', {}, h('b', { text: n }), h('span', { text: t(k) }))))) : null,
+    extCard,
     h('div', { class: 'card' },
       h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎟️' }),
         h('div', {}, h('h2', { text: t('codesTitle') }), h('div', { class: 'sub', text: t('codesSub') })))),
@@ -1972,7 +1996,7 @@ function chatView({ compact }) {
   const drawPreview = () => {
     preview.replaceChildren(...(chat.pendingImage ? [h('div', { class: 'chat-thumb' },
       h('img', { src: chat.pendingImage, alt: '' }),
-      h('button', { type: 'button', class: 'icon-btn sm', text: '✕', onclick: () => { chat.pendingImage = null; drawPreview(); } }))] : []));
+      h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': t('close'), text: '✕', onclick: () => { chat.pendingImage = null; drawPreview(); } }))] : []));
   };
 
   const report = async (msg, btn) => {
@@ -2207,7 +2231,7 @@ function renderPlans() {
   };
   const ended = state.user.access?.ended;
   show(
-    h('div', { class: 'page-head center' }, h('div', {}, h('h1', { text: ended ? t('freeNowTitle') : t('plansTitle') }), h('p', { text: ended ? t('freeNowBody') : t('plansSub') }))),
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: ended ? t('freeNowTitle') : t('plansTitle') }), h('p', { text: ended ? t('freeNowBody') : t('plansSub') }))),
     allowance() ? h('div', { class: 'row center' }, allowance()) : null,
     h('div', { class: 'plans' },
       plan('pro', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5']),
@@ -2314,7 +2338,7 @@ async function showRoute() {
   try {
     if (LOST) return renderNotFound();
     if (!member()) return await (location.hash === '#/login' || location.hash === '#/owner' ? renderLogin(location.hash === '#/owner') : location.hash === '#/try' ? renderTry() : renderLanding());
-    if (['#/login', '#/owner', '#/try'].includes(location.hash)) { location.hash = '#/'; return; }
+    if (['#/login', '#/owner', '#/try'].includes(location.hash)) { location.hash = takeAfter() || '#/'; return; }
     if (state.user.access?.stopped) return renderTrialEnded();
     if (state.user.access?.ended && state.user.access.feedbackDue) return renderTrialSurvey();
     // Until they've answered, check again on each page: the survey becomes due after a few finished videos.

@@ -10,7 +10,16 @@ export function zipStream(entries: AsyncIterable<{ name: string; data: Readable 
   (async () => {
     const central: Buffer[] = [];
     let offset = 0;
-    const write = (b: Buffer) => { offset += b.length; return out.write(b) ? Promise.resolve() : new Promise<void>((r) => out.once('drain', () => r())); };
+    const write = async (b: Buffer) => {
+      offset += b.length;
+      if (out.destroyed) throw new Error('ZIP_STOPPED');
+      if (out.write(b)) return;
+      // The person may stop the download while we wait: then nothing drains any more.
+      await new Promise<void>((resolve, reject) => {
+        const done = () => { out.off('close', gone); resolve(); }, gone = () => { out.off('drain', done); reject(new Error('ZIP_STOPPED')); };
+        out.once('drain', done); out.once('close', gone);
+      });
+    };
     const dos = dosTime(new Date());
     for await (const entry of entries) {
       const name = Buffer.from(entry.name, 'utf8');

@@ -18,6 +18,8 @@ export interface ProbeResult {
   durationSeconds: number;
   width: number;
   height: number;
+  /** The largest picture inside the file, in dots: a file can hold several, and any of them may be the one that is opened. */
+  dots: number;
   hasAudio: boolean;
   videoCodec: string;
 }
@@ -44,6 +46,7 @@ export async function probeMediaFile(filePath: string, audioOk = false): Promise
     durationSeconds: duration,
     width: Number(videoStream?.width ?? 0),
     height: Number(videoStream?.height ?? 0),
+    dots: Math.max(0, ...streams.filter((s) => s.codec_type === 'video').map((s) => Number(s.width ?? 0) * Number(s.height ?? 0))),
     hasAudio: Boolean(audioStream),
     videoCodec: String(videoStream?.codec_name ?? 'unknown'),
   };

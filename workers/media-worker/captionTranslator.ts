@@ -67,6 +67,9 @@ export function acceptCorrections(original: string[], corrected: string[]): stri
 
 const OutputSchema = z.object({ lines: z.array(z.string()) });
 
+/** Caption lines in one request. */
+const MOST_LINES = 60;
+
 /** Translates caption lines with Groq's OpenAI-compatible chat endpoint (free tier). */
 export class GroqCaptionTranslator implements CaptionTranslator {
   constructor(private readonly opts: { apiKey?: string; model?: string; baseUrl?: string; retryDelayScale?: number } = {}) {}
@@ -107,6 +110,12 @@ export class GroqCaptionTranslator implements CaptionTranslator {
   }
 
   private async request(lines: string[], task: string, temperature: number, reasoningEffort?: 'low' | 'medium' | 'high'): Promise<string[]> {
+    // A long montage has more lines than one answer can hold.
+    if (lines.length > MOST_LINES) {
+      const out: string[] = [];
+      for (let i = 0; i < lines.length; i += MOST_LINES) out.push(...(await this.request(lines.slice(i, i + MOST_LINES), task, temperature, reasoningEffort)));
+      return out;
+    }
     const parsed = await groqJsonChat({
       apiKey: this.opts.apiKey,
       baseUrl: this.opts.baseUrl,

@@ -90,12 +90,12 @@ async function clean(deps: CleanupDeps): Promise<CleanupReport> {
   const report: CleanupReport = { tempDirs: 0, sources: 0, renders: 0, deletedProjects: 0, sessions: 0 };
   report.tempDirs = await cleanTempDirs(deps.tmpRoot);
 
-  // Original videos past their time (projects not being processed right now).
+  // Original videos past their time, counted from the upload: touching the project does not keep them (projects not being processed right now).
   const sources = await db.query(
     `SELECT s.project_id, s.storage_key, s.audio_storage_key
        FROM source_media s JOIN projects p ON p.id = s.project_id
       WHERE s.storage_key IS NOT NULL AND p.status NOT IN ${IN_FLIGHT}
-        AND GREATEST(s.created_at, p.updated_at) < NOW() - make_interval(days => $1)
+        AND COALESCE(s.rights_confirmed_at, s.created_at) < NOW() - make_interval(days => $1)
       LIMIT ${BATCH}`,
     [deps.sourceRetentionDays]
   );

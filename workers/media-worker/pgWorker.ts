@@ -32,8 +32,15 @@ export async function claimNextJob(db: Queryable): Promise<(MediaJobData & { att
   };
 }
 
-/** Jobs left 'running' by a crashed process go back to the queue. */
+/** Jobs left 'running' by a crashed process go back to the queue, unless they have had their attempts: the job itself may be what stops the server. */
 export async function requeueStaleJobs(db: Queryable): Promise<void> {
+  await db.query(
+    `WITH dead AS (
+       UPDATE analysis_jobs SET status = 'failed', error_code = 'INTERNAL_ERROR', updated_at = NOW()
+        WHERE status = 'running' AND attempts >= ${MAX_ATTEMPTS} AND updated_at < NOW() - make_interval(mins => ${STALE_AFTER_MINUTES})
+        RETURNING project_id)
+     UPDATE projects SET status = 'failed', updated_at = NOW() WHERE id IN (SELECT project_id FROM dead) AND deleted_at IS NULL`
+  );
   await db.query(
     `UPDATE analysis_jobs SET status = 'queued', run_after = NOW()
       WHERE status = 'running' AND updated_at < NOW() - make_interval(mins => ${STALE_AFTER_MINUTES})`

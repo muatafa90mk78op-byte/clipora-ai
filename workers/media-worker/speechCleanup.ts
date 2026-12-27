@@ -36,6 +36,19 @@ export function parsePauses(log: string): Cut[] {
   return out; // a silence still open at the end is the clip's own ending and stays
 }
 
+/**
+ * Speech can be quieter than the detector's limit: a pause that holds a whole spoken word is somebody talking softly.
+ * `spoken` are the times of the words (or of the lines, where words have none), in the same seconds as the pauses.
+ */
+export const realPauses = (pauses: Cut[], spoken: Cut[]): Cut[] =>
+  pauses.filter((p) => !spoken.some((w) => w.to - w.from > 0.08 && w.from >= p.from - 0.05 && w.to <= p.to + 0.05));
+
+/** The spoken words of a stretch of the video, timed from its start. */
+export const spokenTimes = (segments: { start: number; end: number; times?: number[] }[], start: number, end: number): Cut[] =>
+  segments.filter((s) => s.end > start && s.start < end).flatMap((s) => (s.times?.length
+    ? Array.from({ length: s.times.length / 2 }, (_, i) => ({ from: s.times![i * 2] - start, to: s.times![i * 2 + 1] - start }))
+    : [{ from: s.start - start, to: s.end - start }]));
+
 /** What to take out: the middle of each pause, longest first, never making the reel shorter than `shortest` seconds. */
 export function planCuts(pauses: Cut[], duration: number, shortest: number, tight = false): Cut[] {
   // Montage: quicker talk. A shorter breath is left, and more pauses may go.

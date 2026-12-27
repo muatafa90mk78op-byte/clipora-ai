@@ -63,14 +63,14 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
   const graph = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebSite', name: BRAND_FULL, alternateName: [BRAND_AR, BRAND_LATIN], creator: DEVELOPER, url: site.origin + '/', inLanguage: ['ar', 'en', 'es', 'fr', 'de', 'tr'] },
+      { '@type': 'WebSite', name: BRAND_AR, alternateName: [BRAND_LATIN, BRAND_FULL], creator: DEVELOPER, url: site.origin + '/', inLanguage: ['ar', 'en', 'es', 'fr', 'de', 'tr'] },
       {
         '@type': 'SoftwareApplication', name: BRAND_FULL, url: site.origin + homePath[l], creator: DEVELOPER, applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
         description: HOME[l].description, image: `${site.origin}/media/brand/icon-512.png`,
         featureList: ['landingF1', 'landingF2', 'landingF3', 'landingF4', 'mo1', 'mo2'].map(t),
         offers: [
           { '@type': 'Offer', name: t('planFreeName'), price: '0', priceCurrency: 'USD' },
-          ...PAID_TIERS.map((p) => ({ '@type': 'Offer', name: t(PLAN_KEYS[p]), price: String(PLAN_PRICES[p]), priceCurrency: 'USD' })),
+          ...PAID_TIERS.map((p) => ({ '@type': 'Offer', name: t(PLAN_KEYS[p]), price: String(PLAN_PRICES[p]), priceCurrency: 'USD', priceSpecification: { '@type': 'UnitPriceSpecification', price: String(PLAN_PRICES[p]), priceCurrency: 'USD', unitCode: 'MON' } })),
         ],
       },
       { '@type': 'FAQPage', mainEntity: FAQ.map((k) => ({ '@type': 'Question', name: t(k), acceptedAnswer: { '@type': 'Answer', text: t(`${k}a`) } })) },
@@ -254,12 +254,13 @@ export function registerPublicPages(app: FastifyInstance, site: Site): void {
   }
   const paths = ['/', '/en', ...GUIDES.flatMap((g) => [`/ar/${g.slug}`, `/en/${g.slug}`]), '/privacy'];
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${esc(site.origin + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
+  app.get('/en/', (_req, reply) => reply.redirect('/en', 301));
   // A guide the site no longer has: people arriving from a search land on the closest one.
   for (const l of ['ar', 'en']) app.get(`/${l}/clipping-campaigns`, (_req, reply) => reply.redirect(`/${l}/strong-hook`, 301));
   app.get('/sitemap.xml', (_req, reply) => reply.header('Cache-Control', cache).type('application/xml; charset=utf-8').send(sitemap));
 
-  // Everyone may read the public pages, AI assistants included. The three open API calls are what the first page needs to draw itself.
-  const robots = `User-agent: *\nAllow: /api/i18n\nAllow: /api/auth/config\nAllow: /api/me\nDisallow: /api/\n\nSitemap: ${site.origin}/sitemap.xml\n`;
+  // Everyone may read the public pages, AI assistants included. The open API calls are what the first page needs to draw itself.
+  const robots = `User-agent: *\nAllow: /api/i18n\nAllow: /api/auth/config\nAllow: /api/me\nAllow: /api/try\nDisallow: /api/\n\nSitemap: ${site.origin}/sitemap.xml\n`;
   app.get('/robots.txt', (_req, reply) => reply.header('Cache-Control', cache).type('text/plain; charset=utf-8').send(robots));
 
   const en = (k: string) => DICTIONARY.en[k] ?? k;

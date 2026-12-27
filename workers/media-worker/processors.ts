@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +18,7 @@ import { loadCampaign, type CampaignRow } from '../../packages/server-common/cam
 import { isVideoGone, type DownloadedSource } from './sourceDownloader';
 import { PLAN_RULES, planOf } from '../../packages/server-common/plans';
 import { CAPTION_LANGUAGES } from '../../packages/shared-types/captionLanguages';
-import { MONTAGE_PAUSE, cutFilters, cutTotal, findPauses, planCuts, shiftCues, shiftTime, type Cut } from './speechCleanup';
+import { MONTAGE_PAUSE, cutFilters, cutTotal, findPauses, planCuts, shiftCues, shiftTime, type Cut, realPauses, spokenTimes } from './speechCleanup';
 import { leadingSilence, probeMediaFile, qualitySide, renderClipMp4, sha256File } from './mediaPipeline';
 import { CAPTION_FONTS, CAPTION_STYLES, buildAssSubtitles, buildCaptionCues, mapCue, withText, type CaptionCue } from './captions';
 import { planMontage, pushFilter, withSigns, type MontageDirector, type MontagePlan } from './montage';
@@ -45,6 +46,7 @@ export interface WorkerDeps {
   storage: {
     downloadToFile(key: string, filePath: string): Promise<void>;
     uploadFile(key: string, filePath: string, contentType: string): Promise<void>;
+    remove?(key: string): Promise<void>;
   };
   transcriber: Transcriber;
   scorer: ClipScoringProvider;
@@ -56,6 +58,8 @@ export interface WorkerDeps {
   /** Returns the downloaded file, and what is known of who published it (older callers return the path only). */
   downloadRemote(rawUrl: string, workDir: string, maxMb?: number): Promise<string | DownloadedSource>;
   maxSourceMinutes: number;
+  /** Largest linked file of a trial or free account, in MB: the same as for its uploads. */
+  smallPlanMaxMb?: number;
   ffmpegPreset?: string;
   /** Longest side of rendered clips in pixels. */
   renderMaxSide?: number;
@@ -172,7 +176,7 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     } else {
       await setProjectStatus(db, data.projectId, 'importing');
       try {
-        const got = await deps.downloadRemote(project.source_url, dir, project.is_guest ? GUEST_MAX_LINK_MB : undefined);
+        const got = await deps.downloadRemote(project.source_url, dir, project.is_guest ? GUEST_MAX_LINK_MB : ['trial', 'free'].includes(planOf({ accessUntil: project.access_until, planTier: project.plan_tier, guest: false })) ? deps.smallPlanMaxMb : undefined);
         localPath = typeof got === 'string' ? got : got.filePath;
         if (typeof got !== 'string') {
           await db.query(
@@ -217,7 +221,7 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
       throw new PermanentJobError('INVALID_OR_CORRUPT_VIDEO');
     }
     // A picture this big needs more memory than the server has: one such file would stop the site for everyone.
-    if (probe.width * probe.height > MAX_PICTURE) throw new PermanentJobError('VIDEO_TOO_BIG_PICTURE');
+    if (probe.dots > MAX_PICTURE) throw new PermanentJobError('VIDEO_TOO_BIG_PICTURE');
     if (!probe.hasAudio) throw new PermanentJobError('NO_AUDIO_TRACK');
     if (probe.durationSeconds > deps.maxSourceMinutes * 60) throw new PermanentJobError('SOURCE_TOO_LONG');
     if (project.settings_json?.purpose === 'montage' && probe.durationSeconds > MONTAGE_MAX_SECONDS + 1) throw new PermanentJobError('MONTAGE_TOO_LONG');
@@ -225,7 +229,9 @@ export async function processIngest(deps: WorkerDeps, data: MediaJobData): Promi
     const minutes = probe.durationSeconds / 60;
     if (rules.maxSourceMinutes != null && minutes > rules.maxSourceMinutes) throw new PermanentJobError(project.is_guest ? 'SOURCE_TOO_LONG_TRY' : 'SOURCE_TOO_LONG_FREE');
     // The same video of the same project counts once, however many times it is processed.
-    const meterKey = `analysis:${data.projectId}:${storageKey}:${Math.round(probe.durationSeconds)}`;
+    // An imported link is always stored under one name, so the link itself is part of the key.
+    const from = project.source_url ? `:${crypto.createHash('sha256').update(project.source_url).digest('hex').slice(0, 16)}` : '';
+    const meterKey = `analysis:${data.projectId}:${storageKey}:${Math.round(probe.durationSeconds)}${from}`;
     if (rules.monthlyMinutes != null) {
       const used = await db.query(
         `SELECT COALESCE(SUM(quantity), 0)::float AS m FROM usage_ledger
@@ -322,6 +328,16 @@ export async function processWrite(deps: WorkerDeps, data: MediaJobData): Promis
   else await save('ready', { lines: await writeTranslation(deps.transcriptWriter, segments, language, had.lines ?? [], (lines, done) => step({ lines }, done)) });
 }
 
+/** A new run replaces the reels: their files go too, or nothing would ever find them again. */
+async function dropReels(deps: WorkerDeps, projectId: string): Promise<void> {
+  const files = await deps.db.query(
+    `SELECT a.storage_key, a.cover_key FROM rendered_assets a JOIN clip_candidates c ON c.id = a.clip_id WHERE c.project_id = $1`, [projectId]);
+  await deps.db.query(`DELETE FROM clip_candidates WHERE project_id = $1`, [projectId]);
+  for (const f of files.rows) for (const key of [f.storage_key, f.cover_key]) {
+    if (key) await deps.storage.remove?.(key).catch((e) => console.error(`old reel not removed: ${(e as Error).message}`));
+  }
+}
+
 /** Ranks clip candidates from the stored transcript with the LLM. */
 export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Promise<boolean> {
   const { db } = deps;
@@ -337,7 +353,7 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
   if (settings.purpose === 'montage') {
     const length = Number(project.duration_seconds) || segments[segments.length - 1].end;
     const words = segments.map((s) => s.text.trim()).join(' ');
-    await db.query(`DELETE FROM clip_candidates WHERE project_id = $1`, [data.projectId]);
+    await dropReels(deps, data.projectId);
     await db.query(
       `INSERT INTO clip_candidates (project_id, start_time, end_time, transcript, title, description, rank, hook_text) VALUES ($1, 0, $2, $3, $4, '', 1, $5)`,
       [data.projectId, Math.min(length, MONTAGE_MAX_SECONDS).toFixed(2), words, project.title, segments[0].text.trim().slice(0, 200)]
@@ -416,7 +432,7 @@ export async function processAnalyze(deps: WorkerDeps, data: MediaJobData): Prom
     await setJob(db, data.jobId, { errorCode: 'NO_NEW_CLIPS' });
     return false;
   }
-  if (!more) await db.query(`DELETE FROM clip_candidates WHERE project_id = $1`, [data.projectId]);
+  if (!more) await dropReels(deps, data.projectId);
   let rank = more ? Math.max(0, ...existing.map((r) => Number(r.rank) || 0)) + 1 : 1;
   for (const c of clips) {
     await db.query(
@@ -468,17 +484,17 @@ async function renderClipAsset(
   const lead = clip.edited_at ? 0 : await (deps.leadingSilence ?? leadingSilence)(input, start).catch(() => 0);
   const shortest = Math.max(5, campaign?.min_duration ?? 0, campaign?.preset === ALI_CAMPAIGN ? CAMPAIGN_MIN_CLIP_SECONDS : 0);
   if (lead >= 0.15 && end - start - lead >= shortest) start += lead;
+  const tr = await db.query(`SELECT segments, language FROM transcripts WHERE project_id = $1`, [project.id]);
   // Dead air in the middle of the reel is cut too. Never for a campaign: its rules may ask for the clip as it was said.
   const montage = (settings.montage === true || settings.purpose === 'montage') && !campaign;
   const cuts = (settings.tighten === true || montage) && !campaign
-    ? planCuts(await (deps.findPauses ?? findPauses)(input, start, end - start, montage ? MONTAGE_PAUSE : undefined).catch(() => [] as Cut[]), end - start,
+    ? planCuts(realPauses(await (deps.findPauses ?? findPauses)(input, start, end - start, montage ? MONTAGE_PAUSE : undefined).catch(() => [] as Cut[]), spokenTimes(tr.rows[0]?.segments ?? [], start, end)), end - start,
         settings.purpose === 'montage' ? 3 : Math.max(shortest, Math.min(end - start, Number(settings.minDuration) || 0)), montage)
     : [];
   const length = end - start - cutTotal(cuts);
 
   // Captions: what the user corrected in the editor, or the transcript (proofread, then translated when asked).
   // They are timed in the original video's seconds until the very end, so trimming never loses or shifts a word.
-  const tr = await db.query(`SELECT segments, language FROM transcripts WHERE project_id = $1`, [project.id]);
   const spoken = spokenLanguageCode(tr.rows[0]?.language);
   const target = String(settings.captionLanguage ?? 'original');
   const translating = target !== 'original' && target !== spoken;

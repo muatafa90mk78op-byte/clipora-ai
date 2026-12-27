@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { SessionUser } from '../sessions';
@@ -12,6 +13,7 @@ export interface EditorDeps {
   db: Queryable;
   requireUser: (req: FastifyRequest) => SessionUser;
   assertEditable: (project: { status: string }) => void;
+  openStretch?: (key: string, range?: string) => Promise<{ body: Readable; start: number; end: number; size: number; contentType: string } | null>;
   presignDownload: (key: string, filename: string, expiresInSeconds?: number, inline?: boolean, contentType?: string) => Promise<string>;
 }
 
@@ -76,6 +78,12 @@ export function registerEditorRoutes(app: FastifyInstance, deps: EditorDeps) {
     const project = await loadOwnedProject(db, req.params.id, user);
     const key = (await db.query(`SELECT storage_key FROM source_media WHERE project_id = $1`, [project.id])).rows[0]?.storage_key;
     if (!key) throw new HttpError(404, 'SOURCE_EXPIRED');
+    // Bigger uploads are kept in pieces: those are joined here, a stretch at a time.
+    const part = await deps.openStretch?.(key, req.headers.range).catch((e) => { if (e instanceof RangeError) throw new HttpError(416, 'RANGE_OUTSIDE_FILE'); throw e; });
+    if (part) {
+      return reply.code(206).headers({ 'Content-Type': part.contentType.startsWith('video/') ? part.contentType : 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store',
+        'Content-Range': `bytes ${part.start}-${part.end}/${part.size}`, 'Content-Length': String(part.end - part.start + 1) }).send(part.body);
+    }
     return reply.header('Cache-Control', 'private, max-age=1800').redirect(await deps.presignDownload(key, 'source.mp4', 3600, true), 302);
   });
 
@@ -86,7 +94,7 @@ export function registerEditorRoutes(app: FastifyInstance, deps: EditorDeps) {
     const body = EditSchema.parse(req.body);
     const start = round3(body.start), end = round3(Math.min(body.end, lastSecond(source, Number(clip.end_time))));
     const campaign = await loadCampaign(db, project.settings_json?.campaign, user.id);
-    const shortest = Math.max(SHORTEST, Number(campaign?.min_duration) || 0), longest = Math.min(LONGEST, Number(campaign?.max_duration) || LONGEST);
+    const shortest = Math.max(Math.min(SHORTEST, lastSecond(source, SHORTEST)), Number(campaign?.min_duration) || 0), longest = Math.min(LONGEST, Number(campaign?.max_duration) || LONGEST);
     if (end - start < shortest - 0.01 || end - start > longest + 0.01) throw new HttpError(400, 'CLIP_LENGTH');
 
     const cues = body.cues

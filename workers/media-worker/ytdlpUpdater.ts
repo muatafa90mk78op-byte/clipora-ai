@@ -9,7 +9,7 @@ import { access } from 'node:fs/promises';
 export function startYtDlpUpdater(log: (msg: string) => void, pip = '/opt/yt/bin/pip'): () => void {
   const run = async () => {
     if (!(await access(pip).then(() => true, () => false))) return;
-    execFile(pip, ['install', '-q', '--no-cache-dir', '-U', '--pre', 'yt-dlp[default]'], { env: childEnv(), timeout: 5 * 60_000 }, (err) => {
+    execFile(pip, ['install', '-q', '--no-cache-dir', '-U', 'yt-dlp[default]'], { env: childEnv(), timeout: 5 * 60_000 }, (err) => {
       log(err ? `yt-dlp update skipped: ${String(err.message).slice(0, 200)}` : 'yt-dlp is up to date');
     });
   };

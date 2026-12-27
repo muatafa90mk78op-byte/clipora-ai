@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import type { JobQueue } from '../../apps/api/jobsService';
 import { getConfig } from '../../packages/server-common/config';
 import { getPool } from '../../packages/server-common/db';
-import { downloadToFile, uploadStream } from '../../packages/server-common/storage';
+import { deleteStored, downloadToFile, uploadStream } from '../../packages/server-common/storage';
 import { ClaudeClipScorer } from './claudeScorer';
 import { GroqClipScorer } from './groqScorer';
 import { GroqCaptionTranslator } from './captionTranslator';
@@ -21,6 +21,7 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
     storage: {
       downloadToFile,
       uploadFile: (key, filePath, contentType) => uploadStream(key, createReadStream(filePath), contentType),
+      remove: deleteStored,
     },
     transcriber: new HttpWhisperTranscriber({
       baseUrl: cfg.TRANSCRIBE_BASE_URL,
@@ -46,6 +47,7 @@ export function createWorkerDeps(queue: JobQueue): WorkerDeps {
     montageDirector: groqMontageDirector({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
     transcriptWriter: groqTranscriptWriter({ apiKey: cfg.GROQ_API_KEY, model: cfg.GROQ_MODEL }),
     maxSourceMinutes: cfg.MAX_SOURCE_MINUTES,
+    smallPlanMaxMb: cfg.TRIAL_MAX_UPLOAD_MB,
     ffmpegPreset: cfg.FFMPEG_PRESET,
     renderMaxSide: cfg.RENDER_MAX_SIDE,
   };

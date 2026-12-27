@@ -68,6 +68,7 @@ export interface AppDeps {
     uploadStream(key: string, body: Readable, contentType: string): Promise<void>;
     presignDownload(key: string, filename: string, expiresInSeconds?: number, inline?: boolean, contentType?: string): Promise<string>;
     openStream?(key: string): Promise<Readable>;
+    openStretch?: (typeof import('../../packages/server-common/storage'))['openStretch'];
     remove?(key: string): Promise<void>;
   };
   verifyGoogleIdToken(idToken: string, nonce: string): Promise<VerifiedGoogleProfile>;
@@ -167,13 +168,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     trustProxy: (address: string, hop: number) => trustedProxy(address, hop, config.TRUST_PROXY_HOPS ?? 1),
   });
 
+  // By the route that answers, not by the address as typed: «/%61pi/…» reaches the same route.
+  const isApi = (req: FastifyRequest) => Boolean(req.routeOptions.url?.startsWith('/api/') || req.url.startsWith('/api/'));
+
   await app.register(cookie, { secret: config.COOKIE_SECRET });
   // Page files (HTML/CSS/JS/fonts) don't count toward the limit: only API calls do, so
   // moving around the site quickly on a phone or tablet never gets a "too many requests" page.
   await app.register(rateLimit, {
     max: 300,
     timeWindow: '1 minute',
-    allowList: (req) => req.method === 'GET' && !req.url.startsWith('/api/'),
+    allowList: (req) => req.method === 'GET' && !isApi(req),
   });
   await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: 5 } });
 
@@ -200,7 +204,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   // After the rate limit, and only for the API: a flood of page requests or refused calls never reaches the database.
   app.addHook('preParsing', async (req) => {
-    if (req.url.startsWith('/api/')) {
+    if (isApi(req)) {
       req.user = await resolveSession(db, req.cookies[SESSION_COOKIE]);
       if (req.user?.guest && !guestMay(req.method, req.routeOptions.url)) throw new HttpError(403, 'SIGN_IN_NEEDED');
     }
@@ -1121,6 +1125,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   /** People sending a file right now. One at a time each: many at once would pass the daily count together and fill the storage. */
   const uploading = new Set<string>();
+  /** All of them together: each holds a few pieces in memory. Visitors without an account can never fill every place. */
+  const MOST_UPLOADS = 5, MOST_GUEST_UPLOADS = 2;
+  let guestsUploading = 0;
 
   // ---------- source media ----------
   app.post<{ Params: { id: string } }>('/api/projects/:id/source/url', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req) => {
@@ -1169,7 +1176,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     async (req) => {
       const user = requireUser(req);
       if (uploading.has(user.id)) throw new HttpError(409, 'UPLOAD_RUNNING');
+      if (uploading.size >= MOST_UPLOADS || (user.guest && guestsUploading >= MOST_GUEST_UPLOADS)) throw new HttpError(503, 'UPLOADS_BUSY');
       uploading.add(user.id);
+      if (user.guest) guestsUploading++;
       try {
         return await receiveUpload(req, user);
       } catch (e) {
@@ -1178,6 +1187,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         throw e;
       } finally {
         uploading.delete(user.id);
+        if (user.guest) guestsUploading--;
       }
     }
   );
@@ -1198,7 +1208,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (uploads >= (user.guest ? 3 : Math.max(5, limits.dailyProcessing * 3))) throw new HttpError(429, 'UPLOADS_LIMIT');
     }
     if (Number(req.headers['content-length'] ?? 0) > maxBytes + 64 * 1024) throw new HttpError(413, 'FILE_TOO_LARGE');
-    await assertPlace(user);
     const file = await req.file({ limits: { fileSize: maxBytes } });
     if (!file) throw new HttpError(400, 'FILE_REQUIRED');
     const rightsField = file.fields.rightsConfirmed as { value?: unknown } | undefined;
@@ -1215,6 +1224,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       file.file.resume();
       throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE');
     }
+    // Only a real video uses up one of the day's tries.
+    await assertPlace(user).catch((e) => { file.file.resume(); throw e; });
 
     const storageKey = `projects/${project.id}/upload-${crypto.randomUUID()}`;
     let bytes = 0;
@@ -1444,7 +1455,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerCaptionRoutes(app, { db, requireUser, aiAllowed, openStream: deps.storage.openStream, captionWriter: deps.captionWriter });
   registerLogoRoutes(app, { db, requireUser });
   if (config.DORMANT_FEATURES) registerTranscriptRoutes(app, { db, queue: deps.queue, requireUser, assertEditable, assertJobAllowed, inTurn, aiAllowed, maxReels: (user) => limitsFor(user, isOwner(user), config).maxReels });
-  registerEditorRoutes(app, { db, requireUser, assertEditable, presignDownload: deps.storage.presignDownload });
+  registerEditorRoutes(app, { db, requireUser, assertEditable, presignDownload: deps.storage.presignDownload, openStretch: deps.storage.openStretch });
   if (config.DORMANT_FEATURES) registerSocialRoutes(app, { db, config, requireUser, fetch: deps.socialFetch, openStream: deps.storage.openStream });
 
   return app;

@@ -48,15 +48,15 @@ const fold = (w: string) => w.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replac
 
 /** Without the AI, plain words still earn their sign. Whole words only (with «ال», «و», «ب» and the like in front). */
 const WORDS: [SignIcon, string][] = [
-  ['money', 'مصاري فلوس دولار دولارات شيكل دينار ريال سعر اسعار ربح ارباح money dollar dollars price profit dinero precio argent prix geld preis para fiyat'],
+  ['money', 'مصاري فلوس دولار دولارات شيكل دينار ريال سعر اسعار ربح ارباح money dollar dollars price profit dinero precio argent prix geld preis fiyat'],
   ['time', 'وقت ساعه ساعات دقيقه دقايق دقائق ثانيه ثواني يوم ايام اسبوع شهر سنه سنين time hour hours minute minutes second seconds day days week month year years tiempo hora heure stunde zaman saat'],
   ['warning', 'انتبه احذر خطر مشكله غلطه غلط خطا اكبر danger careful warning mistake problem error erreur fehler hata'],
-  ['cross', 'لا ممنوع ابدا مستحيل never stop wrong nunca jamais niemals asla'],
+  ['cross', 'ممنوع ابدا مستحيل never stop wrong nunca jamais niemals asla'],
   ['check', 'صح اكيد تمام خلص نجحت نجح right correct done exactly correcto richtig dogru'],
   ['idea', 'فكره سر طريقه نصيحه الحل حل idea secret tip trick solution consejo astuce tipp fikir'],
   ['up', 'زاد زياده كبر ارتفع اكتر اكثر growth grow more increase crecer mehr artis'],
-  ['down', 'نزل قل خسرت خسر خساره less lost drop perder verloren azaldi'],
-  ['love', 'حب بحب حبيت قلب love heart amor amour liebe ask'],
+  ['down', 'نزل خسرت خسر خساره less lost drop perder verloren azaldi'],
+  ['love', 'حب بحب حبيت قلب love heart amor amour liebe aşk'],
   ['phone', 'تلفون جوال موبايل واتساب phone mobile whatsapp telefono telefon'],
   ['camera', 'كاميرا تصوير فيديو اصور camera video videos film cámara'],
   ['person', 'زبون زباين ناس عميل عملاء customer customers people cliente gente client kunde müşteri'],
@@ -77,6 +77,18 @@ export function iconFor(word: string): SignIcon | null {
   return null;
 }
 
+/** Nothing is ever drawn on sacred words. «والله» in passing keeps only its own line clean; a verse or a prayer also its neighbours. */
+const SACRED = new Set('الله اله الاله اللهم لله الرب ربنا ربي رب رسول الرسول النبي نبي نبينا الانبياء انبياء محمد القران قران ايه الايه سوره السوره حديث الحديث سبحان الحمد استغفر صلي وسلم الصلاه صلاه الجنه جنه جهنم الملايكه الاسلام الكعبه مكه رمضان allah god lord quran prophet prayer jesus bible dios dieu gott tanrı peygamber kuran'.split(' ').map(fold));
+const PASSING = new Set(['والله', 'بالله', 'يالله', 'يلا', 'انشالله', 'عبدالله']);
+const holy = (text: string): 0 | 1 | 2 => {
+  const words = wordsOf(text).map(fold);
+  if (words.some((w) => SACRED.has(w) || (!PASSING.has(w) && SACRED.has(w.replace(/^[وفبلك]/, ''))))) return 2;
+  return words.some((w) => PASSING.has(w)) ? 1 : 0;
+};
+/** Written without spaces: a whole line would count as one word. */
+const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]/;
+const LONGEST_WORD = 26;
+
 /** One sign at a time, with air between them, so the person stays the subject. */
 const GAP = 2.4, SHOW = 1.9, MAX_SIGNS = 80;
 
@@ -89,20 +101,22 @@ export function planMontage(cues: CaptionCue[], duration: number, picks: Montage
     const words = wordsOf(c.text);
     return { cue: c, words, at: c.words?.length === words.length ? c.words : spreadWords(c.text, c.start, c.end) };
   });
+  const marks = cues.map((c) => holy(c.text));
+  const bare = (i: number) => marks[i] > 0 || marks[i - 1] === 2 || marks[i + 1] === 2 || UNSPACED.test(cues[i].text);
   const wanted: (Sign & { rank: number })[] = [];
   for (const p of picks) {
     const line = lines[p.line], ask = wordsOf(p.words).map(fold).filter(Boolean);
-    if (!line || !ask.length || ask.length > 4 || !SIGN_ICONS.includes(p.icon)) continue;
+    if (!line || bare(p.line) || !ask.length || ask.length > 4 || !SIGN_ICONS.includes(p.icon)) continue;
     const said = line.words.map(fold);
     const i = said.findIndex((_, k) => ask.every((w, n) => said[k + n] === w));
     if (i < 0) continue; // never a word that was not said
     wanted.push({ at: line.at[i], end: 0, icon: p.icon, text: line.words.slice(i, i + ask.length).join(' '), rank: 0 });
   }
-  for (const l of lines) l.words.forEach((w, i) => { const icon = iconFor(w); if (icon) wanted.push({ at: l.at[i], end: 0, icon, text: w, rank: 1 }); });
+  lines.forEach((l, n) => { if (!bare(n)) l.words.forEach((w, i) => { const icon = iconFor(w); if (icon) wanted.push({ at: l.at[i], end: 0, icon, text: w, rank: 1 }); }); });
 
   const signs: Sign[] = [];
   for (const { rank: _rank, ...s } of wanted.sort((a, b) => a.rank - b.rank || a.at - b.at)) {
-    if (signs.length >= MAX_SIGNS || s.at > duration - 0.7 || signs.some((x) => Math.abs(x.at - s.at) < GAP)) continue;
+    if (signs.length >= MAX_SIGNS || s.text.length > LONGEST_WORD || s.at > duration - 0.7 || signs.some((x) => Math.abs(x.at - s.at) < GAP)) continue;
     signs.push({ ...s, at: Math.max(0, s.at), end: Math.min(duration, s.at + SHOW), text: s.text.replace(/^[^\p{L}\p{N}$]+|[^\p{L}\p{N}%$]+$/gu, '') });
   }
   signs.sort((a, b) => a.at - b.at);
@@ -125,7 +139,8 @@ export function pushFilter(pushes: Push[], w: number, h: number): string {
     ? `gte(t,${n(p.from)})*lt(t,${n(p.to)})*0.11*min(1,min((t-${n(p.from)})/0.22,(${n(p.to)}-t)/0.22))`
     : `gte(t,${n(p.from)})*lt(t,${n(p.to)})*0.09`).join('+');
   const size = (side: number) => `trunc(${side}*(1+${z})/2)*2`;
-  return `,scale=w='${size(w)}':h='${size(h)}':eval=frame:flags=bilinear,crop=${w}:${h}:'(in_w-${w})/2':'(in_h-${h})*0.32',setsar=1`;
+  // The larger picture is laid over the plain one: crop keeps the size of the first frame, so it would push toward a corner.
+  return `,split[pbase][pbig];[pbig]scale=w='${size(w)}':h='${size(h)}':eval=frame:flags=bilinear[pzoom];[pbase][pzoom]overlay=x='(W-w)/2':y='(H-h)*0.32':eval=frame,setsar=1`;
 }
 
 const time = (t: number) => {
@@ -154,13 +169,19 @@ export function signEvents(signs: Sign[], w: number, h: number): { styles: strin
     const pop = (scale: number, delay = 0) => { const v = Math.round(scale * 100); return `\\fscx${Math.round(v * 0.2)}\\fscy${Math.round(v * 0.2)}\\t(${delay},${delay + 130},\\fscx${Math.round(v * 1.12)}\\fscy${Math.round(v * 1.12)})\\t(${delay + 130},${delay + 220},\\fscx${v}\\fscy${v})\\fad(60,140)`; };
     const line = (layer: number, style: string, tags: string, body: string) => `Dialogue: ${layer},${time(s.at)},${time(s.end)},${style},,0,0,0,,{\\an5${tags}}${body}`;
     const words = `${/[\u0590-\u08ff]/.test(s.text) ? '\u200f' : ''}${plain(s.text)}`;
-    if (s.icon === 'word') return [line(3, 'SignBig', `\\pos(${x},${y})${pop(1)}`, words)];
+    // Long words get smaller letters and move inward, so the strip always stays inside the picture.
+    const fit = (size: number) => {
+      const fs = Math.round(Math.min(size, (w * (tall ? 0.56 : 0.34)) / (Math.max(1, plain(s.text).length) * 0.5))), half = plain(s.text).length * fs * 0.25 + size * 0.3 + w * 0.03;
+      return { fs, x: Math.round(Math.min(w - half, Math.max(half, x))) };
+    };
+    if (s.icon === 'word') { const f = fit(Math.round(base * 0.13)); return [line(3, 'SignBig', `\\pos(${f.x},${y})\\fs${f.fs}${pop(1)}`, words)]; }
+    const under = fit(label);
     const mark = s.icon in GLYPHS
       ? line(4, 'SignShape', `\\pos(${x},${Math.round(y + badge * 0.03)})${pop(1, 40)}`, GLYPHS[s.icon as keyof typeof GLYPHS])
       : line(4, 'SignShape', `\\pos(${x},${y})${pop(icon / 100, 40)}\\p1`, SHAPES[s.icon as keyof typeof SHAPES] + box);
     return [
       line(3, 'SignShape', `\\1c&H2F24F0&\\pos(${x},${y})${pop(badge / 100)}\\p1`, disc), mark,
-      ...(s.text ? [line(5, 'SignWord', `\\pos(${x},${Math.round(y + badge * 0.5 + label * 0.95)})${pop(1, 80)}`, words)] : []),
+      ...(s.text ? [line(5, 'SignWord', `\\pos(${under.x},${Math.round(y + badge * 0.5 + label * 0.95)})\\fs${under.fs}${pop(1, 80)}`, words)] : []),
     ];
   });
   return { styles, events };

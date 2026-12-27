@@ -330,7 +330,7 @@ body .site-footer :is(.site-footer-inner, .footer-faith, .footer-link, strong, s
 /* black: the menu and the footer are lines on the page, not boxes */
 [data-skin=black] body:not(.app-mode) .topbar { background: #0b0b0d; border-color: transparent; box-shadow: none; border-radius: 0; margin-top: 0; top: 0; width: min(1360px, 100% - 40px); }
 [data-skin=black] :is(body, body.app-mode) .site-footer { background: none; border: 0; border-top: 1px solid var(--ln); border-radius: 0; --jink: #f4f2ee; } [data-skin=black] body:not(.app-mode) .topbar { box-shadow: 0 0 0 100vmax #0b0b0d; clip-path: inset(0 -100vmax); } [data-skin=black] .jewel .stages { --trk: #cfcac1; --chip: #cfcac1; --jline: #cfcac1; } [data-skin=black] .jewel .stages li > i { border-color: #8b867d; } [data-skin=black] .wm-dots { fill: #f0242f; } [data-skin=black] body .site-footer .footer-verse { color: #f4f2ee; }
-[data-skin=black] :is(.project-thumb, body.app-mode .project-thumb:not(.has-cover)) { background: #1c1c1f; } [data-skin=black] body.app-mode .sidebar { border-radius: 0; border: 0; border-inline-end: 1px solid var(--ln); }.signin-card{ background: var(--card); border: 1px solid var(--ln); box-shadow: var(--sh); width: 100%; max-width: none; margin: 0; padding: 32px; } .signin-card::before { content: none; } .code-fold { background: none; border-color: var(--border); }
+[data-skin=black] :is(.project-thumb, body.app-mode .project-thumb:not(.has-cover)) { background: #1c1c1f; } @media (min-width: 1101px) { [data-skin=black] body.app-mode .sidebar { border-radius: 0; border: 0; border-inline-end: 1px solid var(--ln); } } .signin-card{ background: var(--card); border: 1px solid var(--ln); box-shadow: var(--sh); width: 100%; max-width: none; margin: 0; padding: 32px; } .signin-card::before { content: none; } .code-fold { background: none; border-color: var(--border); }
 
 /* ---------- sign in, and trying without an account ---------- */
 .login { background: none; border: 0; box-shadow: none; gap: 18px; } .login-art { background: var(--jewel); color: var(--jink); border: 1px solid var(--jline, transparent); border-radius: var(--rc, 24px); } .login-art :is(h1, p, a) { color: inherit; } .login-copy p { color: var(--jmut); }
@@ -454,3 +454,43 @@ body .site-footer .footer-verse small { color: inherit; }
 .google-off + .btn { margin-bottom: 24px; }
 .reels.slim .reel { border-top: 0; }
 @media (max-width: 760px) { .reels.slim .reel { grid-template-columns: 104px minmax(0, 1fr); gap: 16px; padding: 16px 0; } .reels.slim .reel-media.placeholder { padding: 10px 8px; } .reels.slim .ph-hook { font-size: .68rem; padding: 6px; } .reels.slim .hook-line { display: block; } .reels.slim .hook-line b { display: block; margin-top: 40px; } }
+
+/* ---- walk through every page, 27 December 2026 ---- */
+/* Old silk colours were still painted on two figures. */
+.plan.featured .price b, .kpis.four .kpi:first-child b { background: none; -webkit-text-fill-color: currentColor; color: inherit; }
+.tabs button { min-height: 44px; }
+.chat-row textarea { min-width: 0; }
+@media (max-width: 720px) {
+  #app > .hello + .alert { flex-direction: column; align-items: stretch; gap: 12px; } #app > .hello + .alert > * { flex: none; }
+  .chat-row .chat-send { width: 48px; min-width: 48px; padding: 0; }
+}
+/* The score sits in the middle of its ring. */
+.reel-top > .ring > div { display: grid; justify-items: center; gap: 3px; line-height: 1; margin: 0; } .reel-top > .ring { display: grid; place-content: center; } .reel-top > .ring small { margin: 0; line-height: 1; }
+/* Reels that are not made yet: no big empty boxes. */
+.reel-row:not(:has(img)) .ph.plain { aspect-ratio: auto; height: 148px; }
+@media (max-width: 760px) {
+  .reels:not(.slim) .reel-media.placeholder:not(:has(.spinner)) { display: none; }
+  .form-grid.three .field:has(select) { grid-column: 1 / -1; }
+}
+.reel-media .ph-state { color: var(--mut); }
+/* A failure does not look like a finished video. */
+.badge.failed, .project-thumb .badge.failed { color: var(--hot); }
+/* Empty lists take one line, not half a screen. */
+body.app-mode .card .empty { min-height: 0; padding: 16px 0; gap: 8px; justify-items: start; text-align: start; } body.app-mode .card .empty .big { display: none; }
+textarea.ltr:placeholder-shown { direction: inherit; text-align: start; font-family: inherit; }
+.lx .signin-card h2 { font-size: 1.6rem; text-align: start; }
+.lx-pick { padding-block: .14em .2em; }
+.project-center { margin-inline: 0 auto; }
+body.app-mode .site-footer strong { font-size: 1rem; }
+/* black, inside: ruled numbers instead of tiles, one corner size, and no chart that repeats the numbers above it */
+[data-skin=black] body.app-mode .home .kpis .kpi { background: none; border: 0; border-top: 1px solid var(--border-strong); border-radius: 0; padding-inline: 0; }
+[data-skin=black] :is(.wk, .spark, .use.own, .use .segs) { display: none; }
+[data-skin=black] { --areas: "new new new new new lead lead lead lead lead lead lead" "kpis kpis kpis kpis kpis kpis kpis kpis kpis kpis kpis kpis" "rl rl rl rl rl rl rl rl rl rl rl rl" "use use use use use use use use use use use use"; }
+[data-skin=black] body :is(input:not([type=radio]):not([type=checkbox]):not([type=range]), select, textarea, .side-link, .choice-opt span, .sc) { border-radius: 8px; }
+[data-skin=black] body :is(.dropzone, .alert, .paste, .cap-box, .checks, .ph, .side-plan, .login-reel, .project-thumb, .cap-preview, .reel-media, .small-empty) { border-radius: 10px; }
+[data-skin=black] body.app-mode .card :is(.card, .project-card, .clip):not(.jewel) { border-radius: 10px; }
+[data-skin=black] .project-card.st-busy { --st: var(--acs); }
+[data-skin=black] body:not(.app-mode) .topbar { max-width: none; width: min(1320px, 100% - 40px); } [data-skin=black] body:not(.app-mode) .topbar-inner { padding-inline: 0; }
+/* One arrow for every list, a little away from the edge. */
+body select:not(#locale-select):not(.compact) { appearance: none; -webkit-appearance: none; padding-inline-end: 40px; background-image: linear-gradient(45deg, transparent 50%, var(--mut) 50%), linear-gradient(-45deg, transparent 50%, var(--mut) 50%); background-size: 6px 6px; background-repeat: no-repeat; background-position: right 20px center, right 14px center; }
+[dir=rtl] body select:not(#locale-select):not(.compact) { background-position: left 14px center, left 20px center; }
