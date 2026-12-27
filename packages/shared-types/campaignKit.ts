@@ -151,14 +151,14 @@ export function splitList(text: string, max = 200): string[] {
 /** The body between the required first line and the required hashtags: hook, short explanation, call to action. */
 export const DEFAULT_CAPTION_TEMPLATE = '{hook}\n{description}\n\n{cta}';
 
-/** "Save, share, follow" lines per language; regenerating a caption moves to the next one. */
+/** "Save, share, follow" lines per language, without emoji. Reels of one video take turns; regenerating a caption moves to the next one. */
 export const CTA_LINES: Record<string, string[]> = {
-  ar: ['احفظ المقطع وشاركه مع أصحابك، وتابع الحساب ليوصلك الجديد 🔔', 'شاركه مع شخص لازم يسمعه، واحفظه لترجعله، وتابعنا للمزيد 👇', 'إذا عجبك احفظه 📌 شاركه 🔁 وتابع الحساب لتشوف المقاطع الجاية'],
-  en: ['Save this, share it with a friend, and follow for more 🔔', 'Share it with someone who needs to hear it, save it, and follow for more 👇', 'Liked it? Save 📌 share 🔁 and follow so you don’t miss the next one'],
-  es: ['Guárdalo, compártelo con un amigo y síguenos para más 🔔', 'Compártelo con alguien que deba oírlo, guárdalo y síguenos 👇', '¿Te gustó? Guarda 📌 comparte 🔁 y sigue la cuenta para no perderte el próximo'],
-  fr: ['Enregistre, partage avec un ami et abonne-toi pour la suite 🔔', 'Partage-le à quelqu’un qui doit l’entendre, enregistre-le et abonne-toi 👇', 'Ça t’a plu ? Enregistre 📌 partage 🔁 et abonne-toi pour ne rien rater'],
-  de: ['Speichern, mit Freunden teilen und folgen für mehr 🔔', 'Teil es mit jemandem, der es hören muss, speichere es und folge uns 👇', 'Gefällt dir? Speichern 📌 teilen 🔁 und folgen, um nichts zu verpassen'],
-  tr: ['Kaydet, arkadaşınla paylaş ve daha fazlası için takip et 🔔', 'Duyması gereken biriyle paylaş, kaydet ve takip et 👇', 'Beğendin mi? Kaydet 📌 paylaş 🔁 ve takip et, sonrakini kaçırma'],
+  ar: ['احفظ المقطع وشاركه مع أصحابك، وتابع الحساب ليوصلك الجديد', 'شاركه مع شخص لازم يسمعه، واحفظه لترجعله، وتابعنا للمزيد', 'إذا عجبك احفظه وشاركه، وتابع الحساب لتشوف المقاطع الجاية'],
+  en: ['Save this, share it with a friend, and follow for more', 'Share it with someone who needs to hear it, save it, and follow for more', 'Liked it? Save it, share it and follow so you don’t miss the next one'],
+  es: ['Guárdalo, compártelo con un amigo y síguenos para más', 'Compártelo con alguien que deba oírlo, guárdalo y síguenos', '¿Te gustó? Guarda, comparte y sigue la cuenta para no perderte el próximo'],
+  fr: ['Enregistre, partage avec un ami et abonne-toi pour la suite', 'Partage-le à quelqu’un qui doit l’entendre, enregistre-le et abonne-toi', 'Ça t’a plu ? Enregistre, partage et abonne-toi pour ne rien rater'],
+  de: ['Speichern, mit Freunden teilen und folgen für mehr', 'Teil es mit jemandem, der es hören muss, speichere es und folge uns', 'Gefällt dir? Speichern, teilen und folgen, um nichts zu verpassen'],
+  tr: ['Kaydet, arkadaşınla paylaş ve daha fazlası için takip et', 'Duyması gereken biriyle paylaş, kaydet ve takip et', 'Beğendin mi? Kaydet, paylaş ve takip et, sonrakini kaçırma'],
 };
 export function ctaLine(lang: string | undefined, variant = 0): string {
   const list = CTA_LINES[lang ?? 'ar'] ?? CTA_LINES.en;
@@ -321,6 +321,8 @@ export function youtubeTitle(title: string): string {
 }
 
 export interface ClipCaptionRow extends CaptionClip {
+  /** Place in the video's list: neighbours get different closing lines. */
+  rank?: number | null;
   caption_variant?: number | null;
   caption_overrides?: Partial<Record<Platform, string>> | null;
 }
@@ -334,7 +336,7 @@ export function clipCaptions(campaign: CaptionCampaign | null, clip: ClipCaption
   for (const p of PLATFORMS) {
     const own = clip.caption_overrides?.[p];
     edited[p] = typeof own === 'string' && own.trim().length > 0;
-    captions[p] = edited[p] ? own!.trim() : buildCaption(c, clip, p, { lang, variant: clip.caption_variant ?? 0 });
+    captions[p] = edited[p] ? own!.trim() : buildCaption(c, clip, p, { lang, variant: (clip.caption_variant ?? 0) + Math.max(0, (clip.rank ?? 1) - 1) });
     issues[p] = captionIssues(c, captions[p], p);
   }
   return { captions, issues, edited, hashtags: requiredHashtags(c.hashtags) };

@@ -35,7 +35,7 @@ const ICONS = {
   clock: ['c:12,12,9', 'p:M12 7v5l3 2'],
   alert: ['p:M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', 'p:M12 9v4M12 17h.01'],
   folder: ['p:M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
-  plus: ['p:M12 5v14M5 12h14'],
+  plus: ['p:M12 5v14M5 12h14'], back: ['p:M9 5l7 7-7 7'],
   scissors: ['c:6,6,3', 'c:6,18,3', 'p:M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12'],
   check: ['p:M20 6 9 17l-5-5'],
   checkCircle: ['c:12,12,9', 'p:M8 12l3 3 5-6'],
@@ -72,13 +72,13 @@ const EMOJI_ICON = {
   '⏳': 'clock', '⏱': 'clock', '⚠': 'alert', '📁': 'folder', '＋': 'plus', '✂': 'scissors', '✅': 'checkCircle', '✓': 'check',
   '💡': 'bulb', '↻': 'refresh', '🎣': 'zap', '🎟': 'ticket', '👥': 'users', '➤': 'send', '✕': 'x', '📸': 'camera',
   '📎': 'paperclip', '🚩': 'flag', '🧹': 'messagePlus', '⤢': 'expand', '👤': 'user', '🎨': 'palette', '🌙': 'moon',
-  '⬇': 'download', '✏': 'pencil', 'ℹ': 'info', '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📝': 'text', '📋': 'copy', '📅': 'calendar', '🖼': 'image', '🔔': 'bell',
+  '⬇': 'download', '✏': 'pencil', 'ℹ': 'info', '☀': 'sun', '🎉': 'checkCircle', '🌓': 'contrast', '🎯': 'target', '📝': 'text', '📋': 'copy', '📅': 'calendar', '🖼': 'image', '🔔': 'bell', '➜': 'back',
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 function icon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', 'i');
+  svg.setAttribute('class', name === 'back' ? 'i back' : 'i');
   svg.setAttribute('aria-hidden', 'true');
   for (const spec of ICONS[name] || []) {
     const [kind, d] = [spec[0], spec.slice(2)];
@@ -115,7 +115,7 @@ function flagEmpty(input) {
 }
 
 // ---- say what is missing, at the place where it is missing ----
-const backText = () => `${document.documentElement.dir === 'rtl' ? '→' : '←'} ${t('back')}`;
+const backText = () => `➜ ${t('back')}`; // the icon turns with the reading direction (styles)
 /** Arabic counts days and reels in its own way: يوم، يومين، 3 أيام، 30 يوم. Other languages carry the noun in the sentence. */
 const counted = (n, one, two, few, many) => (state.locale !== 'ar' ? String(n) : n === 1 ? one : n === 2 ? two : `${n} ${n <= 10 ? few : many}`);
 const daysText = (n) => counted(n, 'يوم', 'يومين', 'أيام', 'يوم');
@@ -475,7 +475,8 @@ async function signinCard() {
       // As wide as the card allows (Google caps it at 400px), so it is the first thing people see.
       const width = Math.max(200, Math.min(400, Math.floor(host.getBoundingClientRect().width || Math.min(320, innerWidth - 90))));
       window.google.accounts.id.renderButton(host, { theme: 'filled_blue', size: 'large', shape: 'pill', width, text: 'continue_with', logo_alignment: 'left', locale: state.locale });
-    }).catch(() => {});
+    }).catch(() => googleSlot.replaceChildren(h('p', { class: 'muted google-off', role: 'status', text: t('googleBlocked') }),
+      h('button', { class: 'btn ghost', type: 'button', text: t('offRetry'), onclick: () => location.reload() })));
   }
 
   if (cfg.passwordAuth || cfg.codeAuth) {
@@ -1022,7 +1023,7 @@ async function renderHome() {
           : smallEmpty(t('txHomeSub'), '#/text', t('txStart')))),
     h('section', { class: 'home-block' },
       h('div', { class: 'card-title' }, h('h2', { text: t('recentProjects') }), h('a', { class: 'btn ghost sm', href: '#/projects', text: t('viewAll') })),
-      recent.length ? h('div', { class: 'projects' }, recent.slice(0, 6).map(projectCard)) : h('div', { class: 'empty' }, h('p', { text: t('noProjects') }))),
+      recent.length ? h('div', { class: 'projects' }, recent.slice(0, 4).map(projectCard)) : h('div', { class: 'empty' }, h('p', { text: t('noProjects') }))),
     h('section', { class: 'home-block' },
       h('div', { class: 'card-title' }, h('h2', { text: t('tipsTitle') })),
       h('ul', { class: 'tips' }, ['tip1', 'tip2', 'tip3', 'tip4'].map((k) => h('li', { text: t(k) })))));
@@ -1058,7 +1059,7 @@ async function renderAllClips() {
           h('span', { class: 'grow' }),
           h('a', { class: 'btn ghost sm', href: `#/p/${c.project_id}`, text: t('openProject') }))));
   };
-  const list = h('div', { class: 'reels' }, clips.map(clipCard));
+  const list = h('div', { class: 'reels slim' }, clips.map(clipCard));
   let offset = clips.length;
   const more = moreButton(async () => {
     const next = await api(`/api/clips?limit=20&offset=${offset}`);
@@ -1882,7 +1883,7 @@ async function renderProject(id) {
             c.hook_text ? h('div', { class: 'hook-line' }, h('span', { class: 'hook-tag', text: `🎣 ${t('hookLabel')}${c.score_breakdown?.hook ? ` ${Math.round(c.score_breakdown.hook)}` : ''}` }), h('b', { text: c.hook_text })) : null,
             h('h3', { text: c.title || '' }),
             h('div', { class: 'chips' },
-              h('span', { class: 'chip ltr', text: `⏱ ${fmtTime(c.start_time)} → ${fmtTime(c.end_time)}` }),
+              h('span', { class: 'chip ltr', text: `⏱ ${fmtTime(c.start_time)} – ${fmtTime(c.end_time)}` }),
               h('span', { class: 'chip', text: `${durationSec} ${t('seconds')}` }))),
           scoreRing(c.score)),
         c.score_breakdown ? scoreBars(c.score_breakdown) : null,
@@ -2588,7 +2589,9 @@ function chatView({ compact }) {
     } catch (e) { fail(e); btn.disabled = false; }
   };
 
+  let head = null;
   const draw = () => {
+    if (head) head.hidden = !compact && !chat.messages.length; // nothing to clear yet
     if (!chat.messages.length) {
       list.replaceChildren(h('div', { class: 'chat-empty' },
         h('div', { class: 'teaser-icon', text: '✨' }),
@@ -2644,8 +2647,9 @@ function chatView({ compact }) {
   sendBtn.addEventListener('click', () => send());
 
   const root = h('div', { class: `chat${compact ? ' compact' : ''}` },
-    h('div', { class: 'chat-head' },
-      h('div', { class: 'row' }, h('div', { class: 'teaser-icon sm', text: '✨' }),
+    head = h('div', { class: 'chat-head' },
+      // The full page already carries the name as its title.
+      !compact ? h('span') : h('div', { class: 'row' }, h('div', { class: 'teaser-icon sm', text: '✨' }),
         h('div', {}, h('b', { text: t('assistantName') }), h('div', { class: 'muted small' }, t('assistantOnline')))),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn ghost sm', title: t('newChat'), text: `🧹 ${t('newChat')}`, onclick: () => { chat.messages = []; saveChat(); draw(); } }),

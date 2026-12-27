@@ -1,7 +1,7 @@
 import type { SupportedLocale } from './locales';
 
 /** Messages that say what went wrong and what to do next. Merged last. */
-const KEYS = ['needRights', 'needName', 'badNumber', 'badRange', 'leaveUpload', 'offTitle', 'offBody', 'offRetry', 'assistantOnline', 'draftHint', 'plansPay', 'err_NETWORK', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'err_INVALID_URL_LENGTH'] as const;
+const KEYS = ['needRights', 'needName', 'badNumber', 'badRange', 'leaveUpload', 'offTitle', 'offBody', 'offRetry', 'assistantOnline', 'assistantName', 'assistantHint', 'googleBlocked', 'draftHint', 'plansPay', 'err_NETWORK', 'err_MALFORMED_URL', 'err_HTTPS_REQUIRED', 'err_INVALID_URL_LENGTH'] as const;
 type Words = Record<(typeof KEYS)[number], string>;
 
 export const CLEAR_DICTIONARY: Record<SupportedLocale, Words> = {
@@ -15,6 +15,9 @@ export const CLEAR_DICTIONARY: Record<SupportedLocale, Words> = {
     offBody: 'شكله النت قطع أو الموقع عم يرجع يشتغل. مشاريعك مكانها.',
     offRetry: 'جرّب مرة ثانية',
     assistantOnline: 'اسأله عن أي شي بالموقع',
+    assistantName: 'مساعد قصريل',
+    assistantHint: 'الردود آلية وممكن تغلط. لا تبعت كلمات سر ولا بيانات بطاقات.',
+    googleBlocked: 'زر جوجل ما فتح. ممكن مانع الإعلانات بالمتصفح موقّفه: وقّفه لهالموقع، وبعدها جرّب مرة ثانية.',
     draftHint: 'ضيف الفيديو تحت، وبعدها اضغط «احفظ وابدأ المعالجة».',
     plansPay: 'سجّل دخول، اختار الخطة، وابعت رسالة للمطوّر. بيرد عليك بطريقة تحويل مناسبة لبلدك، وبتتفعّل الخطة بعد ما يوصل المبلغ.',
     err_NETWORK: 'انقطع الاتصال. تأكد من النت وجرّب مرة ثانية.',
@@ -32,6 +35,9 @@ export const CLEAR_DICTIONARY: Record<SupportedLocale, Words> = {
     offBody: 'Your connection may have dropped, or the site is starting up. Your projects are safe.',
     offRetry: 'Try again',
     assistantOnline: 'Ask it anything about the site',
+    assistantName: 'Qasreel assistant',
+    assistantHint: 'Replies are automatic and can be wrong. Never share passwords or card details.',
+    googleBlocked: 'The Google button did not load. An ad blocker may be stopping it: turn it off for this site, then try again.',
     draftHint: 'Add the video below, then press “Save & start processing”.',
     plansPay: 'Sign in, pick a plan and message the developer. They reply with a transfer method that works in your country, and the plan starts once the money arrives.',
     err_NETWORK: 'The connection dropped. Check your internet and try again.',
@@ -49,6 +55,9 @@ export const CLEAR_DICTIONARY: Record<SupportedLocale, Words> = {
     offBody: 'Puede que se haya cortado tu conexión o que el sitio esté arrancando. Tus proyectos siguen ahí.',
     offRetry: 'Reintentar',
     assistantOnline: 'Pregúntale lo que quieras sobre el sitio',
+    assistantName: 'Asistente de Qasreel',
+    assistantHint: 'Las respuestas son automáticas y pueden fallar. Nunca compartas contraseñas ni datos de tarjetas.',
+    googleBlocked: 'El botón de Google no se cargó. Puede que un bloqueador de anuncios lo impida: desactívalo en este sitio y vuelve a intentarlo.',
     draftHint: 'Agrega el vídeo abajo y pulsa «Guardar y empezar».',
     plansPay: 'Entra, elige un plan y escribe al desarrollador. Te responderá con una forma de transferencia válida en tu país y el plan se activa cuando llega el pago.',
     err_NETWORK: 'Se cortó la conexión. Revisa tu internet e inténtalo de nuevo.',
@@ -66,6 +75,9 @@ export const CLEAR_DICTIONARY: Record<SupportedLocale, Words> = {
     offBody: 'Votre connexion a peut-être été coupée, ou le site redémarre. Vos projets sont toujours là.',
     offRetry: 'Réessayer',
     assistantOnline: 'Posez-lui vos questions sur le site',
+    assistantName: 'Assistant Qasreel',
+    assistantHint: 'Les réponses sont automatiques et peuvent être fausses. Ne partagez jamais de mot de passe ni de données de carte.',
+    googleBlocked: 'Le bouton Google ne s’est pas chargé. Un bloqueur de publicité l’arrête peut-être : désactivez-le pour ce site, puis réessayez.',
     draftHint: 'Ajoutez la vidéo ci-dessous, puis appuyez sur « Enregistrer et démarrer ».',
     plansPay: 'Connectez-vous, choisissez une offre et écrivez au développeur. Il vous répond avec un moyen de virement adapté à votre pays, et l’offre démarre à réception du paiement.',
     err_NETWORK: 'La connexion a été coupée. Vérifiez votre internet et réessayez.',
@@ -83,6 +95,9 @@ export const CLEAR_DICTIONARY: Record<SupportedLocale, Words> = {
     offBody: 'Vielleicht ist deine Verbindung abgebrochen oder die Seite startet gerade. Deine Projekte sind noch da.',
     offRetry: 'Noch einmal versuchen',
     assistantOnline: 'Frag ihn alles zur Seite',
+    assistantName: 'Qasreel-Assistent',
+    assistantHint: 'Die Antworten kommen automatisch und können falsch sein. Gib nie Passwörter oder Kartendaten weiter.',
+    googleBlocked: 'Der Google-Knopf wurde nicht geladen. Vielleicht hält ihn ein Werbeblocker auf: Schalte ihn für diese Seite aus und versuch es erneut.',
     draftHint: 'Füge unten das Video hinzu und tippe auf „Speichern und starten“.',
     plansPay: 'Melde dich an, wähle einen Plan und schreib dem Entwickler. Du bekommst eine Überweisungsart, die in deinem Land funktioniert, und der Plan startet, sobald das Geld da ist.',
     err_NETWORK: 'Die Verbindung ist abgebrochen. Prüfe dein Internet und versuch es noch einmal.',
@@ -100,6 +115,9 @@ export const CLEAR_DICTIONARY: Record<SupportedLocale, Words> = {
     offBody: 'Bağlantın kopmuş ya da site yeniden açılıyor olabilir. Projelerin yerinde duruyor.',
     offRetry: 'Tekrar dene',
     assistantOnline: 'Siteyle ilgili her şeyi sorabilirsin',
+    assistantName: 'Qasreel asistanı',
+    assistantHint: 'Yanıtlar otomatiktir ve yanlış olabilir. Parola ya da kart bilgisi asla paylaşma.',
+    googleBlocked: 'Google düğmesi yüklenmedi. Bir reklam engelleyici durduruyor olabilir: bu site için kapat, sonra tekrar dene.',
     draftHint: 'Videoyu aşağıdan ekle, sonra “Kaydet ve başlat” düğmesine bas.',
     plansPay: 'Giriş yap, planı seç ve geliştiriciye yaz. Ülkene uygun havale yöntemiyle yanıt verir; ödeme ulaşınca plan açılır.',
     err_NETWORK: 'Bağlantı koptu. İnternetini kontrol edip tekrar dene.',

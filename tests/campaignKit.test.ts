@@ -131,4 +131,12 @@ describe('captions', () => {
     expect(youtubeTitle('<b>Big</b> idea')).toBe('bBig/b idea #Shorts');
     expect(Array.from(youtubeTitle('أ'.repeat(150))).length).toBe(100);
   });
+
+  it('gives neighbouring reels different closing lines, with no emoji in any language', () => {
+    const at = (rank: number, variant = 0) => clipCaptions(null, { hook_text: 'بداية', title: 'عنوان', rank, caption_variant: variant }, 'ar').captions.instagram;
+    expect(at(1)).toContain(ctaLine('ar', 0));
+    expect(at(2)).toContain(ctaLine('ar', 1));
+    expect(at(1, 1)).toContain(ctaLine('ar', 1)); // "write it again" still moves on
+    for (const lang of ['ar', 'en', 'es', 'fr', 'de', 'tr']) for (const v of [0, 1, 2]) expect(ctaLine(lang, v)).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
 });

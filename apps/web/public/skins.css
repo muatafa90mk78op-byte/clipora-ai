@@ -426,3 +426,16 @@ body .site-footer .footer-verse small { color: inherit; }
 @media (max-width: 420px) { .narrow-page .btn, .off-card .btn { white-space: normal; } .profile > div:last-child { min-width: 0; } .profile :is(b, .muted) { overflow-wrap: anywhere; } }
 @media (max-width: 420px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi .lb, .kpi .lb span { min-width: 0; overflow-wrap: anywhere; } }
 .fp-pay { margin-top: 18px; }
+
+.fp-sec > .fp-pay { margin-top: 18px; }
+#app > .hello + .alert { margin: 0 0 16px; }
+[dir=ltr] .i.back { transform: scaleX(-1); }
+/* An empty dir=auto field counts as left-to-right, which put the dots of an Arabic hint on the wrong side. */
+[dir=rtl] [dir=auto]:placeholder-shown { direction: rtl; }
+.google-off { margin: 0 0 12px; line-height: 1.8; }
+.chat-head[hidden] { display: none; }
+@media (min-width: 761px) { .reels.slim { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); } .reels.slim .reel { grid-template-columns: 140px minmax(0, 1fr); } .reels.slim .ph-hook { font-size: .78rem; } }
+.reel-media.placeholder { background: var(--jewel); } [data-skin=beige] .reel-media.placeholder { background: linear-gradient(#573528, #3c231a); }
+.google-off + .btn { margin-bottom: 24px; }
+.reels.slim .reel { border-top: 0; }
+@media (max-width: 760px) { .reels.slim .reel { grid-template-columns: 104px minmax(0, 1fr); gap: 16px; padding: 16px 0; } .reels.slim .reel-media.placeholder { padding: 10px 8px; } .reels.slim .ph-hook { font-size: .68rem; padding: 6px; } }
