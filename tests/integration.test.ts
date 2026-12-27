@@ -603,6 +603,8 @@ suite('integration: API + media pipeline', () => {
     expect(js.headers['cache-control']).toContain('immutable');
     const unknown = await app.inject({ method: 'GET', url: '/projects/anything' });
     expect([unknown.statusCode, unknown.body === page.body]).toEqual([404, true]);
+    const ico = await app.inject({ method: 'GET', url: '/favicon.ico' });
+    expect([ico.statusCode, ico.headers['content-type']]).toEqual([200, 'image/png']);
 
     const i18n = await app.inject({ method: 'GET', url: '/api/i18n' });
     expect(i18n.json().dictionary.ar.loadMore).toBe('عرض المزيد');

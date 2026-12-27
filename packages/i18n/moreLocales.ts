@@ -31,10 +31,7 @@ planOwner|Cuenta del propietario|Compte propriétaire|Inhaberkonto|Site sahibi h
 planFree|Plan gratuito|Offre gratuite|Kostenloser Tarif|Ücretsiz plan
 planOwnerSub|Acceso completo sin suscripción, además de códigos y avisos.|Accès complet sans abonnement, avec les codes et les signalements.|Voller Zugriff ohne Abo, dazu Codes und Meldungen.|Aboneliksiz tam erişim, ayrıca kodlar ve bildirimler.
 viewPlans|Ver planes|Voir les offres|Tarife ansehen|Planları gör
-goodMorning|Buenos días|Bonjour|Guten Morgen|Günaydın
-goodAfternoon|Buenas tardes|Bon après-midi|Guten Tag|İyi günler
-goodEvening|Buenas noches|Bonsoir|Guten Abend|İyi akşamlar
-homeSub|Convierte videos largos en clips cortos y potentes. Empieza un proyecto o sigue lo que se está preparando.|Transformez vos longues vidéos en clips courts et percutants. Lancez un projet ou suivez ce qui se prépare.|Mach aus langen Videos starke kurze Clips. Starte ein Projekt oder sieh nach, was gerade entsteht.|Uzun videoları güçlü kısa kliplere dönüştür. Yeni bir proje başlat ya da hazırlananları takip et.
+homeSub|Empieza un vídeo nuevo o sigue con tu último proyecto.|Commencez une vidéo ou reprenez votre dernier projet.|Starte ein neues Video oder mach mit dem letzten Projekt weiter.|Yeni bir videoya başla ya da son projene devam et.
 askAssistant|Preguntar al asistente|Demander à l’assistant|Assistenten fragen|Asistana sor
 nowProcessing|En proceso|En cours de traitement|Wird gerade bearbeitet|Şu an işleniyor
 someFailed|Un proyecto tuvo un problema.|Un projet a rencontré un problème.|Bei einem Projekt gab es ein Problem.|Bir projede sorun çıktı.
@@ -61,7 +58,7 @@ send|Enviar|Envoyer|Senden|Gönder
 err_INVALID_IMAGE|Ese archivo no es una imagen válida.|Ce fichier n’est pas une image valide.|Diese Datei ist kein gültiges Bild.|Bu dosya geçerli bir görsel değil.
 screenshotOnly|(captura)|(capture d’écran)|(Bildschirmfoto)|(ekran görüntüsü)
 reportSent|Aviso enviado al desarrollador|Signalement envoyé au développeur|Meldung an den Entwickler gesendet|Bildirim geliştiriciye gönderildi
-assistantHello|¡Hola! Soy el asistente de Qasreel|Bonjour ! Je suis l’assistant de Qasreel|Hallo! Ich bin der Assistent von Qasreel|Merhaba! Ben Qasreel asistanıyım
+assistantHello|Pregunta al asistente de Qasreel|Demandez à l’assistant de Qasreel|Frag den Assistenten von Qasreel|Qasreel asistanına sor
 assistantIntro|Pregúntame lo que quieras sobre el sitio o envía una captura de un error y te digo la causa y la solución.|Posez-moi vos questions sur le site ou envoyez la capture d’une erreur : je vous donne la cause et la solution.|Frag mich alles zur Seite oder schick einen Screenshot eines Fehlers. Ich nenne dir Ursache und Lösung.|Site hakkında istediğini sor ya da hatanın ekran görüntüsünü gönder; nedenini ve çözümünü söyleyeyim.
 suggest1|¿Por qué se detuvo mi video?|Pourquoi ma vidéo s’est-elle arrêtée ?|Warum wurde mein Video gestoppt?|Videom neden durdu?
 suggest2|¿Cómo hago clips con un enlace de YouTube?|Comment faire des clips à partir d’un lien YouTube ?|Wie mache ich Clips aus einem YouTube-Link?|YouTube bağlantısından nasıl klip yaparım?
@@ -96,7 +93,7 @@ reportResolved|Resuelto|Résolu|Gelöst|Çözüldü
 aiSummary|Resumen del asistente|Résumé de l’assistant|Zusammenfassung des Assistenten|Asistanın özeti
 markResolved|Marcar como resuelto|Marquer comme résolu|Als gelöst markieren|Çözüldü olarak işaretle
 reopen|Reabrir|Rouvrir|Wieder öffnen|Yeniden aç
-noReports|Sin avisos. ¡Todo bien!|Aucun signalement. Tout va bien !|Keine Meldungen. Alles gut!|Bildirim yok. Her şey yolunda!
+noReports|Sin avisos|Aucun signalement|Keine Meldungen|Bildirim yok
 ovUsers|Usuarios|Utilisateurs|Nutzer|Kullanıcılar
 ovCodes|Códigos activos|Codes actifs|Aktive Codes|Etkin kodlar
 ovFailed|Fallos en 24 h|Échecs en 24 h|Fehler in 24 Std.|24 saatteki hatalar

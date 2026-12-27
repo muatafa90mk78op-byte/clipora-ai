@@ -8,7 +8,7 @@ export const CAMPAIGN_DICTIONARY: Record<'ar' | 'en' | 'es' | 'fr' | 'de' | 'tr'
     campaignsEmpty: 'ما في حملات لسا. اعمل أول حملة: حط المصادر المسموحة والشروط وقالب الوصف.',
     campNew: 'حملة جديدة',
     campProjects: 'مشروع',
-    campSources: 'مصدر مسموح',
+    campSources: 'مصادر مسموحة',
     campForbiddenCount: 'كلمة ممنوعة',
     campNoShorts: 'بدون Shorts',
     campOpen: 'افتح',

@@ -1422,6 +1422,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.get('/index.html', (_req, reply) => sendIndex(reply));
   app.get('/en', (_req, reply) => sendIndex(reply, 'en'));
   registerPublicPages(app, site);
+  // Browsers and link previews ask for this address on their own.
+  app.get('/favicon.ico', (_req, reply) => reply.header('Cache-Control', 'public, max-age=86400').sendFile('media/brand/icon-48.png'));
   // Privacy policy (Google sign-in requires a public link to it).
   app.get('/privacy', (_req, reply) => reply.header('Cache-Control', 'public, max-age=3600').sendFile('privacy.html'));
   app.setNotFoundHandler((req, reply) => {

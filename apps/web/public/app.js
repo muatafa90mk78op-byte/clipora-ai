@@ -254,7 +254,7 @@ const member = () => !!state.user && !state.user.guest;
 function renderNav() {
   const signedIn = member();
   document.body.classList.toggle('app-mode', signedIn);
-  const front = !signedIn && !['#/login', '#/try'].includes(location.hash);
+  const front = !signedIn && !LOST && !['#/login', '#/try'].includes(location.hash);
   document.getElementById('nav').replaceChildren(...(front ? [['how', 'howItWorks'], ['prices', 'plansTitle'], ['questions', 'faqTitle']].map(([id, key]) =>
     h('button', { class: 'nav-jump', type: 'button', text: t(key), onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth', block: 'start' }) })) : []),
   ...(signedIn || location.hash === '#/login' ? [] : [h('a', { class: 'btn secondary sm nav-login', href: '#/login', text: t('loginNav') })]));
@@ -502,7 +502,7 @@ function sampleTalk() {
   }));
   choose(0);
   return {
-    sound: h('section', { class: 'card fp-ep' }, h('header', {}, h('img', { src: `/media/talk/wide-m.jpg${ASSET_V}`, alt: '', width: 120, height: 68 }), h('h2', { text: t('lpTalkTitle') }), h('span', { class: 'chip', text: t('lpExample') })), wave),
+    sound: h('section', { class: 'card fp-ep' }, h('header', {}, h('img', { src: `/media/talk/thumb.jpg${ASSET_V}`, alt: '', width: 120, height: 68 }), h('h2', { text: t('lpTalkTitle') }), h('span', { class: 'chip', text: t('lpExample') })), wave),
     reels: h('div', { class: 'fp-reels' }, reels),
     why: h('section', { class: 'card fp-why' }, meter, why),
     speech,
@@ -519,7 +519,7 @@ async function renderLanding() {
       h('section', { class: 'card fp-say' }, h('h1', {}, h('span', { text: before }), ' ', h('em', { text: mark })), h('p', { class: 'fp-lead', text: t('landingLead') }), heroTry(true)),
       talk.sound, talk.reels, talk.why),
     h('section', { class: 'fp-sec', id: 'how' }, h('h2', { text: t('howItWorks') }),
-      h('ol', { class: 'fp-how' }, step(1, h('div', { class: 'fp-file', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/wide-m.jpg${ASSET_V}`, alt: '', loading: 'lazy' }), h('span', { class: 'segs' }, Array.from({ length: 12 }, (_, i) => h('i', { class: i < 8 ? 'on' : '' }))))),
+      h('ol', { class: 'fp-how' }, step(1, h('div', { class: 'fp-file', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/thumb.jpg${ASSET_V}`, alt: '', loading: 'lazy' }), h('span', { class: 'segs' }, Array.from({ length: 12 }, (_, i) => h('i', { class: i < 8 ? 'on' : '' }))))),
         step(2, talk.speech, h('p', { class: 'fp-hint', text: t('lpHint') })),
         step(3, h('div', { class: 'fp-fan', 'aria-hidden': 'true' }, [2, 3, 1].map((n) => h('img', { src: `/media/talk/r${n}.jpg${ASSET_V}`, alt: '', loading: 'lazy' }))))),
       h('div', { class: 'fp-two' },
@@ -906,15 +906,13 @@ async function renderHome() {
     counts.busy ? api('/api/projects?status=busy&limit=10').then((r) => r.projects) : [],
     counts.failed ? api('/api/projects?status=failed&limit=1').then((r) => r.projects) : [],
   ]);
-  const hour = new Date().getHours();
-  const greet = hour < 12 ? t('goodMorning') : hour < 18 ? t('goodAfternoon') : t('goodEvening');
   const reelProjects = recent.filter((p) => p.purpose !== 'text');
   const lead = busy[0] ?? reelProjects.find((p) => p.id === best?.project_id) ?? reelProjects[0];
   const made = reelProjects.slice(0, 8).reverse();
 
   show(
     h('div', { class: 'hello' },
-      h('div', {}, h('h1', {}, `${greet}${/^ar/.test(state.locale) ? '،' : ','} `, h('span', { text: state.user.displayName })), h('p', { text: t('homeSub') })),
+      h('div', {}, h('h1', { text: t('homeTitle') }), h('p', { text: t('homeSub') })),
       allowance(), h('a', { class: 'btn', href: '#/new' }, icon('plus'), h('span', { text: t('dockNew') }))),
     failed.length ? h('div', { class: 'alert' },
       h('span', { text: `⚠️ ${t('someFailed')} ` }),
@@ -2775,12 +2773,34 @@ async function route() {
   }
 }
 
+/** The tab says which page it is, so several open tabs can be told apart. */
+const SITE_TITLE = document.title;
+const PAGE_TITLES = [['#/projects', 'navProjects'], ['#/clips', 'kpiClips'], ['#/text', 'navText'], ['#/campaigns', 'navCampaigns'], ['#/settings', 'navSettings'], ['#/plans', 'navPlans'], ['#/admin', 'adminPanel'], ['#/assistant', 'assistantName'], ['#/login', 'loginNav'], ['#/try', 'tryTitle']];
+function setTitle() {
+  const hash = location.hash || '#/';
+  const key = LOST ? 'nfTitle' : PAGE_TITLES.find(([p]) => hash.startsWith(p))?.[1] ?? (member() ? 'homeTitle' : null);
+  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'قصريل' : 'Qasreel'}` : SITE_TITLE;
+}
+
+/** An address the site does not have (the server answers it with this same page and a 404). */
+const LOST = !['/', '/index.html', '/en'].includes(location.pathname);
+// The menu still works from here: its links open the real page.
+if (LOST) document.addEventListener('click', (e) => {
+  const link = e.target.closest?.('a[href^="#"]');
+  if (link) { e.preventDefault(); e.stopPropagation(); location.assign('/' + link.getAttribute('href')); }
+}, true);
+function renderNotFound() {
+  show(h('section', { class: 'card not-found' }, h('b', { class: 'ltr', 'aria-hidden': 'true', text: '404' }), h('h1', { text: t('nfTitle') }), h('p', { text: t('nfSub') }), h('a', { class: 'btn', href: '/', text: t('nfBack') })));
+}
+
 async function showRoute() {
   clearTimeout(state.pollTimer);
   state.pollTimer = null;
   renderNav();
   window.scrollTo(0, 0);
+  setTitle();
   try {
+    if (LOST) return renderNotFound();
     if (!member()) return await (location.hash === '#/login' ? renderLogin() : location.hash === '#/try' ? renderTry() : renderLanding());
     if (location.hash === '#/login' || location.hash === '#/try') { location.hash = '#/'; return; }
     if (state.user.access?.stopped) return renderTrialEnded();
