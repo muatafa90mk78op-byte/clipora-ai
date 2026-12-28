@@ -665,7 +665,8 @@ body .wm-ar { height: 30px; }
 .sx-band { height: calc(var(--u) * 14); margin-top: calc(var(--u) * 8); border-radius: calc(var(--u) * 1.6) calc(var(--u) * 1.6) 0 0; background: linear-gradient(100deg, var(--main), #38bdf8 24%, #35d6a4 46%, #ffc533 70%, #ff6a5c); }
 @media (max-width: 1179px) {
   .sx, .sx-about { --u: min(100vw / 46, 11px); }
-  .sx { height: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; padding-top: calc(var(--u) * 2); perspective-origin: 50% calc(var(--u) * 56); } .sx-node, .sx-chip { display: none; } .sx-head, .sx-info, .sx-cards { position: relative; inset: auto; width: calc(var(--u) * 46); padding-inline: calc(var(--u) * 2); }
+  .sx { height: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; padding-top: calc(var(--u) * 2); }
+  .sx > .ub { position: relative; z-index: 2; width: min(calc(100vw - 32px), 560px); margin-top: calc(var(--u) * 2.4); } .sx > .sx-go { margin-top: calc(var(--u) * 1.6); } .sx > .sx-go .btn:first-child { display: none; } .sx-node, .sx-chip { display: none; } .sx-head, .sx-info, .sx-cards { position: relative; inset: auto; width: calc(var(--u) * 46); padding-inline: calc(var(--u) * 2); }
   .lx .sx h1 { font-size: calc(var(--u) * 4.7); } .lx .sx-lead { font-size: max(calc(var(--u) * 1.85), 15px); } .lx .sx .sx-go .btn { font-size: max(calc(var(--u) * 1.7), 14px); padding: 6px calc(var(--u) * 1.4); min-height: 48px; line-height: 1.35; white-space: normal; } .sx-go { max-width: 100%; }
   .sx-phone { position: relative; left: auto; bottom: auto; flex: none; margin: calc(var(--u) * 4) auto calc(var(--u) * -12); }
   .sx-tag.ready { left: auto; right: calc(var(--u) * -6.5); }

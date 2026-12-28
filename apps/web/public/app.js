@@ -780,6 +780,20 @@ function heroStage(before, mark) {
   return el;
 }
 
+/** In one column the upload box comes right under the headline; on a wide screen it stands below the whole drawing. */
+const ONE_COLUMN = matchMedia('(max-width: 1179px)');
+function placeUpload(stage, below) {
+  const box = below.querySelector('.ub'), head = stage.querySelector('.sx-head'), go = stage.querySelector('.sx-go'), phone = stage.querySelector('.sx-phone');
+  const place = () => {
+    if (ONE_COLUMN.matches && box.parentNode !== stage) head.after(box, go);
+    if (!ONE_COLUMN.matches && box.parentNode === stage) { below.prepend(box); head.append(go); }
+    stage.style.perspectiveOrigin = ONE_COLUMN.matches ? `50% ${phone.offsetTop + phone.offsetHeight / 2}px` : '';
+  };
+  place();
+  new ResizeObserver(() => requestAnimationFrame(place)).observe(stage);
+  return [stage, below];
+}
+
 /** Moves the first screen with the pointer. With no pointer (or a still one) it drifts slowly by itself; off screen it rests. */
 function turnStage(el) {
   const $ = (q) => el.querySelector(q), px = (n) => n.toFixed(4), u = (n) => `calc(var(--u) * ${n.toFixed(4)})`;
@@ -850,9 +864,8 @@ async function renderLanding() {
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
   
   show(h('div', { class: 'lx' },
-    heroStage(before, mark),
-    h('section', { class: 'lx-in lx-top' }, uploadBox(),
-      h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) }))))),
+    placeUpload(heroStage(before, mark), h('section', { class: 'lx-in lx-top' }, uploadBox(),
+      h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) })))))),
     aboutStrip(),
     h('section', { class: 'lx-in', id: 'demo' }, lxHead('text', t('lpTalkTitle'), t('lpTalkSub')), sampleTalk(),
       h('div', { class: 'lx-by' }, h('h3', { text: t('dmBy') }), h('dl', {}, ['hook', 'completeness', 'clarity', 'standalone'].map((k, i) => h('div', {}, h('dt', { text: t(`bd_${k}`) }), h('dd', { text: t(`cr${i + 1}`) })))))),
