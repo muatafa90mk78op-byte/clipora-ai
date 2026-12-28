@@ -1,8 +1,8 @@
-# نساعدك يا عزيز (Qasreel)
+# قصريل (Qasreel)
 
 **الموقع: https://clipora-ai-m6fr.onrender.com**
 
-نساعدك يا عزيز موقع عربي بيقصّ الفيديو الطويل لريلز قصيرة تبدأ بأقوى جملة، وبيعمل مونتاج للفيديو القصير: بيقص السكتات، وبيطلّع إشارات حسب الكلام، وبيكتب الكلام. بدون علامة مائية.
+قصريل موقع عربي بيقصّ الفيديو الطويل لريلز قصيرة تبدأ بأقوى جملة، وبيعمل مونتاج للفيديو القصير: بيقص السكتات، وبيطلّع إشارات حسب الكلام، وبيكتب الكلام. بدون علامة مائية.
 Qasreel cuts long videos you own into short reels that open on the strongest line, and edits short talking videos: silences out, signs that follow the words, captions. No watermark.
 
 تصميم وتطوير: مصطفى محمد فارس أبو معمر

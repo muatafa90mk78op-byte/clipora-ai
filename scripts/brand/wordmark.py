@@ -13,9 +13,9 @@ f = TTFont(f'{ROOT}/apps/web/public/fonts/plex-arabic-700.woff2')
 f.flavor = None
 b = io.BytesIO(); f.save(b)
 font = hb.Font(hb.Face(b.getvalue()))
-buf = hb.Buffer(); buf.add_str('نساعدك يا عزيز'); buf.guess_segment_properties(); hb.shape(font, buf)
+buf = hb.Buffer(); buf.add_str('قصريل'); buf.guess_segment_properties(); hb.shape(font, buf)
 gs, order = f.getGlyphSet(), f.getGlyphOrder()
-x, body, box = 0, [], [1e9, 1e9, -1e9, -1e9]
+x, body, dots, box = 0, [], [], [1e9, 1e9, -1e9, -1e9]
 for i, p in zip(buf.glyph_infos, buf.glyph_positions):
     rec = DecomposingRecordingPen(gs); gs[order[i.codepoint]].draw(rec)
     contours, cur = [], []
@@ -28,9 +28,10 @@ for i, p in zip(buf.glyph_infos, buf.glyph_positions):
             for name, args in c: getattr(pen, name)(*args)
         l, t, r, d = bp.bounds
         box = [min(box[0], l), min(box[1], t), max(box[2], r), max(box[3], d)]
-        body.append(svg.getCommands())
+        # the two dots of the qaf (the first letter) take the accent colour
+        (dots if i.cluster == 0 and d <= -650 else body).append(svg.getCommands())
     x += p.x_advance
 l, t, r, d = [round(v) for v in box]
 open(f'{ROOT}/apps/web/public/wordmark.svg', 'w').write(
-    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{l} {t} {r-l} {d-t}"><path fill="currentColor" d="{"".join(body)}"/></svg>\n')
-print('box', r - l, d - t)
+    f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{l} {t} {r-l} {d-t}"><path fill="currentColor" d="{"".join(body)}"/><path class="wm-dots" fill="#3b82f6" d="{"".join(dots)}"/></svg>\n')
+print('dots', len(dots), 'box', r - l, d - t)

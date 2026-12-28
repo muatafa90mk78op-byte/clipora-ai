@@ -459,7 +459,7 @@ function renderNav() {
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
   const limited = state.user.access?.limited && !state.user.access.ended;
   side.replaceChildren(
-    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'نساعدك يا عزيز' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
+    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'قصريل' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
     h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navMain') }),
       NAV.map((n) => item(n)),
@@ -1371,7 +1371,7 @@ async function renderProject(id) {
   }
   const { project, source, jobs, clips } = data;
   state.seen = { id, status: project.status };
-  if (location.hash.startsWith(`#/p/${id}`)) document.title = `${project.title} | ${state.locale === 'ar' ? 'نساعدك يا عزيز' : 'Qasreel'}`;
+  if (location.hash.startsWith(`#/p/${id}`)) document.title = `${project.title} | ${state.locale === 'ar' ? 'قصريل' : 'Qasreel'}`;
   const busy = IN_FLIGHT.includes(project.status);
   const latestJob = jobs[0];
   const s = project.settings_json || {};
@@ -2520,7 +2520,7 @@ const PAGE_TITLES = [['#/projects', 'navProjects'], ['#/clips', 'kpiClips'], ['#
 function setTitle() {
   const hash = location.hash || '#/';
   const key = LOST ? 'nfTitle' : PAGE_TITLES.find(([p]) => hash.startsWith(p))?.[1] ?? (member() ? 'homeTitle' : null);
-  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'نساعدك يا عزيز' : 'Qasreel'}` : state.locale === SITE_LANG || !state.i18n ? SITE_TITLE : `${state.locale === 'ar' ? 'نساعدك يا عزيز' : 'Qasreel'} | ${t('tagline')}`;
+  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'قصريل' : 'Qasreel'}` : state.locale === SITE_LANG || !state.i18n ? SITE_TITLE : `${state.locale === 'ar' ? 'قصريل' : 'Qasreel'} | ${t('tagline')}`;
 }
 
 /** An address the site does not have (the server answers it with this same page and a 404). */

@@ -341,7 +341,7 @@ body .site-footer :is(.site-footer-inner, .footer-faith, .footer-link, strong, s
 .mo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 24px 48px; align-items: center; } .mo-does { list-style: none; margin: 0; padding: 0; } .mo-does li { padding: 16px 0; line-height: 1.8; border-top: 1px solid var(--border); } .mo-does li:first-child { border-top: 0; } @media (max-width: 860px) { .mo { grid-template-columns: minmax(0, 1fr); } }
 /* black: the menu and the footer are lines on the page, not boxes */
 [data-skin=black] body:not(.app-mode) .topbar { background: #0b0b0d; border-color: transparent; box-shadow: none; border-radius: 0; margin-top: 0; top: 0; width: min(1360px, 100% - 40px); }
-[data-skin=black] :is(body, body.app-mode) .site-footer { background: none; border: 0; border-top: 1px solid var(--ln); border-radius: 0; --jink: #f4f2ee; } [data-skin=black] body:not(.app-mode) .topbar { box-shadow: 0 0 0 100vmax #0b0b0d; clip-path: inset(0 -100vmax); } [data-skin=black] .jewel .stages { --trk: #cfcac1; --chip: #cfcac1; --jline: #cfcac1; } [data-skin=black] .jewel .stages li > i { border-color: #8b867d; } [data-skin=black] .wm-dots { fill: #f0242f; } [data-skin=black] body .site-footer .footer-verse { color: #f4f2ee; }
+[data-skin=black] :is(body, body.app-mode) .site-footer { background: none; border: 0; border-top: 1px solid var(--ln); border-radius: 0; --jink: #f4f2ee; } [data-skin=black] body:not(.app-mode) .topbar { box-shadow: 0 0 0 100vmax #0b0b0d; clip-path: inset(0 -100vmax); } [data-skin=black] .jewel .stages { --trk: #cfcac1; --chip: #cfcac1; --jline: #cfcac1; } [data-skin=black] .jewel .stages li > i { border-color: #8b867d; }  [data-skin=black] body .site-footer .footer-verse { color: #f4f2ee; }
 [data-skin=black] :is(.project-thumb, body.app-mode .project-thumb:not(.has-cover)) { background: #1c1c1f; } @media (min-width: 1101px) { [data-skin=black] body.app-mode .sidebar { border-radius: 0; border: 0; border-inline-end: 1px solid var(--ln); } } .signin-card{ background: var(--card); border: 1px solid var(--ln); box-shadow: var(--sh); width: 100%; max-width: none; margin: 0; padding: 32px; } .signin-card::before { content: none; } .code-fold { background: none; border-color: var(--border); }
 
 /* ---------- sign in, and trying without an account ---------- */
@@ -632,3 +632,7 @@ body:not(.app-mode) .skin-btn { order: 1; }
 [data-fam=new] .cap-box, [data-fam=new] .lx-pro { --jhi: var(--act); }
 [data-skin=wine] .topbar .logo { --play: #ffc9bb; } [data-skin=blue] .topbar .logo { --play: #8eeae4; } [data-skin=blue] .lx-name .logo { --play: #8eeae4; }
 .hv-ai { white-space: nowrap; } @media (max-width: 760px) { .hv .hv-score { width: 152px; right: -6px; top: -14px; } .hv .hv-tag.top { inset: 12px auto auto 12px; } }
+.wm-dots { fill: var(--play, var(--acs, #3b82f6)); }
+body .wm-ar { height: 30px; } .lx-name .wm-ar { height: 44px; }
+@media (max-width: 760px) { .lx-name .wm-ar { height: 37px; } }
+@media (max-width: 420px) { body:not(.app-mode) .wm-ar { height: 27px; } body:not(.app-mode) .lx-name .wm-ar { height: 37px; } }

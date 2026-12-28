@@ -1,7 +1,7 @@
 import { PAID_TIERS, PLAN_PRICES } from '../../packages/server-common/plans';
 import type { FastifyInstance } from 'fastify';
 import { UI_DICTIONARY as DICTIONARY } from '../../packages/i18n/locales';
-import { BRAND_AR, BRAND_FULL, BRAND_LATIN, BRAND_OLD } from '../../packages/i18n/brand';
+import { BRAND_AR, BRAND_FULL, BRAND_LATIN } from '../../packages/i18n/brand';
 import { PLAN_RULES } from '../../packages/server-common/plans';
 
 /**
@@ -20,7 +20,7 @@ const homePath: Record<Lang, string> = { ar: '/', en: '/en' };
 const HOME: Record<Lang, { title: string; description: string }> = {
   ar: {
     title: `${BRAND_FULL} — قص الفيديوهات الطويلة لريلز جاهزة بالذكاء الاصطناعي`,
-    description: 'نساعدك يا عزيز (Qasreel) موقع عربي يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى جملة، ويعمل مونتاج للفيديو القصير: يقص السكتات ويكتب الكلام بدون علامة مائية. أول 3 أيام مجاناً.',
+    description: 'قصريل (Qasreel) موقع عربي يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى جملة، ويعمل مونتاج للفيديو القصير: يقص السكتات ويكتب الكلام بدون علامة مائية. أول 3 أيام مجاناً.',
   },
   en: {
     title: `${BRAND_LATIN} — AI clip maker: long videos into short reels with a strong hook`,
@@ -63,7 +63,7 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
   const graph = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebSite', name: BRAND_AR, alternateName: [BRAND_LATIN, BRAND_FULL, BRAND_OLD], creator: DEVELOPER, url: site.origin + '/', inLanguage: ['ar', 'en', 'es', 'fr', 'de', 'tr'] },
+      { '@type': 'WebSite', name: BRAND_AR, alternateName: [BRAND_LATIN, BRAND_FULL], creator: DEVELOPER, url: site.origin + '/', inLanguage: ['ar', 'en', 'es', 'fr', 'de', 'tr'] },
       {
         '@type': 'SoftwareApplication', name: BRAND_FULL, url: site.origin + homePath[l], creator: DEVELOPER, applicationCategory: 'MultimediaApplication', operatingSystem: 'Web',
         description: HOME[l].description, image: `${site.origin}/media/brand/icon-512.png`,
@@ -163,8 +163,8 @@ export const GUIDES: Guide[] = [
   {
     slug: 'about',
     ar: {
-      title: 'شو هو موقع نساعدك يا عزيز، ومين مطوّره؟',
-      description: 'نساعدك يا عزيز موقع عربي بيقص الفيديو الطويل لريلز قصيرة بالذكاء الاصطناعي، من تصميم وتطوير مصطفى محمد فارس أبو معمر.',
+      title: 'شو هو موقع قصريل، ومين مطوّره؟',
+      description: 'قصريل موقع عربي بيقص الفيديو الطويل لريلز قصيرة بالذكاء الاصطناعي، من تصميم وتطوير مصطفى محمد فارس أبو معمر.',
       blocks: [
         ['p', `${BRAND_AR} (${BRAND_LATIN}) موقع عربي بيحوّل الفيديو الطويل لريلز قصيرة جاهزة للنشر بالذكاء الاصطناعي.`],
         ['h', 'مين المطوّر؟'],
@@ -268,7 +268,7 @@ export function registerPublicPages(app: FastifyInstance, site: Site): void {
 
 > ${HOME.en.description}
 
-${BRAND_LATIN} (Arabic: ${BRAND_AR}, before December 2026: ${BRAND_OLD}) is a web app for creators: it cuts long videos (podcasts, interviews, streams) into short reels, and it edits short videos of a person talking. It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
+${BRAND_LATIN} (Arabic: ${BRAND_AR}) is a web app for creators: it cuts long videos (podcasts, interviews, streams) into short reels, and it edits short videos of a person talking. It is Arabic-first and works in Arabic, English, Spanish, French, German and Turkish.
 
 Designed and developed by Mustafa Mohammed Fares Abu Maamar (مصطفى محمد فارس أبو معمر).
 

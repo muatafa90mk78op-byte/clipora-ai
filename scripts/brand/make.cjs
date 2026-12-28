@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs'); const path = require('path');
 const root = path.join(__dirname, '../..'); const out = path.join(root, 'apps/web/public/media/brand');
-const wordmark = fs.readFileSync(path.join(root, 'apps/web/public/wordmark.svg'), 'utf8').replace('<svg', '<svg height=50');
+const wordmark = fs.readFileSync(path.join(root, 'apps/web/public/wordmark.svg'), 'utf8').replace('<svg', '<svg height=60');
 const BASE = 'http://localhost:8080';
 (async () => {
   const b = await chromium.launch();
