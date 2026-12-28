@@ -230,7 +230,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     // A hidden character the database cannot store (U+0000): the sender's mistake, not ours.
     if (err.code === '22021' || err.code === '22P05') return reply.code(400).send({ error: 'VALIDATION_FAILED' });
     const status = (err as { statusCode?: number }).statusCode;
-    if (status === 429 && req.headers['sec-fetch-dest'] === 'document') return reply.code(429).type('text/html; charset=utf-8').send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>قصريل</title><p dir="rtl">طلبات كتيرة بوقت قصير. استنى دقيقة وارجع للصفحة.</p><p dir="ltr">Too many requests in a short time. Wait a minute, then go back.</p><p><a href="/">قصريل</a></p>');
+    if (status === 429 && req.headers['sec-fetch-dest'] === 'document') return reply.code(429).type('text/html; charset=utf-8').send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>منتقى</title><p dir="rtl">طلبات كتيرة بوقت قصير. استنى دقيقة وارجع للصفحة.</p><p dir="ltr">Too many requests in a short time. Wait a minute, then go back.</p><p><a href="/">منتقى</a></p>');
     if (status === 429) return reply.code(429).send({ error: err.message === 'TRY_FULL' ? 'TRY_FULL' : 'RATE_LIMITED' });
     if (status && status < 500) return reply.code(status).send({ error: err.code ?? 'BAD_REQUEST' });
     req.log.error({ err: { message: scrubText(err.message), stack: err.stack && scrubText(err.stack) } }, 'request failed');
@@ -600,7 +600,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
        RETURNING id, (xmax = 0) AS created`,
       [user.id, body.message || null]
     );
-    if (res.rows[0].created) deps.notifyOwner?.('قصريل: طلب تمديد جديد للفترة المجانية').catch(() => {});
+    if (res.rows[0].created) deps.notifyOwner?.('منتقى: طلب تمديد جديد للفترة المجانية').catch(() => {});
     return reply.code(201).send({ ok: true });
   });
 
@@ -621,7 +621,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.post('/api/admin/notify-test', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
     requireOwner(req);
     if (!deps.notifyOwner) throw new HttpError(409, 'NOTIFY_NOT_SET');
-    try { await deps.notifyOwner('قصريل: تجربة إشعار، كل إشي شغّال ✅'); }
+    try { await deps.notifyOwner('منتقى: تجربة إشعار، كل إشي شغّال ✅'); }
     catch (e) { req.log.warn({ err: e }, 'owner notification test failed'); throw new HttpError(502, 'NOTIFY_FAILED'); }
     return { ok: true };
   });
@@ -843,7 +843,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         WHERE NOT EXISTS (SELECT 1 FROM support_reports WHERE user_id = $1 AND message = $2 AND status = 'open') RETURNING id`,
       [user.id, message]
     );
-    if (res.rows[0]) deps.notifyOwner?.('قصريل: طلب اشتراك جديد. افتح لوحة التحكم.').catch(() => {});
+    if (res.rows[0]) deps.notifyOwner?.('منتقى: طلب اشتراك جديد. افتح لوحة التحكم.').catch(() => {});
     return reply.code(201).send({ ok: true });
   });
 

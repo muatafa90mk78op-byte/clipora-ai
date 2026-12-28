@@ -1,4 +1,4 @@
-// Qasreel web client. Vanilla JS, no build step. All user/model text is rendered with textContent.
+// Muntaqa web client. Vanilla JS, no build step. All user/model text is rendered with textContent.
 const state = { i18n: null, locale: localStorage.getItem('clipora.locale') || (location.pathname.startsWith('/en/') ? 'en' : document.documentElement.lang) || 'ar', user: null, pollTimer: null };
 const IN_FLIGHT = ['queued', 'validating', 'importing', 'transcribing', 'analyzing', 'rendering', 'quality_checking'];
 const ASPECTS = ['9:16', '16:9', '1:1', '4:5'];
@@ -478,7 +478,7 @@ function renderNav() {
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
   const limited = state.user.access?.limited && !state.user.access.ended;
   side.replaceChildren(
-    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'قصريل' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
+    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'منتقى' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
     h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navMain') }),
       NAV.map((n) => item(n)),
@@ -1570,7 +1570,7 @@ async function renderProject(id) {
   }
   const { project, source, jobs, clips } = data;
   state.seen = { id, status: project.status };
-  if (location.hash.startsWith(`#/p/${id}`)) document.title = `${project.title} | ${state.locale === 'ar' ? 'قصريل' : 'Qasreel'}`;
+  if (location.hash.startsWith(`#/p/${id}`)) document.title = `${project.title} | ${state.locale === 'ar' ? 'منتقى' : 'Muntaqa'}`;
   const busy = IN_FLIGHT.includes(project.status);
   const latestJob = jobs[0];
   const s = project.settings_json || {};
@@ -2719,7 +2719,7 @@ const PAGE_TITLES = [['#/projects', 'navProjects'], ['#/clips', 'kpiClips'], ['#
 function setTitle() {
   const hash = location.hash || '#/';
   const key = LOST ? 'nfTitle' : PAGE_TITLES.find(([p]) => hash.startsWith(p))?.[1] ?? (member() ? 'homeTitle' : null);
-  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'قصريل' : 'Qasreel'}` : state.locale === SITE_LANG || !state.i18n ? SITE_TITLE : `${state.locale === 'ar' ? 'قصريل' : 'Qasreel'} | ${t('tagline')}`;
+  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'منتقى' : 'Muntaqa'}` : state.locale === SITE_LANG || !state.i18n ? SITE_TITLE : `${state.locale === 'ar' ? 'منتقى' : 'Muntaqa'} | ${t('tagline')}`;
 }
 
 /** An address the site does not have (the server answers it with this same page and a 404). */

@@ -20,11 +20,11 @@ const homePath: Record<Lang, string> = { ar: '/', en: '/en' };
 const HOME: Record<Lang, { title: string; description: string }> = {
   ar: {
     title: `${BRAND_FULL} — قص الفيديوهات الطويلة لريلز جاهزة بالذكاء الاصطناعي`,
-    description: 'قصريل (Qasreel) موقع عربي يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى جملة، ويعمل مونتاج للفيديو القصير: يقص السكتات ويكتب الكلام بدون علامة مائية. أول 3 أيام مجاناً.',
+    description: 'منتقى (Muntaqa) موقع عربي يقص الفيديو الطويل لريلز قصيرة تبدأ بأقوى جملة، ويعمل مونتاج للفيديو القصير: يقص السكتات ويكتب الكلام بدون علامة مائية. أول 3 أيام مجاناً.',
   },
   en: {
     title: `${BRAND_LATIN} — AI clip maker: long videos into short reels with a strong hook`,
-    description: 'Qasreel turns a long video into short vertical reels that open on the strongest line, and edits short talking videos: silences cut, captions written, no watermark. First 3 days free.',
+    description: 'Muntaqa turns a long video into short vertical reels that open on the strongest line, and edits short talking videos: silences cut, captions written, no watermark. First 3 days free.',
   },
 };
 
@@ -163,8 +163,8 @@ export const GUIDES: Guide[] = [
   {
     slug: 'about',
     ar: {
-      title: 'شو هو موقع قصريل، ومين مطوّره؟',
-      description: 'قصريل موقع عربي بيقص الفيديو الطويل لريلز قصيرة بالذكاء الاصطناعي، من تصميم وتطوير مصطفى محمد فارس أبو معمر.',
+      title: 'شو هو موقع منتقى، ومين مطوّره؟',
+      description: 'منتقى موقع عربي بيقص الفيديو الطويل لريلز قصيرة بالذكاء الاصطناعي، من تصميم وتطوير مصطفى محمد فارس أبو معمر.',
       blocks: [
         ['p', `${BRAND_AR} (${BRAND_LATIN}) موقع عربي بيحوّل الفيديو الطويل لريلز قصيرة جاهزة للنشر بالذكاء الاصطناعي.`],
         ['h', 'مين المطوّر؟'],
@@ -178,8 +178,8 @@ export const GUIDES: Guide[] = [
       ],
     },
     en: {
-      title: 'What is Qasreel, and who made it?',
-      description: 'Qasreel is an Arabic-first website that cuts long videos into short reels with AI, designed and developed by Mustafa Mohammed Fares Abu Maamar.',
+      title: 'What is Muntaqa, and who made it?',
+      description: 'Muntaqa is an Arabic-first website that cuts long videos into short reels with AI, designed and developed by Mustafa Mohammed Fares Abu Maamar.',
       blocks: [
         ['p', `${BRAND_LATIN} (${BRAND_AR}) is an Arabic-first website that turns long videos into short reels with AI.`],
         ['h', 'Who made it?'],

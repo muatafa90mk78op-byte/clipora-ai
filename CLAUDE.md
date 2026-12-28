@@ -1,6 +1,6 @@
-# قصريل / Qasreel (formerly CLIPORA AI) — standing rules for every session
+# منتقى / Muntaqa (formerly قصريل / Qasreel, and CLIPORA AI before it) — standing rules for every session
 
-Qasreel turns long videos into ranked vertical reels with captions (6 languages: ar, en, es, fr, de, tr; Arabic RTL is the default).
+Muntaqa turns long videos into ranked vertical reels with captions (6 languages: ar, en, es, fr, de, tr; Arabic RTL is the default).
 Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in one container) · Supabase (Postgres + storage) · Groq.
 
 ## Working with the owner
@@ -73,9 +73,9 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - The site does two things: a long video becomes reels, and a short talking video gets a montage. Campaign and transcript pages were removed at the owner's request (December 27, 2026); their tables and API routes stay asleep in the code, and nothing public mentions them. Public copy lives in `packages/i18n/launchLocales.ts` (all six languages); the product name in `packages/i18n/brand.ts`.
 - Plan limits and prices live in `packages/server-common/plans.ts` (six paid plans, each priced a little under a known rival, monthly). Never promise something on the plans page that is not enforced there.
 - What Google and AI assistants read is in `apps/api/publicPages.ts` (first page words, guides, robots.txt, sitemap.xml, llms.txt). Prices everywhere come from `PLAN_PRICES`.
-- The name is قصريل in Arabic, Qasreel elsewhere. On December 28, 2026 the owner tried «نساعدك يا عزيز» for a few hours and went back. Internal ids (`clipora_*` cookies, storage, database, repo, live URL) keep the old name on purpose.
+- The name is منتقى in Arabic, Muntaqa elsewhere (Turkish endings: Muntaqa’yı, Muntaqa’ya). The owner chose it with its mark on December 28, 2026; before it came قصريل / Qasreel. The caption font family inside the videos is still called "Qasreel Alexandria". Internal ids (`clipora_*` cookies, storage, database, repo, live URL) keep the old name on purpose.
 - The site's assistant is called عزيز / Aziz (the owner's choice, December 28, 2026). It always stays clear that its replies are automatic.
-- The mark is a play sign cut in two, the blue strip being the reel (`favicon.svg`, and inline in `index.html`); the lettering `wordmark.svg` is drawn by `scripts/brand/wordmark.py`. After changing either, run `node scripts/brand/make.cjs`.
+- The mark is the yellow handle frame of a cut clip around a play sign, the same handles as in the headline (`favicon.svg`, and inline in `index.html`, where the frame takes `--play`); the lettering `wordmark.svg` is drawn by `scripts/brand/wordmark.py`. After changing either, run `node scripts/brand/make.cjs`.
 
 ## Security rules for new code
 - Trying without signing in (`apps/api/guestTry.ts`, page `#/try`): a visitor gets a throw-away account (`users.is_guest`) with one server-made project. Guests may call only the routes in `GUEST_ROUTES`; a new route is closed to them unless added there. `GUEST_DAILY_PLACES` (default 8, 0 = off) caps the whole site per day; signing in moves the project to the real account; `cleanup.ts` deletes guests and their files after 24 hours. In the app use `member()`, not `state.user`, to mean "signed in".

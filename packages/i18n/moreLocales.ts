@@ -190,7 +190,7 @@ makeLifetime|Para siempre|À vie|Unbegrenzt|Süresiz
 noCodes|Aún no hay códigos. Crea el primero arriba.|Pas encore de code. Créez le premier ci-dessus.|Noch keine Codes. Erstelle oben den ersten.|Henüz kod yok. İlkini yukarıdan oluştur.
 codeFor|Código de acceso para|Code d’accès pour|Zugangscode für|Erişim kodu:
 copyMessage|Copiar mensaje listo|Copier le message prêt|Fertige Nachricht kopieren|Hazır mesajı kopyala
-inviteMessage|¡Hola! Este es el enlace de Qasreel y tu código de acceso:|Bonjour ! Voici le lien de Qasreel et votre code d’accès :|Hallo! Hier sind der Link zu Qasreel und dein Zugangscode:|Merhaba! Qasreel bağlantısı ve erişim kodun:
+inviteMessage|¡Hola! Este es el enlace de Muntaqa y tu código de acceso:|Bonjour ! Voici le lien de Muntaqa et votre code d’accès :|Hallo! Hier sind der Link zu Muntaqa und dein Zugangscode:|Merhaba! Muntaqa bağlantısı ve erişim kodun:
 yourCode|Código|Votre code|Dein Code|Kod
 err_TOO_MANY_ATTEMPTS|Demasiados intentos. Espera 15 minutos y prueba de nuevo.|Trop de tentatives. Attendez 15 minutes puis réessayez.|Zu viele Versuche. Warte 15 Minuten und versuch es erneut.|Çok fazla deneme. 15 dakika bekleyip tekrar dene.
 err_INVALID_ACCESS_CODE|El código es incorrecto, venció o está desactivado.|Ce code est incorrect, expiré ou désactivé.|Dieser Code ist falsch, abgelaufen oder deaktiviert.|Bu kod yanlış, süresi dolmuş ya da kapatılmış.
@@ -205,7 +205,7 @@ landingF3|Subtítulos en el video|Sous-titres incrustés|Untertitel im Video|Vid
 landingF3b|Lo que se dice se escribe solo en el clip, en árabe, inglés y otros idiomas.|Les paroles s’écrivent automatiquement sur le clip, en arabe, en anglais et dans d’autres langues.|Das Gesagte wird automatisch in den Clip geschrieben, auf Arabisch, Englisch und in weiteren Sprachen.|Söylenenler klibe kendiliğinden yazılır: Arapça, İngilizce ve daha fazlası.
 landingF4|Clips MP4 de verdad|De vrais clips MP4|Echte MP4-Clips|Gerçek MP4 klipler
 landingF4b|Exporta en 9:16, 16:9, 1:1 y 4:5, listo para publicar.|Export en 9:16, 16:9, 1:1 et 4:5, prêt à publier.|Export in 9:16, 16:9, 1:1 und 4:5, bereit zum Posten.|9:16, 16:9, 1:1 ve 4:5 boyutlarında, paylaşıma hazır.
-credit|Qasreel — Todos los derechos reservados|Qasreel — Tous droits réservés|Qasreel — Alle Rechte vorbehalten|Qasreel — Tüm hakları saklıdır
+credit|Muntaqa — Todos los derechos reservados|Muntaqa — Tous droits réservés|Muntaqa — Alle Rechte vorbehalten|Muntaqa — Tüm hakları saklıdır
 developerCredit|Diseño y desarrollo: Mustafa Mohammed Fares Abu Maamar|Conception et développement : Mustafa Mohammed Fares Abu Maamar|Design und Entwicklung: Mustafa Mohammed Fares Abu Maamar|Tasarım ve geliştirme: Mustafa Mohammed Fares Abu Maamar
 captionsOn|Escribir subtítulos en el video|Incruster les sous-titres dans la vidéo|Untertitel ins Video schreiben|Altyazıyı videonun üzerine yaz
 captionLanguage|Idioma de los subtítulos|Langue des sous-titres|Sprache der Untertitel|Altyazı dili

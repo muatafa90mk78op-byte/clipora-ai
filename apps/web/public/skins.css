@@ -560,7 +560,7 @@ body:not(.app-mode) .nav-login { min-height: 46px; padding: 0 16px; background: 
 @font-face { font-family: "Plex Arabic"; font-weight: 400 500; font-display: swap; src: url(/fonts/plex-latin-400.woff2) format("woff2"); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
 @font-face { font-family: "Plex Arabic"; font-weight: 600; font-display: swap; src: url(/fonts/plex-latin-600.woff2) format("woff2"); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
 @font-face { font-family: "Plex Arabic"; font-weight: 700; font-display: swap; src: url(/fonts/plex-latin-700.woff2) format("woff2"); unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122; }
-body .logo { width: 36px; height: 36px; } body .logo svg { width: 100%; height: 100%; fill: none; } body .wm-ar { height: 23px; }
+body .logo { width: 42px; height: 36px; } body .logo svg { width: 100%; height: 100%; fill: none; } body .wm-ar { height: 23px; }
 /* the round colour button, and its panel */
 .topbar .skin-btn { flex: none; width: 46px; height: 46px; padding: 0; display: grid; place-items: center; background: none; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); box-shadow: none; color: inherit; }
 .wheel { width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(#2563eb 0 25%, #0f9d78 0 50%, #f97316 0 75%, #7c3aed 0); box-shadow: inset 0 0 0 7px var(--wheel, transparent); } .wheel::after { content: ""; display: block; width: 10px; height: 10px; margin: 8px; border-radius: 50%; background: var(--cardsolid); }
@@ -576,7 +576,7 @@ body .logo { width: 36px; height: 36px; } body .logo svg { width: 100%; height: 
 .lx-ic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--cardsolid); border: 1px solid var(--ln); color: var(--act); } .lx-ic .i { width: 26px; height: 26px; } .lx-head .lx-lead { margin-top: 6px; } .lx-steps b .i { width: 28px; height: 28px; color: var(--act); }
 @media (max-width: 1000px) { .lx-top > .ub { order: 1; } .lx-top > .lx-trust { order: 3; } }
 @media (max-width: 760px) { .lx-head { gap: 12px; } .lx-ic { width: 44px; height: 44px; border-radius: 12px; } }
-@media (max-width: 420px) { body:not(.app-mode) .wm-ar { height: 18px; } body:not(.app-mode) .topbar-inner { gap: 7px; } body .topbar .logo { width: 30px; height: 30px; } .topbar .skin-btn, body:not(.app-mode) .menu-btn { width: 44px; height: 44px; } body:not(.app-mode) .top-try { padding: 0 10px; min-height: 44px; } }
+@media (max-width: 420px) { body:not(.app-mode) .wm-ar { height: 18px; } body:not(.app-mode) .topbar-inner { gap: 7px; } body .topbar .logo { width: 35px; height: 30px; } .topbar .skin-btn, body:not(.app-mode) .menu-btn { width: 44px; height: 44px; } body:not(.app-mode) .top-try { padding: 0 10px; min-height: 44px; } }
 @media (max-width: 420px) { html[data-skin] body:not(.app-mode) .topbar { width: calc(100% - 24px); } html[data-skin] body:not(.app-mode) .topbar-inner { padding-inline: 4px; } } @media (max-width: 384px) { body:not(.app-mode) .top-try { display: none; } }
 body:not(.app-mode) .skin-btn { order: 1; }
 @media (prefers-reduced-motion: reduce) { }
@@ -746,3 +746,5 @@ body .wm-ar { height: 30px; }
 @media (max-width: 1240px) { .cn-arrow.prev { inset-inline-start: 10px; } .cn-arrow.next { inset-inline-end: 10px; } }
 @media (max-width: 1000px) { [data-skin=cine] .lx .fx-card { grid-column: 1 / -1; } [data-skin=cine] .lx .lx-feats { grid-template-columns: repeat(2, minmax(0, 1fr)); } [data-skin=cine] .lx .lx-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } }
 @media (max-width: 760px) { .cn-show { margin-top: 28px; } .cn-arrow { display: none; } .lx .cn-up .btn { padding: 0 16px; font-size: .95rem; } .cn-pick { width: 40px; } .lx .cn-up .ub-link input { font-size: 16px; } [data-skin=cine] .lx .lx-prod { grid-template-rows: 340px 1fr; } [data-skin=cine] .lx .lx-prod > :first-child { height: 340px; } [data-skin=cine] .lx-prod > .ms > img { height: 292px; } [data-skin=cine] .tw-reels img { width: 88px; } [data-skin=cine] .lx .lx-feats, [data-skin=cine] .lx .lx-steps { grid-template-columns: minmax(0, 1fr); } [data-skin=cine] .lx .lx-steps li { display: block; } [data-skin=cine] .lx .lx-feats li > .i { margin-bottom: 6px; } [data-skin=cine] .lx .end-fan { height: 170px; gap: 8px; } [data-skin=cine] .lx .end-fan img:nth-child(n) { width: 29vw; } }
+/* the mark: its frame is the yellow of the cut handles on the black look, and dark on the yellow tile */
+[data-skin=cine] .logo { --play: var(--k2); } .sx-node .logo { --play: #101828; } .cn-up input { text-overflow: ellipsis; }
