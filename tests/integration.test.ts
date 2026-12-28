@@ -647,7 +647,7 @@ suite('integration: API + media pipeline', () => {
 
   it('answers a hidden character the database cannot store as a bad request, not a crash', async () => {
     const alice = await login('alice@example.com');
-    const res = await app.inject({ method: 'POST', url: '/api/projects', headers: { ...alice, origin: ORIGIN }, payload: { title: 'a\u0000b' } });
+    const res = await app.inject({ method: 'POST', url: '/api/projects', remoteAddress: '203.0.113.9', headers: { ...alice, origin: ORIGIN }, payload: { title: 'a\u0000b' } });
     expect(res.statusCode).toBe(400);
   });
 
