@@ -854,7 +854,35 @@ function aboutStrip() {
   return el;
 }
 
-const FEATURES = [['clock', 1], ['chart', 2], ['text', 3], ['globe', 4], ['expand', 5], ['scissors', 6], ['bulb', 7], ['link', 8], ['download', 9]];
+/** Features that need no drawing; the other five each show what they do (featureCards). */
+const FEATURES = [['clock', 1], ['bulb', 7], ['link', 8], ['download', 9]];
+const SAME_LINE = [['ar', 'لا تستنى الكاميرا الغالية'], ['en', 'Don’t wait for the camera'], ['es', 'No esperes a la cámara cara'], ['de', 'Warte nicht auf die Kamera'], ['tr', 'Pahalı kamerayı bekleme']];
+/** Words as bar heights; 0 is a silence. */
+const TALK_BARS = [5, 8, 6, 9, 4, 0, 0, 7, 9, 5, 8, 0, 0, 0, 6, 8, 5, 9, 7, 0, 0, 8, 6, 9, 5];
+
+/** Five features, each drawn with the sample talk itself. Examples, so nothing here is a customer's result. */
+function featureCards() {
+  const pic = (file, cls = '') => h('img', { class: cls, src: `/media/talk/${file}.jpg${ASSET_V}`, alt: '', loading: 'lazy', decoding: 'async' });
+  const card = (cls, n, art) => h('li', { class: `fx-card ${cls}` }, h('div', { class: 'fx-art', 'aria-hidden': 'true' }, art), h('div', { class: 'fx-say' }, h('h3', { text: t(`ft${n}`) }), n === 5 ? h('p', { class: 'ltr', text: ASPECTS.join('  ') }) : h('p', { text: t(`ft${n}b`) })));
+  const bars = (list) => h('span', { class: 'fx-bars' }, list.map((v) => h('i', v ? { style: `height:${v * 10}%` } : { class: 'gap' })));
+  return h('ul', { class: 'fx' },
+    card('words', 3, [pic('r2'), litCaption(t('lpCap'))]),
+    card('sizes', 5, ASPECTS.map((a, i) => h('span', { style: `aspect-ratio:${a.replace(':', '/')}` }, pic(['r1', 'wide-m', 'r3', 'r2'][i]), h('b', { class: 'ltr', text: a })))),
+    card('score', 2, EXAMPLE_SCORES.map((v, i) => h('span', {}, pic(`r${i + 1}`), h('i', {}, h('i', { style: `width:${v}%` })), h('b', { text: String(v) })))),
+    card('gaps', 6, [h('small', { text: t('fxNow') }), bars(TALK_BARS), h('small', { text: t('fxCut') }), bars(TALK_BARS.filter(Boolean))]),
+    card('langs', 4, SAME_LINE.map(([code, line]) => h('span', { lang: code, dir: code === 'ar' ? 'rtl' : 'ltr' }, h('b', { text: code.toUpperCase() }), line))));
+}
+
+/** A way back to the upload box, shown once it has scrolled away and until the closing section says the same thing. */
+function uploadDock(page) {
+  const dock = h('div', { class: 'updock', hidden: true }, state.trial?.open ? h('span', { text: t('ubFree') }) : null, h('button', { class: 'btn', type: 'button', onclick: toUpload }, icon('upload'), h('span', { text: t('ubGo') })));
+  let boxAhead = true, atEnd = false;
+  const show = () => { dock.hidden = boxAhead || atEnd; };
+  // The margins make "on screen or further down" and "on screen or further up" each one yes or no, however far a jump goes.
+  new IntersectionObserver(([e]) => { boxAhead = e.isIntersecting; show(); }, { rootMargin: '0px 0px 99999px 0px' }).observe(page.querySelector('#upload'));
+  new IntersectionObserver(([e]) => { atEnd = e.isIntersecting; show(); }, { rootMargin: '99999px 0px 0px 0px' }).observe(page.querySelector('.lx-end'));
+  return dock;
+}
 
 const lxHead = (ic, title, sub) => h('header', { class: 'lx-head' }, h('span', { class: 'lx-ic' }, icon(ic)), h('div', {}, h('h2', { text: title }), sub ? h('p', { class: 'lx-lead', text: sub }) : null));
 
@@ -863,7 +891,7 @@ async function renderLanding() {
   state.prices = cfg.planPrices; state.planHours = cfg.planHours;
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
   
-  show(h('div', { class: 'lx' },
+  const page = h('div', { class: 'lx' },
     placeUpload(heroStage(before, mark), h('section', { class: 'lx-in lx-top' }, uploadBox(),
       h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) })))))),
     aboutStrip(),
@@ -877,8 +905,8 @@ async function renderLanding() {
       h('article', { class: 'lx-prod' }, montageShot(), h('div', { class: 'lx-pt' }, h('small', { text: t('navMontage') }), h('h3', { text: t('moLand') }), h('p', { text: t('moSub') }),
         h('p', { class: 'lx-pro' }, h('b', { text: t('proName') }), h('span', { text: t('proNeed') })),
         h('a', { class: 'btn lg secondary', href: '#/login', 'aria-label': `${t('twGo')}: ${t('navMontage')}`, text: t('twGo'), onclick: () => goAfter('#/montage') }))))),
-    h('section', { class: 'lx-in', id: 'features' }, lxHead('ai', t('ftTitle'), t('ftSub')), h('ul', { class: 'lx-feats' }, FEATURES.map(([ic, n]) =>
-      h('li', {}, icon(ic), h('div', {}, h('h3', { text: t(`ft${n}`) }), n === 5 ? h('p', { class: 'ltr', text: ASPECTS.join('  ') }) : h('p', { text: t(`ft${n}b`) })))))),
+    h('section', { class: 'lx-in', id: 'features' }, lxHead('ai', t('ftTitle'), t('ftSub')), featureCards(), h('ul', { class: 'lx-feats' }, FEATURES.map(([ic, n]) =>
+      h('li', {}, icon(ic), h('div', {}, h('h3', { text: t(`ft${n}`) }), h('p', { text: t(`ft${n}b`) })))))),
     h('section', { class: 'lx-in', id: 'how' }, lxHead('play', t('navHow'), t('howSub')),
       h('ol', { class: 'lx-steps' }, [1, 2, 3, 4].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true' }, icon(['upload', 'ai', 'check', 'download'][n - 1])), h('h3', { text: t(`st${n}`) }), h('p', { text: t(`st${n}b`) })))),
       h('div', { id: 'watch' }, explainerVideo())),
@@ -886,7 +914,10 @@ async function renderLanding() {
     h('section', { class: 'lx-in lx-faq', id: 'questions' }, lxHead('info', t('navFaq'), t('faqSub')),
       h('div', {}, ['faq8', 'faq7', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
     h('section', { class: 'lx-in lx-end' }, wave('lx-wave'), h('h2', { text: t('lpEnd') }), h('p', { class: 'lx-lead', text: t('lpEndSub') }),
-      h('div', { class: 'lx-go' }, h('button', { class: 'btn lg', type: 'button', onclick: toUpload, text: t('endGo') }), h('button', { class: 'btn lg secondary', type: 'button', onclick: () => glide('watch') }, icon('play'), h('span', { text: t('endHow') }))))));
+      h('div', { class: 'lx-go' }, h('button', { class: 'btn lg', type: 'button', onclick: toUpload, text: t('endGo') }), h('button', { class: 'btn lg secondary', type: 'button', onclick: () => glide('watch') }, icon('play'), h('span', { text: t('endHow') }))),
+      h('div', { class: 'end-fan', 'aria-hidden': 'true' }, [2, 1, 3].map((n) => h('img', { src: `/media/talk/r${n}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' })))));
+  page.append(uploadDock(page));
+  show(page);
 }
 
 // ---- Trying the site without signing in: one real video, up to two reels ----

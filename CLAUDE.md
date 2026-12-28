@@ -93,6 +93,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - `heroStage`, `turnStage` and `aboutStrip` in `app.js`, "The coloured first screen" in `skins.css`: a phone built from eleven CSS slices that turns to the pointer, coloured wires, two example cards, then the dark strip with the words that light up. The owner picked it on December 28, 2026.
 - Every size is in `--u`, not rem, so the screen scales as one drawing; under 1180px it becomes one column and `placeUpload` moves the upload box right under the headline (the blue hero button hides there, the box has its own).
 - The numbers in the dark strip are limits that hold today (5 hours, 40 languages, sizes from `ASPECTS`). The cards say "example". Never put customer counts or results there.
+- `featureCards` draws five features with the sample talk; features with no drawing sit in `FEATURES`. `uploadDock` is the bar that leads back to the upload box on wide screens. Ideas came from looking at other clipping sites; never copy their logos, pictures, words or code.
 - It moves with transforms only, rests when it is off screen, and stands still under reduced motion.
 
 ## Links from YouTube, Instagram and Facebook
