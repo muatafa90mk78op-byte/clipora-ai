@@ -636,3 +636,5 @@ body:not(.app-mode) .skin-btn { order: 1; }
 body .wm-ar { height: 30px; } .lx-name .wm-ar { height: 44px; }
 @media (max-width: 760px) { .lx-name .wm-ar { height: 37px; } }
 @media (max-width: 420px) { body:not(.app-mode) .wm-ar { height: 27px; } body:not(.app-mode) .lx-name .wm-ar { height: 37px; } }
+.ask-file p { line-height: 1.9; } .ask-file .af-studio { margin-inline-start: 6px; font-weight: 600; text-decoration: underline; } .ask-file .pay-steps li { line-height: 1.8; } .ask-file .pay-actions { flex-wrap: wrap; margin-top: 16px; }
+.af-studio { white-space: nowrap; } .ask-file .pay-head { margin-bottom: 6px; }

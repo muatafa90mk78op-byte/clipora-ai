@@ -89,6 +89,10 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - New texts go in all six languages; `tests/locales.test.ts` fails on anything left in English. The Spanish, French, German and Turkish batch is `packages/i18n/moreLocales.ts` (merged last).
 - The credit is the first and largest line of the footer; running text keeps a line height near 1.95.
 
+## Links from YouTube, Instagram and Facebook
+- They refuse our server almost every time (all ten refusals up to December 28, 2026). So `readLink` in `app.js` never starts work from such a link: `askForFile` asks for the file and shows how to get it, with "try the link anyway" as the second choice. Any new link field must go through `readLink(input, toFile, again)`.
+- Cookies, a paid proxy or another way round the block are not a fix: they stop working, cost money and break the platforms' rules.
+
 ## Captions and the reel editor
 - Caption times are kept in the original video's seconds until the end of `renderClipAsset`; `clip_candidates.caption_cues` holds what was shown or corrected, `rendered_assets.captions` holds the lines as timed in the exported file (SRT / VTT).
 - ASS styles use Encoding `-1` and Arabic lines start with U+200F. Without them libass swaps the order of coloured Arabic words. Look at a rendered frame in Arabic after any change there.
