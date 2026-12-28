@@ -74,6 +74,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - Plan limits and prices live in `packages/server-common/plans.ts` (six paid plans, each priced a little under a known rival, monthly). Never promise something on the plans page that is not enforced there.
 - What Google and AI assistants read is in `apps/api/publicPages.ts` (first page words, guides, robots.txt, sitemap.xml, llms.txt). Prices everywhere come from `PLAN_PRICES`.
 - The Arabic name is «نساعدك يا عزيز» (the owner's choice, December 28, 2026); before that it was قصريل, kept only for search engines (`BRAND_OLD`). Other languages still show Qasreel until the owner gives a Latin spelling. In running Arabic text say «الموقع». Internal ids (`clipora_*` cookies, storage, database, repo, live URL) keep the old name on purpose.
+- The site's assistant is called عزيز / Aziz (the owner's choice, December 28, 2026). It always stays clear that its replies are automatic.
 - The mark is a noon whose dot is a play sign (`favicon.svg`, and inline in `index.html`); the lettering `wordmark.svg` is drawn by `scripts/brand/wordmark.py`. After changing either, run `node scripts/brand/make.cjs`.
 
 ## Security rules for new code

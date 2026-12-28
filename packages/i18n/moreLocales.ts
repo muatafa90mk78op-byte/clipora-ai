@@ -32,10 +32,10 @@ planFree|Plan gratuito|Offre gratuite|Kostenloser Tarif|Ücretsiz plan
 planOwnerSub|Acceso completo sin suscripción, además de códigos y avisos.|Accès complet sans abonnement, avec les codes et les signalements.|Voller Zugriff ohne Abo, dazu Codes und Meldungen.|Aboneliksiz tam erişim, ayrıca kodlar ve bildirimler.
 viewPlans|Ver planes|Voir les offres|Tarife ansehen|Planları gör
 homeSub|Empieza un vídeo nuevo o sigue con tu último proyecto.|Commencez une vidéo ou reprenez votre dernier projet.|Starte ein neues Video oder mach mit dem letzten Projekt weiter.|Yeni bir videoya başla ya da son projene devam et.
-askAssistant|Preguntar al asistente|Demander à l’assistant|Assistenten fragen|Asistana sor
+askAssistant|Preguntar a Aziz|Demander à Aziz|Aziz fragen|Aziz’e sor
 nowProcessing|En proceso|En cours de traitement|Wird gerade bearbeitet|Şu an işleniyor
 someFailed|Un proyecto tuvo un problema.|Un projet a rencontré un problème.|Bei einem Projekt gab es ein Problem.|Bir projede sorun çıktı.
-askWhy|Pregunta al asistente por qué|Demander pourquoi à l’assistant|Assistenten nach dem Grund fragen|Nedenini asistana sor
+askWhy|Pregunta a Aziz por qué|Demander pourquoi à Aziz|Aziz nach dem Grund fragen|Nedenini Aziz’e sor
 whyFailedPrompt|Mi proyecto "{title}" falló. ¿Cuál es la causa y cómo lo arreglo?|Mon projet « {title} » a échoué. Quelle est la cause et comment corriger ?|Mein Projekt „{title}“ ist fehlgeschlagen. Woran liegt es und wie behebe ich es?|"{title}" projem başarısız oldu. Nedeni ne, nasıl düzeltirim?
 recentProjects|Proyectos recientes|Projets récents|Letzte Projekte|Son projeler
 viewAll|Ver todo|Tout voir|Alle ansehen|Tümünü gör
@@ -58,7 +58,7 @@ send|Enviar|Envoyer|Senden|Gönder
 err_INVALID_IMAGE|Ese archivo no es una imagen válida.|Ce fichier n’est pas une image valide.|Diese Datei ist kein gültiges Bild.|Bu dosya geçerli bir görsel değil.
 screenshotOnly|(captura)|(capture d’écran)|(Bildschirmfoto)|(ekran görüntüsü)
 reportSent|Aviso enviado al desarrollador|Signalement envoyé au développeur|Meldung an den Entwickler gesendet|Bildirim geliştiriciye gönderildi
-assistantHello|Pregunta al asistente de Qasreel|Demandez à l’assistant de Qasreel|Frag den Assistenten von Qasreel|Qasreel asistanına sor
+assistantHello|Soy Aziz. ¿En qué te ayudo?|Je suis Aziz. Comment puis-je vous aider ?|Ich bin Aziz. Wobei kann ich helfen?|Ben Aziz. Nasıl yardımcı olabilirim?
 assistantIntro|Pregúntame lo que quieras sobre el sitio o envía una captura de un error y te digo la causa y la solución.|Posez-moi vos questions sur le site ou envoyez la capture d’une erreur : je vous donne la cause et la solution.|Frag mich alles zur Seite oder schick einen Screenshot eines Fehlers. Ich nenne dir Ursache und Lösung.|Site hakkında istediğini sor ya da hatanın ekran görüntüsünü gönder; nedenini ve çözümünü söyleyeyim.
 suggest1|¿Por qué se detuvo mi video?|Pourquoi ma vidéo s’est-elle arrêtée ?|Warum wurde mein Video gestoppt?|Videom neden durdu?
 suggest2|¿Cómo hago clips con un enlace de YouTube?|Comment faire des clips à partir d’un lien YouTube ?|Wie mache ich Clips aus einem YouTube-Link?|YouTube bağlantısından nasıl klip yaparım?

@@ -2325,7 +2325,7 @@ function closeAssistant() {
 function renderAssistantPage() {
   closeAssistant();
   show(
-    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: `✨ ${t('assistantName')}` }), h('p', { text: t('assistantPageSub') }))),
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: t('assistantName') }), h('p', { text: t('assistantPageSub') }))),
     h('div', { class: 'card chat-card' }, chatView({ compact: false })));
 }
 
