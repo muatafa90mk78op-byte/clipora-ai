@@ -227,6 +227,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       QUEUE_UNAVAILABLE: 503,
     };
     if (err.message in known) return reply.code(known[err.message]).send({ error: err.message });
+    // A hidden character the database cannot store (U+0000): the sender's mistake, not ours.
+    if (err.code === '22021' || err.code === '22P05') return reply.code(400).send({ error: 'VALIDATION_FAILED' });
     const status = (err as { statusCode?: number }).statusCode;
     if (status === 429 && req.headers['sec-fetch-dest'] === 'document') return reply.code(429).type('text/html; charset=utf-8').send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>قصريل</title><p dir="rtl">طلبات كتيرة بوقت قصير. استنى دقيقة وارجع للصفحة.</p><p dir="ltr">Too many requests in a short time. Wait a minute, then go back.</p><p><a href="/">قصريل</a></p>');
     if (status === 429) return reply.code(429).send({ error: err.message === 'TRY_FULL' ? 'TRY_FULL' : 'RATE_LIMITED' });

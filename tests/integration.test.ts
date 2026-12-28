@@ -645,6 +645,12 @@ suite('integration: API + media pipeline', () => {
     expect(res.statusCode).toBe(403);
   });
 
+  it('answers a hidden character the database cannot store as a bad request, not a crash', async () => {
+    const alice = await login('alice@example.com');
+    const res = await app.inject({ method: 'POST', url: '/api/projects', headers: { ...alice, origin: ORIGIN }, payload: { title: 'a\u0000b' } });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('lets a finished free week ask for more days, and the owner approve or decline', async () => {
     const g = await googleLogin('extuser');
     const post = (headers: any, payload: any = {}) => app.inject({ method: 'POST', url: '/api/extension-requests', headers: { ...headers, origin: ORIGIN }, payload });
