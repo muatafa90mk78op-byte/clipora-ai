@@ -35,6 +35,7 @@ const ICONS = {
   messagePlus: ['p:M21 12a8 8 0 0 1-11.8 7L3 21l2-6.2A8 8 0 1 1 21 12z', 'p:M12 9v6M9 12h6'],
   globe: ['c:12,12,9', 'p:M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'],
   link: ['p:M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'p:M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
+  ai: ['f:M11 3c.8 5 2.5 6.700 7.500 7.500-5 .8-6.700 2.500-7.500 7.500-.8-5-2.500-6.700-7.500-7.500C8.500 9.700 10.200 8 11 3z', 'f:M18.500 15c.3 2 1 2.700 3 3-2 .3-2.700 1-3 3-.3-2-1-2.700-3-3 2-.3 2.700-1 3-3z'],
   play: ['f:M8 5v14l11-7z'], pause: ['f:M7 5h4v14H7zM13 5h4v14h-4z'],
   upload: ['p:M12 16V4M6 10l6-6 6 6M4 20h16'], download: ['p:M12 4v12M6 10l6 6 6-6M4 20h16'],
   pencil: ['p:M4 20l1-4L16 5l3 3L8 19z'], info: ['c:12,12,9', 'p:M12 11v5M12 8v.01'],
@@ -458,7 +459,7 @@ function renderNav() {
     badge ? h('span', { class: 'side-badge', text: badge }) : null);
   const limited = state.user.access?.limited && !state.user.access.ended;
   side.replaceChildren(
-    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'قصريل Qasreel' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
+    h('a', { class: 'side-brand', href: '#/', 'aria-label': 'نساعدك يا عزيز' }, document.querySelector('.brand .logo').cloneNode(true), document.querySelector('.brand .wordmark').cloneNode(true)),
     h('div', { class: 'side-group' },
       h('div', { class: 'side-label', text: t('navMain') }),
       NAV.map((n) => item(n)),
@@ -493,21 +494,30 @@ const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email:
 // The server loads this file as app.js?v=<hash of the site files>; reuse it so a rebuilt video reaches visitors at once.
 const ASSET_V = new URL(import.meta.url).search;
 
-// The six designs. Each one is a whole look (room, materials, layout), not only a color; skins.css holds them.
+// Four colour themes, light or dark, and the six earlier designs (each a whole look: room, materials, layout). skins.css holds them all.
+const THEMES = ['pro', 'violet', 'green', 'orange'];
 const SKINS = ['black', 'blue', 'beige', 'wine', 'glass', 'night'];
 const currentSkin = () => document.documentElement.dataset.skin;
-function setSkin(key) {
-  if (!SKINS.includes(key)) return;
-  Object.assign(document.documentElement.dataset, { skin: key, theme: key === 'night' || key === 'black' ? 'dark' : 'light' });
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+function setSkin(key, dark = localStorage.getItem('clipora.mode') === 'dark') {
+  const fresh = THEMES.includes(key), root = document.documentElement;
+  if (!fresh && !SKINS.includes(key)) return;
+  root.toggleAttribute('data-fam', fresh); if (fresh) root.dataset.fam = 'new';
+  Object.assign(root.dataset, { skin: key, theme: (fresh ? dark : key === 'night' || key === 'black') ? 'dark' : 'light' });
   localStorage.setItem('clipora.skin', key);
+  if (fresh) localStorage.setItem('clipora.mode', dark ? 'dark' : 'light');
   document.querySelectorAll('[data-pick-skin]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pickSkin === key)));
+  document.querySelectorAll('.dark-switch').forEach((b) => b.setAttribute('aria-checked', String(fresh && dark)));
   tintBrowser();
 }
 /** The browser's own bar takes the color of the room. */
 const tintBrowser = () => { document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg0').trim(); };
-const skinChoices = () => h('div', { class: 'skins' }, SKINS.map((key) => h('button', { type: 'button', 'data-pick-skin': key, 'aria-pressed': String(key === currentSkin()), onclick: () => setSkin(key) },
-  h('span', { class: `sw sw-${key}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { text: t(`skin_${key}`) }))));
-/** The palette button in the top bar opens the six designs. */
+const pickButtons = (keys) => keys.map((key) => h('button', { type: 'button', 'data-pick-skin': key, 'aria-pressed': String(key === currentSkin()), onclick: () => setSkin(key) },
+  h('span', { class: `sw sw-${key}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { text: t(`skin_${key}`) })));
+const skinChoices = () => h('div', { class: 'looks' }, h('div', { class: 'skins colours' }, pickButtons(THEMES)),
+  h('button', { class: 'dark-switch', type: 'button', role: 'switch', 'aria-checked': String(isDark() && THEMES.includes(currentSkin())), onclick: (ev) => setSkin(THEMES.includes(currentSkin()) ? currentSkin() : 'pro', ev.currentTarget.getAttribute('aria-checked') !== 'true') }, h('span', { text: t('skinDark') }), h('i', { 'aria-hidden': 'true' })),
+  h('details', { class: 'looks-old', open: SKINS.includes(currentSkin()) }, h('summary', { text: t('skinOld') }), h('div', { class: 'skins' }, pickButtons(SKINS))));
+/** The palette button in the top bar opens the colours. */
 function skinPicker(open = false) {
   const btn = document.getElementById('skin-btn'), box = document.getElementById('skin-picker');
   btn.title = t('skinLabel'); btn.setAttribute('aria-label', t('skinLabel')); btn.setAttribute('aria-expanded', String(open));
@@ -623,7 +633,7 @@ function uploadBox() {
   const drop = h('div', { class: 'ub-drop', onclick: (ev) => { if (!ev.target.closest('button')) file.click(); } },
     h('span', { class: 'ub-ic' }, icon('upload')), h('strong', { text: t('ubDrop') }),
     h('button', { class: 'btn lg', type: 'button', onclick: () => file.click() }, icon('upload'), h('span', { text: t('ubGo') })),
-    h('p', { class: 'ub-note' }, h('b', { text: t('ubFree') }), h('span', { text: trialText('ubLimit') })));
+    h('p', { class: 'ub-note' }, h('b', { text: t('ubFree') }), ' ', h('span', { text: trialText('ubLimit') })));
   const el = box(drop, file, h('form', { class: 'ub-link', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = readLink(link); if (url) { state.tryLink = url; location.hash = '#/try'; } } },
     h('label', { for: 'ub-link', text: t('ubLink') }), h('div', {}, link, h('button', { class: 'btn secondary', type: 'submit', text: t('pasteGo') }))));
   el.addEventListener('dragover', (ev) => { ev.preventDefault(); el.classList.add('drag'); });
@@ -714,21 +724,38 @@ function sampleTalk() {
 const montageShot = () => h('div', { class: 'ms', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/r3.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' }),
   h('span', { class: 'ms-sign a' }, icon('bulb'), h('b', { text: t('moSign1') })), h('span', { class: 'ms-sign b' }, icon('check'), h('b', { text: t('moSign2') })), litCaption(t('moSay')));
 
+/** Beside the headline: a long episode, the cut, and the reels that come out of it. An example, and it says so. */
+function heroShow() {
+  const say = t('lpTalk').split('|').filter((l) => l.startsWith('*')).map((l) => l.slice(1))[0];
+  const reel = (n, ...inside) => h('div', { class: `hv-reel n${n}` }, h('img', { src: `/media/talk/r${n}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067 }), inside);
+  return h('div', { class: 'hv', 'aria-hidden': 'true' },
+    h('div', { class: 'hv-long' }, h('div', { class: 'hv-row' }, icon('film'), h('span', { text: t('dmFile') }), h('span', { class: 'ltr', text: fmtTime(TALK_SECONDS) }), h('em', { text: t('lpExample') })),
+      h('div', { class: 'hv-film', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, SPOTS.map((c) => h('i', { style: `--at:${c}%` }))), wave('hv-wave'), h('span', { class: 'hv-cut' }, icon('scissors'))),
+    h('div', { class: 'hv-reels' }, reel(2, h('b', { class: 'hv-tag', text: t('hvReady') })),
+      reel(1, h('b', { class: 'hv-tag top', text: t('hvBest') }), h('p', { class: 'cap' }, say.split(' ').flatMap((w, i) => [i ? ' ' : '', h('span', { style: `--i:${i}`, text: w })])), h('div', { class: 'hv-trim' }, h('i'))),
+      reel(3, h('b', { class: 'hv-tag', text: t('hvReady') })),
+      h('div', { class: 'hv-score' }, h('span', { class: 'hv-ai' }, icon('ai'), h('span', { class: 'ltr', text: 'AI Score' }), h('b', { class: 'ltr', text: String(EXAMPLE_SCORES[0]) })), h('small', { text: t('hvHook') }), h('div', { class: 'hv-bar' }, h('i')))));
+}
+
 const FEATURES = [['clock', 1], ['chart', 2], ['text', 3], ['globe', 4], ['expand', 5], ['scissors', 6], ['bulb', 7], ['link', 8], ['download', 9]];
+
+const lxHead = (ic, title, sub) => h('header', { class: 'lx-head' }, h('span', { class: 'lx-ic' }, icon(ic)), h('div', {}, h('h2', { text: title }), sub ? h('p', { class: 'lx-lead', text: sub }) : null));
 
 async function renderLanding() {
   const [cfg] = await Promise.all([api('/api/auth/config'), loadTrial().catch(() => {})]);
   state.prices = cfg.planPrices; state.planHours = cfg.planHours;
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
-  const head = (title, sub) => h('header', { class: 'lx-head' }, h('h2', { text: title }), sub ? h('p', { class: 'lx-lead', text: sub }) : null);
+  
   show(h('div', { class: 'lx' },
-    h('section', { class: 'lx-hero' }, wave('lx-wave'), h('div', { class: 'lx-in lx-top' },
-      h('div', { class: 'lx-say' }, h('h1', {}, h('span', { text: before }), ' ', h('span', { text: mark })), h('p', { class: 'lx-lead', text: t('landingLead') })),
-      uploadBox(),
+    h('section', { class: 'lx-hero' }, h('div', { class: 'lx-in lx-top' },
+      h('div', { class: 'lx-say' }, h('div', { class: 'lx-name' }, document.querySelector('.brand .logo').cloneNode(true), h('div', {}, document.querySelector('.brand .wordmark').cloneNode(true), h('p', { text: t('slogan') }))),
+        h('h1', {}, h('span', { text: before }), ' ', h('span', { text: mark })), h('p', { class: 'lx-lead', text: t('landingLead') }),
+        h('div', { class: 'lx-go' }, h('button', { class: 'btn lg', type: 'button', onclick: toUpload, text: t('navTry') }), h('button', { class: 'btn lg secondary', type: 'button', onclick: () => glide('watch') }, icon('play'), h('span', { text: t('endHow') })))),
+      heroShow(), uploadBox(),
       h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) })))))),
-    h('section', { class: 'lx-in', id: 'demo' }, head(t('dmTitle'), t('dmSub')), sampleTalk(),
+    h('section', { class: 'lx-in', id: 'demo' }, lxHead('text', t('lpTalkTitle'), t('lpTalkSub')), sampleTalk(),
       h('div', { class: 'lx-by' }, h('h3', { text: t('dmBy') }), h('dl', {}, ['hook', 'completeness', 'clarity', 'standalone'].map((k, i) => h('div', {}, h('dt', { text: t(`bd_${k}`) }), h('dd', { text: t(`cr${i + 1}`) })))))),
-    h('section', { class: 'lx-in', id: 'montage' }, head(t('twTitle')), h('div', { class: 'lx-two' },
+    h('section', { class: 'lx-in', id: 'montage' }, lxHead('scissors', t('twTitle'), t('twSub')), h('div', { class: 'lx-two' },
       h('article', { class: 'lx-prod' }, h('div', { class: 'tw-long', 'aria-hidden': 'true' }, h('span', { class: 'tw-film', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, SPOTS.map((c) => h('i', { style: `--at:${c}%` }))),
         h('span', { class: 'tw-reels' }, [1, 2, 3].map((n) => h('img', { src: `/media/talk/r${n}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' })))),
       h('div', { class: 'lx-pt' }, h('small', { text: t('dockNew') }), h('h3', { text: t('twLong') }), h('p', { text: t('twLongSub') }),
@@ -736,13 +763,13 @@ async function renderLanding() {
       h('article', { class: 'lx-prod' }, montageShot(), h('div', { class: 'lx-pt' }, h('small', { text: t('navMontage') }), h('h3', { text: t('moLand') }), h('p', { text: t('moSub') }),
         h('p', { class: 'lx-pro' }, h('b', { text: t('proName') }), h('span', { text: t('proNeed') })),
         h('a', { class: 'btn lg secondary', href: '#/login', 'aria-label': `${t('twGo')}: ${t('navMontage')}`, text: t('twGo'), onclick: () => goAfter('#/montage') }))))),
-    h('section', { class: 'lx-in', id: 'features' }, head(t('ftTitle')), h('ul', { class: 'lx-feats' }, FEATURES.map(([ic, n]) =>
+    h('section', { class: 'lx-in', id: 'features' }, lxHead('ai', t('ftTitle'), t('ftSub')), h('ul', { class: 'lx-feats' }, FEATURES.map(([ic, n]) =>
       h('li', {}, icon(ic), h('div', {}, h('h3', { text: t(`ft${n}`) }), n === 5 ? h('p', { class: 'ltr', text: ASPECTS.join('  ') }) : h('p', { text: t(`ft${n}b`) })))))),
-    h('section', { class: 'lx-in', id: 'how' }, head(t('navHow')),
-      h('ol', { class: 'lx-steps' }, [1, 2, 3, 4].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true', text: String(n) }), h('h3', { text: t(`st${n}`) }), h('p', { text: t(`st${n}b`) })))),
+    h('section', { class: 'lx-in', id: 'how' }, lxHead('play', t('navHow'), t('howSub')),
+      h('ol', { class: 'lx-steps' }, [1, 2, 3, 4].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true' }, icon(['upload', 'ai', 'check', 'download'][n - 1])), h('h3', { text: t(`st${n}`) }), h('p', { text: t(`st${n}b`) })))),
       h('div', { id: 'watch' }, explainerVideo())),
     priceList(),
-    h('section', { class: 'lx-in lx-faq', id: 'questions' }, head(t('navFaq')),
+    h('section', { class: 'lx-in lx-faq', id: 'questions' }, lxHead('info', t('navFaq'), t('faqSub')),
       h('div', {}, ['faq8', 'faq7', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
     h('section', { class: 'lx-in lx-end' }, wave('lx-wave'), h('h2', { text: t('lpEnd') }), h('p', { class: 'lx-lead', text: t('lpEndSub') }),
       h('div', { class: 'lx-go' }, h('button', { class: 'btn lg', type: 'button', onclick: toUpload, text: t('endGo') }), h('button', { class: 'btn lg secondary', type: 'button', onclick: () => glide('watch') }, icon('play'), h('span', { text: t('endHow') }))))));
@@ -870,7 +897,7 @@ const PLAN_LINES = {
 function priceList() {
   if (!state.prices) return null;
   const card = (tier, price) => {
-    const name = tier === 'free' ? 'planFreeName' : PAID_PLANS[tier], lines = PLAN_LINES[tier].map((k) => h('li', { text: t(k) }));
+    const name = tier === 'free' ? 'planFreeName' : PAID_PLANS[tier], lines = PLAN_LINES[tier].map((k, i) => h('li', {}, icon(i === 0 ? 'clock' : i === 1 ? 'film' : 'check'), h('span', { text: t(k) })));
     return h('article', { class: `lx-plan ${tier}` }, h('h3', { text: t(name) }), h('p', { class: 'lx-psub', text: t(tier === 'free' ? 'planFreeSub' : `${name}Sub`) }),
       h('div', { class: 'price' }, h('b', { class: 'ltr', text: `$${price}` }), h('span', { text: t('perMonth') })),
       h('a', { class: `btn${tier === 'pro' ? '' : ' secondary'}`, href: '#/login', 'aria-label': `${t(tier === 'free' ? 'getStarted' : 'prPick')}: ${t(name)}`, text: t(tier === 'free' ? 'getStarted' : 'prPick'), onclick: () => { if (tier !== 'free') goAfter('#/plans'); } }),
@@ -878,7 +905,7 @@ function priceList() {
   };
   const paid = Object.keys(PAID_PLANS).map((tier) => ({ tier, el: card(tier, state.prices[tier]) }));
   const find = state.planHours ? planFinder(paid) : null;
-  return h('section', { id: 'prices', class: 'lx-in' }, h('header', { class: 'lx-head' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'lx-lead', text: t('plansSub') })), find,
+  return h('section', { id: 'prices', class: 'lx-in' }, lxHead('chart', t('plansTitle'), t('plansSub')), find,
     h('div', { class: 'lx-plans', tabindex: '0', role: 'group', 'aria-label': t('plansTitle') }, card('free', 0), paid.map((p) => p.el)), h('p', { class: 'lx-pay' }, h('b', { text: t('prNote') }), ' ', h('span', { text: t('plansPay') })));
 }
 
@@ -1344,7 +1371,7 @@ async function renderProject(id) {
   }
   const { project, source, jobs, clips } = data;
   state.seen = { id, status: project.status };
-  if (location.hash.startsWith(`#/p/${id}`)) document.title = `${project.title} | ${state.locale === 'ar' ? 'قصريل' : 'Qasreel'}`;
+  if (location.hash.startsWith(`#/p/${id}`)) document.title = `${project.title} | ${state.locale === 'ar' ? 'نساعدك يا عزيز' : 'Qasreel'}`;
   const busy = IN_FLIGHT.includes(project.status);
   const latestJob = jobs[0];
   const s = project.settings_json || {};
@@ -2493,7 +2520,7 @@ const PAGE_TITLES = [['#/projects', 'navProjects'], ['#/clips', 'kpiClips'], ['#
 function setTitle() {
   const hash = location.hash || '#/';
   const key = LOST ? 'nfTitle' : PAGE_TITLES.find(([p]) => hash.startsWith(p))?.[1] ?? (member() ? 'homeTitle' : null);
-  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'قصريل' : 'Qasreel'}` : state.locale === SITE_LANG || !state.i18n ? SITE_TITLE : `${state.locale === 'ar' ? 'قصريل' : 'Qasreel'} | ${t('tagline')}`;
+  document.title = key ? `${t(key)} | ${/^ar/.test(state.locale) ? 'نساعدك يا عزيز' : 'Qasreel'}` : state.locale === SITE_LANG || !state.i18n ? SITE_TITLE : `${state.locale === 'ar' ? 'نساعدك يا عزيز' : 'Qasreel'} | ${t('tagline')}`;
 }
 
 /** An address the site does not have (the server answers it with this same page and a 404). */

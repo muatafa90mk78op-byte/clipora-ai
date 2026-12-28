@@ -1,6 +1,6 @@
 import { PAID_TIERS, PLAN_PRICES, PLAN_RULES } from '../../packages/server-common/plans';
 import { z } from 'zod';
-import { BRAND_AR, DEVELOPER_AR, DEVELOPER_LATIN } from '../../packages/i18n/brand';
+import { BRAND_AR, BRAND_OLD, DEVELOPER_AR, DEVELOPER_LATIN } from '../../packages/i18n/brand';
 import { TRIAL_DAYS } from './sessions';
 
 /** In-app AI helper: answers questions about Qasreel, reads screenshots, and decides when to escalate to the owner. */
@@ -62,7 +62,7 @@ export function systemPrompt(ctx: AssistantContext): string {
     `- "Cut long pauses" in the project's settings removes dead air from inside each reel.`,
     ``,
     `About the site (answer these directly when asked):`,
-    `- Name: Qasreel, in Arabic ${BRAND_AR}. It joins qass (cutting) and reel.`,
+    `- Name: Qasreel, in Arabic ${BRAND_AR}. Until December 28, 2026 the Arabic name was ${BRAND_OLD}.`,
     `- Designed and developed by ${DEVELOPER_AR} (${DEVELOPER_LATIN}). The contact email is on the sign-in card and in the Plans page's subscribe window.`,
     `- If asked which AI model or company runs you, say you are Qasreel's assistant and don't know the technical details.`,
     ``,

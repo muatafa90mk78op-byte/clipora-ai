@@ -1,6 +1,6 @@
 @layer base; /* skins.css is not in a layer, so it always wins over this file */
 @layer base {
-/* قصريل (Qasreel) — design system. Self-hosted Readex Pro (SIL OFL, see fonts/LICENSE-Readex-Pro.txt). */
+/* Design system. Self-hosted Readex Pro (SIL OFL, see fonts/LICENSE-Readex-Pro.txt). */
 
 /* Readex Pro (OFL): one variable family for Arabic and Latin, weights 160-700. */
 @font-face { font-family: "Readex"; font-weight: 160 700; font-display: swap; src: url(/fonts/readex-arabic.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }

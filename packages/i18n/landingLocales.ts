@@ -4,9 +4,9 @@ const LANGS = ['ar', 'en', 'es', 'fr', 'de', 'tr'] as const;
 type Lang = (typeof LANGS)[number];
 
 export const LANDING_TEXTS: Record<string, readonly [string, string, string, string, string, string]> = {
-  tagline: ['عندك فيديو طويل؟ حوّله إلى ريلز جاهزة للنشر بالذكاء الاصطناعي.', 'Got a long video? Turn it into reels ready to post, with AI.', '¿Tienes un vídeo largo? Conviértelo en reels listos para publicar, con IA.', 'Une longue vidéo ? Faites-en des reels prêts à publier, avec l’IA.', 'Ein langes Video? Mach daraus mit KI Reels, die du gleich posten kannst.', 'Uzun bir videon mu var? Yapay zekâyla paylaşıma hazır reelslere dönüştür.'],
-  taglineMark: ['حوّله إلى ريلز جاهزة للنشر بالذكاء الاصطناعي.', 'Turn it into reels ready to post, with AI.', 'Conviértelo en reels listos para publicar, con IA.', 'Faites-en des reels prêts à publier, avec l’IA.', 'Mach daraus mit KI Reels, die du gleich posten kannst.', 'Yapay zekâyla paylaşıma hazır reelslere dönüştür.'],
-  landingLead: ['قصريل يقرأ الفيديو كاملًا، يكتشف أقوى اللحظات، يقص المقاطع تلقائيًا، ويضيف الترجمة والكلمات المتزامنة. وأنت تختار ما يستحق النشر.', 'Qasreel reads the whole video, finds the strongest moments, cuts the clips by itself and adds translation and captions in time with the speech. You choose what is worth posting.', 'Qasreel lee el vídeo entero, encuentra los mejores momentos, corta los clips solo y añade traducción y subtítulos al ritmo de la voz. Tú eliges qué merece publicarse.', 'Qasreel lit toute la vidéo, repère les moments les plus forts, coupe les extraits tout seul et ajoute la traduction et les sous-titres au rythme de la voix. Vous choisissez ce qui mérite d’être publié.', 'Qasreel liest das ganze Video, findet die stärksten Momente, schneidet die Clips von selbst und ergänzt Übersetzung und Untertitel im Takt der Sprache. Du entscheidest, was gepostet wird.', 'Qasreel videonun tamamını okur, en güçlü anları bulur, klipleri kendi keser, çeviriyi ve konuşmayla eşzamanlı altyazıyı ekler. Neyin paylaşılacağını sen seçersin.'],
+  tagline: ['عندك حلقة طويلة؟ بنقصّ منها ريلز.', 'Got a long episode? We cut reels from it.', '¿Tienes un episodio largo? Sacamos reels de él.', 'Un long épisode ? On en tire des reels.', 'Eine lange Folge? Wir schneiden Reels daraus.', 'Uzun bir bölümün mü var? Ondan reels çıkarırız.'],
+  taglineMark: ['بنقصّ منها ريلز.', 'We cut reels from it.', 'Sacamos reels de él.', 'On en tire des reels.', 'Wir schneiden Reels daraus.', 'Ondan reels çıkarırız.'],
+  landingLead: ['ارفع الفيديو، ودع الذكاء الاصطناعي يقرأ الكلام ويختار أقوى اللحظات ويجهزها للنشر.', 'Upload the video and let the AI read the talk, pick the strongest moments and get them ready to post.', 'Sube el vídeo y deja que la IA lea lo que se dice, elija los mejores momentos y los prepare para publicar.', 'Importez la vidéo : l’IA lit les paroles, choisit les moments les plus forts et les prépare pour la publication.', 'Lade das Video hoch: Die KI liest das Gesagte, wählt die stärksten Momente und macht sie fertig zum Posten.', 'Videoyu yükle; yapay zekâ konuşmayı okusun, en güçlü anları seçsin ve paylaşıma hazırlasın.'],
 
   navHow: ['كيف يعمل؟', 'How it works', 'Cómo funciona', 'Comment ça marche', 'So geht’s', 'Nasıl çalışır'],
   navFeat: ['المميزات', 'Features', 'Funciones', 'Fonctions', 'Funktionen', 'Özellikler'],
@@ -28,7 +28,7 @@ export const LANDING_TEXTS: Record<string, readonly [string, string, string, str
   tr3: ['ملفات التجربة بتنحذف بعد {h} ساعة', 'Try-out files deleted after {h} hours', 'Los archivos de prueba se borran a las {h} horas', 'Fichiers d’essai supprimés après {h} heures', 'Testdateien werden nach {h} Stunden gelöscht', 'Deneme dosyaları {h} saat sonra silinir'],
   tr4: ['MP4 جاهز للنشر', 'MP4, ready to post', 'MP4 listo para publicar', 'MP4 prêt à publier', 'MP4, fertig zum Posten', 'Paylaşıma hazır MP4'],
 
-  dmTitle: ['هيك بيشوف قصريل الفيديو تبعك', 'This is how Qasreel sees your video', 'Así ve Qasreel tu vídeo', 'Voici comment Qasreel voit votre vidéo', 'So sieht Qasreel dein Video', 'Qasreel videonu böyle görür'],
+  dmTitle: ['هيك بيشوف الموقع الفيديو تبعك', 'This is how Qasreel sees your video', 'Así ve Qasreel tu vídeo', 'Voici comment Qasreel voit votre vidéo', 'So sieht Qasreel dein Video', 'Qasreel videonu böyle görür'],
   dmSub: ['اضغط على أي مقطع، وشوف وين كان بالفيديو وليش انختار.', 'Press any clip to see where it was in the video and why it was picked.', 'Pulsa un clip para ver dónde estaba en el vídeo y por qué se eligió.', 'Touchez un extrait pour voir où il était et pourquoi il a été choisi.', 'Tippe auf einen Clip und sieh, wo er im Video lag und warum er gewählt wurde.', 'Bir klibe bas, videoda nerede olduğunu ve neden seçildiğini gör.'],
   dmFile: ['حلقة كاملة', 'Full episode', 'Episodio completo', 'Épisode complet', 'Ganze Folge', 'Tam bölüm'],
   dmClips: ['المقاطع المقترحة', 'Suggested clips', 'Clips sugeridos', 'Extraits proposés', 'Vorgeschlagene Clips', 'Önerilen klipler'],
@@ -67,7 +67,7 @@ export const LANDING_TEXTS: Record<string, readonly [string, string, string, str
 
   st1: ['ارفع الفيديو', 'Upload the video', 'Sube el vídeo', 'Importez la vidéo', 'Video hochladen', 'Videoyu yükle'],
   st1b: ['من جهازك، أو برابط Google Drive أو Dropbox.', 'From your device, or a Google Drive or Dropbox link.', 'Desde tu dispositivo o con un enlace de Google Drive o Dropbox.', 'Depuis votre appareil ou un lien Google Drive ou Dropbox.', 'Vom Gerät oder per Link von Google Drive oder Dropbox.', 'Cihazından ya da Google Drive veya Dropbox linkiyle.'],
-  st2: ['اترك قصريل يحلله', 'Let Qasreel read it', 'Deja que Qasreel lo analice', 'Laissez Qasreel l’analyser', 'Qasreel analysieren lassen', 'Qasreel’e bırak'],
+  st2: ['اترك الموقع يحلله', 'Let Qasreel read it', 'Deja que Qasreel lo analice', 'Laissez Qasreel l’analyser', 'Qasreel analysieren lassen', 'Qasreel’e bırak'],
   st2b: ['سكّر الصفحة وارجع بعدين، الشغل بيكمّل لحاله.', 'Close the page and come back later. The work goes on.', 'Cierra la página y vuelve luego. El trabajo sigue.', 'Fermez la page et revenez plus tard. Le travail continue.', 'Schließ die Seite und komm später wieder. Es läuft weiter.', 'Sayfayı kapat, sonra dön. İş devam eder.'],
   st3: ['راجع واختر', 'Review and choose', 'Revisa y elige', 'Vérifiez et choisissez', 'Ansehen und auswählen', 'İncele ve seç'],
   st3b: ['شوف كل مقطع ودرجته، وصلّح الكتابة إذا بدك.', 'See each clip with its score, and fix the captions if you like.', 'Mira cada clip con su nota y corrige los subtítulos si quieres.', 'Voyez chaque extrait et sa note, corrigez les sous-titres si besoin.', 'Sieh jeden Clip mit Note und korrigiere die Untertitel, wenn du magst.', 'Her klibi puanıyla gör, istersen altyazıyı düzelt.'],
@@ -78,10 +78,24 @@ export const LANDING_TEXTS: Record<string, readonly [string, string, string, str
   prAll: ['عرض جميع التفاصيل', 'Show all details', 'Ver todos los detalles', 'Voir tous les détails', 'Alle Details zeigen', 'Tüm ayrıntıları göster'],
   prPick: ['اختر الخطة', 'Choose this plan', 'Elegir este plan', 'Choisir cette offre', 'Plan wählen', 'Bu planı seç'],
 
-  lpEnd: ['عندك حلقة طويلة؟ دع قصريل يجد أفضل لحظاتها.', 'Got a long episode? Let Qasreel find its best moments.', '¿Tienes un episodio largo? Deja que Qasreel encuentre lo mejor.', 'Un long épisode ? Laissez Qasreel trouver ses meilleurs moments.', 'Eine lange Folge? Lass Qasreel ihre besten Momente finden.', 'Uzun bir bölümün mü var? En iyi anlarını Qasreel bulsun.'],
-  endGo: ['جرّب قصريل مجانًا', 'Try Qasreel free', 'Probar Qasreel gratis', 'Essayer Qasreel gratuitement', 'Qasreel gratis testen', 'Qasreel’i ücretsiz dene'],
+  lpEnd: ['عندك حلقة طويلة؟ دعنا نجد أفضل لحظاتها.', 'Got a long episode? Let Qasreel find its best moments.', '¿Tienes un episodio largo? Deja que Qasreel encuentre lo mejor.', 'Un long épisode ? Laissez Qasreel trouver ses meilleurs moments.', 'Eine lange Folge? Lass Qasreel ihre besten Momente finden.', 'Uzun bir bölümün mü var? En iyi anlarını Qasreel bulsun.'],
+  endGo: ['جرّب الموقع مجانًا', 'Try Qasreel free', 'Probar Qasreel gratis', 'Essayer Qasreel gratuitement', 'Qasreel gratis testen', 'Qasreel’i ücretsiz dene'],
   endHow: ['شاهد كيف يعمل', 'Watch how it works', 'Ver cómo funciona', 'Voir comment ça marche', 'Ansehen, wie es geht', 'Nasıl çalıştığını izle'],
 
+  slogan: ['حوّل حلقاتك الطويلة إلى ريلز جاهزة للنشر', 'Turn long episodes into reels ready to post', 'Convierte episodios largos en reels listos para publicar', 'Transformez vos longs épisodes en reels prêts à publier', 'Mach aus langen Folgen fertige Reels', 'Uzun bölümlerini paylaşıma hazır reelslere dönüştür'],
+  hvHook: ['قوة البداية', 'Hook strength', 'Fuerza del inicio', 'Force du début', 'Stärke des Einstiegs', 'Giriş gücü'],
+  hvBest: ['الأقوى', 'Strongest', 'El más fuerte', 'Le plus fort', 'Am stärksten', 'En güçlü'],
+  hvReady: ['جاهز للنشر', 'Ready to post', 'Listo para publicar', 'Prêt à publier', 'Fertig zum Posten', 'Paylaşıma hazır'],
+  twSub: ['نوعين شغل، وكل واحد إله زر لحاله.', 'Two kinds of work, each with its own button.', 'Dos tipos de trabajo, cada uno con su botón.', 'Deux types de travail, chacun avec son bouton.', 'Zwei Arten von Arbeit, jede mit eigenem Knopf.', 'İki tür iş, her birinin kendi düğmesi var.'],
+  ftSub: ['كل هاي المزايا شغّالة اليوم.', 'All of this works today.', 'Todo esto ya funciona hoy.', 'Tout ceci fonctionne déjà.', 'Das alles funktioniert heute schon.', 'Bunların hepsi bugün çalışıyor.'],
+  howSub: ['من رفع الفيديو لتنزيل المقاطع، بأربع خطوات.', 'From uploading to downloading your clips, in four steps.', 'De subir el vídeo a descargar los clips, en cuatro pasos.', 'De l’import au téléchargement des extraits, en quatre étapes.', 'Vom Hochladen bis zum Herunterladen, in vier Schritten.', 'Yüklemeden indirmeye, dört adımda.'],
+  faqSub: ['أجوبة قصيرة قبل ما تبدأ.', 'Short answers before you start.', 'Respuestas cortas antes de empezar.', 'Des réponses courtes avant de commencer.', 'Kurze Antworten vor dem Start.', 'Başlamadan önce kısa cevaplar.'],
+  skinDark: ['الوضع الداكن', 'Dark mode', 'Modo oscuro', 'Mode sombre', 'Dunkler Modus', 'Koyu mod'],
+  skinOld: ['أشكال ثانية للموقع', 'More looks', 'Más estilos', 'Autres styles', 'Weitere Designs', 'Diğer görünümler'],
+  skin_pro: ['أزرق احترافي', 'Professional blue', 'Azul profesional', 'Bleu professionnel', 'Profi-Blau', 'Profesyonel mavi'],
+  skin_violet: ['بنفسجي عصري', 'Modern violet', 'Violeta moderno', 'Violet moderne', 'Modernes Violett', 'Modern mor'],
+  skin_green: ['أخضر تقني', 'Tech green', 'Verde técnico', 'Vert techno', 'Technik-Grün', 'Teknik yeşil'],
+  skin_orange: ['برتقالي إبداعي', 'Creative orange', 'Naranja creativo', 'Orange créatif', 'Kreatives Orange', 'Yaratıcı turuncu'],
   rfScore: ['الدرجة', 'Score', 'Nota', 'Note', 'Note', 'Puan'],
   rfLength: ['المدة', 'Length', 'Duración', 'Durée', 'Länge', 'Süre'],
   rfAll: ['الكل', 'All', 'Todos', 'Tous', 'Alle', 'Hepsi'],

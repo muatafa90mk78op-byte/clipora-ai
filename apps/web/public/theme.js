@@ -1,9 +1,10 @@
-// The design the visitor picked: six of them, each with its own room, materials and layout (skins.css). Black greets everyone first.
+// The look the visitor picked. Four colour themes, each light or dark (professional blue greets everyone first), and the six earlier designs (skins.css).
 {
-  const kept = localStorage.getItem('clipora.skin');
-  const skin = ['black', 'blue', 'beige', 'wine', 'glass', 'night'].includes(kept) ? kept : localStorage.getItem('clipora.theme') === 'dark' ? 'night' : 'black';
-  document.documentElement.dataset.skin = skin;
-  document.documentElement.dataset.theme = skin === 'night' || skin === 'black' ? 'dark' : 'light';
+  const kept = localStorage.getItem('clipora.skin'), root = document.documentElement.dataset;
+  const old = ['black', 'blue', 'beige', 'wine', 'glass', 'night'].includes(kept);
+  root.skin = old || ['pro', 'violet', 'green', 'orange'].includes(kept) ? kept : 'pro';
+  if (!old) root.fam = 'new';
+  root.theme = (old ? ['night', 'black'].includes(kept) : (localStorage.getItem('clipora.mode') ?? localStorage.getItem('clipora.theme')) === 'dark') ? 'dark' : 'light';
 }
 
 // The page's program did not arrive (a dropped connection): say so with a button, and try again when the connection is back.

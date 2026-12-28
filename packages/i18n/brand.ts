@@ -1,5 +1,7 @@
-/** The product name, in one place: the Arabic word in Arabic, and how it is written everywhere else. */
-export const BRAND_AR = 'قصريل';
+/** The product name, in one place: the Arabic name (since December 28, 2026), and how it is written everywhere else. */
+export const BRAND_AR = 'نساعدك يا عزيز';
+/** The Arabic name before that: only for search engines, so people who look for it still find the site. */
+export const BRAND_OLD = 'قصريل';
 export const BRAND_LATIN = 'Qasreel';
 /** Both together, for search engines and link previews. */
 export const BRAND_FULL = `${BRAND_AR} ${BRAND_LATIN}`;

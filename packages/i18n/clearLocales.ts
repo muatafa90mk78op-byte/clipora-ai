@@ -15,7 +15,7 @@ export const CLEAR_DICTIONARY: Record<SupportedLocale, Words> = {
     offBody: 'شكله النت قطع أو الموقع عم يرجع يشتغل. مشاريعك مكانها.',
     offRetry: 'جرّب مرة ثانية',
     assistantOnline: 'اسأله عن أي شي بالموقع',
-    assistantName: 'مساعد قصريل',
+    assistantName: 'مساعد الموقع',
     assistantHint: 'الردود آلية وممكن تغلط. لا تبعت كلمات سر ولا بيانات بطاقات.',
     googleBlocked: 'زر جوجل ما فتح. ممكن مانع الإعلانات بالمتصفح موقّفه: وقّفه لهالموقع، وبعدها جرّب مرة ثانية.',
     draftHint: 'ضيف الفيديو تحت، وبعدها اضغط «احفظ وابدأ المعالجة».',

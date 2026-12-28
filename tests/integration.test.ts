@@ -573,7 +573,7 @@ suite('integration: API + media pipeline', () => {
     const [ar, en] = [await get('/'), await get('/en')];
     expect(ar.body).toContain('<html lang="ar" dir="rtl">');
     expect(en.body).toContain('<html lang="en" dir="ltr">');
-    expect(en.body).toMatch(/<h1>Got a long video\?/);
+    expect(en.body).toMatch(/<h1>Got a long episode\?/);
     expect(ar.body.split('<body')[0]).toContain('<meta name="msvalidate.01" content="E15B2E1F5336712560F97EC73E65146F" />');
     const paths = [...(await get('/sitemap.xml')).body.matchAll(/<loc>[^<]*?:\/\/[^/<]+(\/[^<]*)<\/loc>/g)].map((m) => m[1]);
     expect(paths.length).toBeGreaterThanOrEqual(9);
