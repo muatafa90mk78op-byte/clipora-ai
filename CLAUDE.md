@@ -89,6 +89,12 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - New texts go in all six languages; `tests/locales.test.ts` fails on anything left in English. The Spanish, French, German and Turkish batch is `packages/i18n/moreLocales.ts` (merged last).
 - The credit is the first and largest line of the footer; running text keeps a line height near 1.95.
 
+## The first screen
+- `heroStage`, `turnStage` and `aboutStrip` in `app.js`, "The coloured first screen" in `skins.css`: a phone built from eleven CSS slices that turns to the pointer, coloured wires, two example cards, then the dark strip with the words that light up. The owner picked it on December 28, 2026.
+- Every size is in `--u`, not rem, so the screen scales as one drawing; under 1180px it becomes one column.
+- The numbers in the dark strip are limits that hold today (5 hours, 40 languages, sizes from `ASPECTS`). The cards say "example". Never put customer counts or results there.
+- It moves with transforms only, rests when it is off screen, and stands still under reduced motion.
+
 ## Links from YouTube, Instagram and Facebook
 - They refuse our server almost every time (all ten refusals up to December 28, 2026). So `readLink` in `app.js` never starts work from such a link: `askForFile` asks for the file and shows how to get it. Any new link field must go through `readLink(input, toFile)`. There is no "try anyway" button: it was tried for an hour and only led the owner back to the same failure.
 - The API turns these links away too, before anything is saved (`PLATFORM_LINKS`, off by default; the tests turn it on), so a page left open from before cannot start them.
