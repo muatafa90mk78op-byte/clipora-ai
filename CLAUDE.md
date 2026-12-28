@@ -89,6 +89,11 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - New texts go in all six languages; `tests/locales.test.ts` fails on anything left in English. The Spanish, French, German and Turkish batch is `packages/i18n/moreLocales.ts` (merged last).
 - The credit is the first and largest line of the footer; running text keeps a line height near 1.95.
 
+## Cinema black (the default look)
+- Asked for by the owner on December 28, 2026 after seeing Opus Clip: black page, centred words, the upload box right under them, one large scene. Theme key `cine`, always dark; the first screen is `cineStage` (`.cn-*`), and every other theme keeps `heroStage`. Mood and order only come from that site: our own pictures, words and code.
+- One white main button and one yellow (`--k2`), taken from the handles of a cut clip: the headline phrase, the picked pieces on the strip, the scores. No third colour; the colour on the page comes from the picture itself.
+- Its three buttons change `data-show` on one scene (clips, captions, sizes). The scene always says "example".
+
 ## The first screen
 - `heroStage`, `turnStage` and `aboutStrip` in `app.js`, "The coloured first screen" in `skins.css`: a phone built from eleven CSS slices that turns to the pointer, coloured wires, two example cards, then the dark strip with the words that light up. The owner picked it on December 28, 2026.
 - Every size is in `--u`, not rem, so the screen scales as one drawing; under 1180px it becomes one column and `placeUpload` moves the upload box right under the headline (the blue hero button hides there, the box has its own).
@@ -124,7 +129,7 @@ Asked for by the owner: a visitor understands within five seconds that a video c
 - Everything stated is true today and every button does something: the example's export button says it is an example and leads to the upload box. Deletion time and limits come from `/api/try`, prices and hours from `/api/auth/config`. There is no yearly price.
 - Menu (`renderNav`, `openMenu`): four links, sign in, language, design, "try it free"; up to 1100px they fold into one sheet.
 - No gradient text, no middle dots. The professional plan stands out by colour; never write "most chosen" or anything else that is not a fact. All four themes in light and dark, and the six earlier designs, have to work: check wine and glass (photo behind the words) and blue (light cards on a dark page).
-- Pictures in `media/talk/` are Pexels photos 36917949, 36917956 and 36917944 (free licence); always labelled as an example, never as a customer. Touch targets 44px, fields 16px.
+- No people in the site's pictures (the owner asked for the man's photo to go, December 28, 2026). Pictures in `media/talk/` are Unsplash photos 1590602847861-f357a9332bbc (r1), 1615458318132-1f151a3d18f4 (r2, wide, thumb) and 1478737270239-2f02b77fc618 (r3), free licence; always labelled as an example. Touch targets 44px, fields 16px.
 - `PLAN_LINES` is the one list of what each plan holds, for this page and `#/plans`. A project's reels can be narrowed by score and length (`state.reelView`).
 
 ## Sign-in page and Google's safety check

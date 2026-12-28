@@ -513,27 +513,28 @@ const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email:
 const ASSET_V = new URL(import.meta.url).search;
 
 // Four colour themes, light or dark, and the six earlier designs (each a whole look: room, materials, layout). skins.css holds them all.
-const THEMES = ['pro', 'violet', 'green', 'orange'];
+const THEMES = ['cine', 'pro', 'violet', 'green', 'orange'];
 const SKINS = ['black', 'blue', 'beige', 'wine', 'glass', 'night'];
 const currentSkin = () => document.documentElement.dataset.skin;
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 function setSkin(key, dark = localStorage.getItem('clipora.mode') === 'dark') {
-  const fresh = THEMES.includes(key), root = document.documentElement;
+  const fresh = THEMES.includes(key), root = document.documentElement, cine = key === 'cine', otherStage = cine !== (currentSkin() === 'cine');
   if (!fresh && !SKINS.includes(key)) return;
   root.toggleAttribute('data-fam', fresh); if (fresh) root.dataset.fam = 'new';
-  Object.assign(root.dataset, { skin: key, theme: (fresh ? dark : key === 'night' || key === 'black') ? 'dark' : 'light' });
+  Object.assign(root.dataset, { skin: key, theme: cine || (fresh ? dark : key === 'night' || key === 'black') ? 'dark' : 'light' });
   localStorage.setItem('clipora.skin', key);
-  if (fresh) localStorage.setItem('clipora.mode', dark ? 'dark' : 'light');
+  if (fresh && !cine) localStorage.setItem('clipora.mode', dark ? 'dark' : 'light');
   document.querySelectorAll('[data-pick-skin]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pickSkin === key)));
-  document.querySelectorAll('.dark-switch').forEach((b) => b.setAttribute('aria-checked', String(fresh && dark)));
+  document.querySelectorAll('.dark-switch').forEach((b) => b.setAttribute('aria-checked', String(cine || (fresh && dark))));
   tintBrowser();
+  if (otherStage && document.querySelector('.lx')) renderLanding().catch(() => {}); // cinema black has its own first screen
 }
 /** The browser's own bar takes the color of the room. */
 const tintBrowser = () => { document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg0').trim(); };
 const pickButtons = (keys) => keys.map((key) => h('button', { type: 'button', 'data-pick-skin': key, 'aria-pressed': String(key === currentSkin()), onclick: () => setSkin(key) },
   h('span', { class: `sw sw-${key}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { text: t(`skin_${key}`) })));
 const skinChoices = () => h('div', { class: 'looks' }, h('div', { class: 'skins colours' }, pickButtons(THEMES)),
-  h('button', { class: 'dark-switch', type: 'button', role: 'switch', 'aria-checked': String(isDark() && THEMES.includes(currentSkin())), onclick: (ev) => setSkin(THEMES.includes(currentSkin()) ? currentSkin() : 'pro', ev.currentTarget.getAttribute('aria-checked') !== 'true') }, h('span', { text: t('skinDark') }), h('i', { 'aria-hidden': 'true' })),
+  h('button', { class: 'dark-switch', type: 'button', role: 'switch', 'aria-checked': String(isDark() && THEMES.includes(currentSkin())), onclick: (ev) => setSkin(THEMES.includes(currentSkin()) && currentSkin() !== 'cine' ? currentSkin() : 'pro', ev.currentTarget.getAttribute('aria-checked') !== 'true') }, h('span', { text: t('skinDark') }), h('i', { 'aria-hidden': 'true' })),
   h('details', { class: 'looks-old', open: SKINS.includes(currentSkin()) }, h('summary', { text: t('skinOld') }), h('div', { class: 'skins' }, pickButtons(SKINS))));
 /** The palette button in the top bar opens the colours. */
 function skinPicker(open = false) {
@@ -739,7 +740,7 @@ function sampleTalk() {
 }
 
 /** What the montage button does, on one still: the words that were said, and the sign that came up with them. */
-const montageShot = () => h('div', { class: 'ms', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/r3.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' }),
+const montageShot = () => h('div', { class: 'ms', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/r1.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' }),
   h('span', { class: 'ms-sign a' }, icon('bulb'), h('b', { text: t('moSign1') })), h('span', { class: 'ms-sign b' }, icon('check'), h('b', { text: t('moSign2') })), litCaption(t('moSay')));
 
 /** The first screen: a phone that turns to the pointer, over coloured wires, with two example cards. Sizes are in --u (skins.css, "The coloured first screen"). */
@@ -778,6 +779,30 @@ function heroStage(before, mark) {
         h('ul', {}, [['hook', 94, 'red'], ['completeness', 90, 'main'], ['clarity', 93, 'green']].map(([k, v, c]) => h('li', {}, h('span', { text: t(`bd_${k}`) }), h('i', {}, h('i', { class: c, style: `width:${v}%` })))))))));
   if (!CALM.matches) turnStage(el);
   return el;
+}
+
+/** The first screen of cinema black: the words, the upload box, and one long episode turning into reels. The three buttons show three things about the same reels. */
+const CINE_SHOWS = [['clips', 'dmClips'], ['words', 'ft3'], ['sizes', 'ft5']];
+function cineStage(before, mark) {
+  const pic = (file, w, tall, more = {}) => h('img', { src: `/media/talk/${file}.jpg${ASSET_V}`, alt: '', width: w, height: tall, ...more });
+  const reel = (n, i) => h('span', { class: `cn-reel n${i}` }, pic(`r${n}`, 600, 1067), i < 3 ? h('b', { class: 'cn-score', text: String(EXAMPLE_SCORES[i]) }) : null, h('b', { class: 'cn-size ltr', text: ASPECTS[i] }), litCaption(t('lpCap')));
+  const scene = h('div', { class: 'cn-scene', role: 'img', 'aria-label': t('sxPhone'), 'data-show': 'clips' },
+    h('div', { class: 'cn-glow', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }),
+    h('div', { class: 'cn-from' }, pic('wide-m', 1100, 619, { fetchpriority: 'high' }), h('small', { text: t('sxEx') }), h('b', { class: 'ltr', text: fmtTime(TALK_SECONDS) })),
+    h('div', { class: 'cn-strip', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, SPOTS.map((at) => h('i', { style: `--at:${at}%` })), h('u')),
+    h('div', { class: 'cn-reels' }, [1, 2, 3, 2].map(reel)));
+  const tabs = CINE_SHOWS.map(([key, text]) => h('button', { type: 'button', 'aria-pressed': String(key === 'clips'), text: t(text), onclick: () => { clearInterval(turn); pick(key); } }));
+  const pick = (key) => { scene.dataset.show = key; tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(CINE_SHOWS[i][0] === key))); };
+  let seen = false, turn = 0;
+  if (!CALM.matches) {
+    new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(scene);
+    turn = setInterval(() => { if (!scene.isConnected) return clearInterval(turn); if (seen && !document.hidden) pick(CINE_SHOWS[(CINE_SHOWS.findIndex(([k]) => k === scene.dataset.show) + 1) % CINE_SHOWS.length][0]); }, 4800);
+  }
+  return h('section', { class: 'cn' },
+    state.trial?.open ? h('p', { class: 'cn-free' }, h('b', { text: t('sxFree') }), ' ', t('sxFreeSub')) : null,
+    h('h1', {}, h('span', { text: before }), ' ', h('span', { class: 'cn-cut', text: mark })),
+    h('p', { class: 'cn-lead', text: t('landingLead') }), uploadBox(),
+    state.trial?.open && !state.trial.projectId ? h('p', { class: 'cn-limit', text: trialText('ubLimit') }) : null, scene, h('div', { class: 'cn-tabs' }, tabs));
 }
 
 /** In one column the upload box comes right under the headline; on a wide screen it stands below the whole drawing. */
@@ -891,9 +916,9 @@ async function renderLanding() {
   state.prices = cfg.planPrices; state.planHours = cfg.planHours;
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
   
+  const trust = h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) }))));
   const page = h('div', { class: 'lx' },
-    placeUpload(heroStage(before, mark), h('section', { class: 'lx-in lx-top' }, uploadBox(),
-      h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) })))))),
+    currentSkin() === 'cine' ? [cineStage(before, mark), h('section', { class: 'lx-in lx-top' }, trust)] : placeUpload(heroStage(before, mark), h('section', { class: 'lx-in lx-top' }, uploadBox(), trust)),
     aboutStrip(),
     h('section', { class: 'lx-in', id: 'demo' }, lxHead('text', t('lpTalkTitle'), t('lpTalkSub')), sampleTalk(),
       h('div', { class: 'lx-by' }, h('h3', { text: t('dmBy') }), h('dl', {}, ['hook', 'completeness', 'clarity', 'standalone'].map((k, i) => h('div', {}, h('dt', { text: t(`bd_${k}`) }), h('dd', { text: t(`cr${i + 1}`) })))))),

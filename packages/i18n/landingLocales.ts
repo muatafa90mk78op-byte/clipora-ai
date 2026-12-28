@@ -92,6 +92,7 @@ export const LANDING_TEXTS: Record<string, readonly [string, string, string, str
   faqSub: ['أجوبة قصيرة قبل ما تبدأ.', 'Short answers before you start.', 'Respuestas cortas antes de empezar.', 'Des réponses courtes avant de commencer.', 'Kurze Antworten vor dem Start.', 'Başlamadan önce kısa cevaplar.'],
   skinDark: ['الوضع الداكن', 'Dark mode', 'Modo oscuro', 'Mode sombre', 'Dunkler Modus', 'Koyu mod'],
   skinOld: ['أشكال ثانية للموقع', 'More looks', 'Más estilos', 'Autres styles', 'Weitere Designs', 'Diğer görünümler'],
+  skin_cine: ['أسود سينمائي', 'Cinema black', 'Negro cine', 'Noir cinéma', 'Kino-Schwarz', 'Sinema siyahı'],
   skin_pro: ['أزرق احترافي', 'Professional blue', 'Azul profesional', 'Bleu professionnel', 'Profi-Blau', 'Profesyonel mavi'],
   skin_violet: ['بنفسجي عصري', 'Modern violet', 'Violeta moderno', 'Violet moderne', 'Modernes Violett', 'Modern mor'],
   skin_green: ['أخضر تقني', 'Tech green', 'Verde técnico', 'Vert techno', 'Technik-Grün', 'Teknik yeşil'],
