@@ -402,13 +402,32 @@ const planName = (plan = state.user?.limits?.plan) => t({ owner: 'planOwner', tr
 /** Signed in for real: a visitor trying the site has a session too, but sees the public pages. */
 const member = () => !!state.user && !state.user.guest;
 
+const glide = (id) => document.getElementById(id)?.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth', block: 'start' });
+/** The phone's menu: the links, signing in, the language and the design, in one sheet under the bar. */
+function openMenu(on) {
+  document.querySelector('.topbar').classList.toggle('open', on);
+  document.getElementById('menu-btn').setAttribute('aria-expanded', String(on));
+}
+/** Straight to the upload box: on the first page it is already there, from anywhere else the trial page opens. */
+function toUpload() {
+  openMenu(false);
+  const box = document.getElementById('upload');
+  if (!box) { location.hash = '#/try'; return; }
+  box.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth', block: 'center' });
+  box.querySelector('button, a')?.focus({ preventScroll: true });
+}
+
 function renderNav() {
   const signedIn = member();
   document.body.classList.toggle('app-mode', signedIn);
   const front = !signedIn && !LOST && !['#/login', '#/owner', '#/try'].includes(location.hash);
-  document.getElementById('nav').replaceChildren(...(front ? [['how', 'howItWorks'], ['prices', 'plansTitle'], ['questions', 'faqTitle']].map(([id, key]) =>
-    h('button', { class: 'nav-jump', type: 'button', text: t(key), onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: CALM.matches ? 'auto' : 'smooth', block: 'start' }) })) : []),
+  document.getElementById('nav').replaceChildren(...(front ? [['how', 'navHow'], ['features', 'navFeat'], ['prices', 'plansTitle'], ['questions', 'navFaq']].map(([id, key]) =>
+    h('button', { class: 'nav-jump', type: 'button', text: t(key), onclick: () => { openMenu(false); glide(id); } })) : []),
   ...(signedIn || location.hash === '#/login' ? [] : [h('a', { class: 'btn secondary sm nav-login', href: '#/login', text: t('loginNav') })]));
+  document.getElementById('top-try').hidden = signedIn || location.hash === '#/try';
+  const menu = document.getElementById('menu-btn');
+  menu.hidden = signedIn; menu.setAttribute('aria-label', t('navMenu'));
+  openMenu(false);
   const chip = document.getElementById('user-chip');
   chip.hidden = !signedIn;
   document.getElementById('user-name').textContent = state.user?.displayName ?? '';
@@ -592,17 +611,25 @@ async function renderLogin(owner = false) {
 
 // ---- The first page: the working table of a cut talk, laid out by the chosen design ----
 
-/** Pick the video right here; the trial page opens with the file already in place. */
-function heroTry() {
-  if (state.trial?.projectId) return h('div', { class: 'fp-try' }, h('a', { class: 'btn lg', href: '#/try', text: t('tryOpen') }));
-  if (!state.trial?.open) return h('div', { class: 'fp-try' }, h('a', { class: 'btn lg', href: '#/login', text: t('getStarted') }));
+/** The first thing on the page: a real upload box. A file or a link chosen here is already in place when the trial page opens. */
+function uploadBox() {
+  const box = (...inside) => h('div', { class: 'ub', id: 'upload' }, inside);
+  if (state.trial?.projectId) return box(h('div', { class: 'ub-drop' }, h('span', { class: 'ub-ic' }, icon('film')), h('strong', { text: t('ubMine') }), h('a', { class: 'btn lg', href: '#/try', text: t('tryOpen') })));
+  if (!state.trial?.open) return box(h('div', { class: 'ub-drop' }, h('span', { class: 'ub-ic' }, icon('upload')), h('strong', { text: t('ubFull') }), h('a', { class: 'btn lg', href: '#/login', text: t('getStarted') }), h('p', { class: 'ub-note', text: t('prNote') })));
   const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
   const go = (f) => { if (f) { state.tryFile = f; location.hash = '#/try'; } };
   file.addEventListener('change', () => go(file.files[0]));
-  return h('div', { class: 'fp-try' },
-    h('div', { class: 'fp-row' }, h('button', { class: 'btn lg', type: 'button', onclick: () => file.click() }, icon('upload'), h('span', { text: t('lpTry') })), file,
-      h('a', { class: 'btn lg ghost', href: '#/try' }, icon('link'), h('span', { text: t('fpLink') }))),
-    h('p', { class: 'fp-note', text: trialText('lpNote') }));
+  const link = h('input', { id: 'ub-link', class: 'ltr', type: 'url', inputmode: 'url', autocomplete: 'off', placeholder: 'https://' });
+  const drop = h('div', { class: 'ub-drop', onclick: (ev) => { if (!ev.target.closest('button')) file.click(); } },
+    h('span', { class: 'ub-ic' }, icon('upload')), h('strong', { text: t('ubDrop') }),
+    h('button', { class: 'btn lg', type: 'button', onclick: () => file.click() }, icon('upload'), h('span', { text: t('ubGo') })),
+    h('p', { class: 'ub-note' }, h('b', { text: t('ubFree') }), h('span', { text: trialText('ubLimit') })));
+  const el = box(drop, file, h('form', { class: 'ub-link', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = readLink(link); if (url) { state.tryLink = url; location.hash = '#/try'; } } },
+    h('label', { for: 'ub-link', text: t('ubLink') }), h('div', {}, link, h('button', { class: 'btn secondary', type: 'submit', text: t('pasteGo') }))));
+  el.addEventListener('dragover', (ev) => { ev.preventDefault(); el.classList.add('drag'); });
+  el.addEventListener('dragleave', (ev) => { if (!el.contains(ev.relatedTarget)) el.classList.remove('drag'); });
+  el.addEventListener('drop', (ev) => { ev.preventDefault(); el.classList.remove('drag'); go(ev.dataTransfer.files[0]); });
+  return el;
 }
 
 /** A caption as the site writes it: the word being said is lit. */
@@ -629,69 +656,96 @@ const EXAMPLE_SCORES = [92, 88, 84]; // of the sample talk only; the page labels
 const SPOTS = [18, 50, 82]; // where the three picked pieces sit on the strip, in percent of its width
 const SPOT_HALF = 9;
 
-/** The first page's one idea: the whole talk is a strip across the screen, a red line reads it, and the reels stand on the parts it picked. */
+const TALK_SECONDS = 48 * 60;
+const waveBars = (n) => Array.from({ length: n }, (_, i) => { const x = i * 100 / n, hot = SPOTS.some((c) => Math.abs(x - c) <= SPOT_HALF), v = Math.abs(Math.sin(i * 1.7) * .55 + Math.sin(i * .43) * .45), r = (hot ? 9 + v * 11 : 2 + v * 9).toFixed(1); return `M${i * 5 + 2} ${20 - r}V${20 + Number(r)}`; }).join('');
+const wave = (cls) => draw(`<svg class="${cls}" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="${waveBars(240)}"/></svg>`);
+
+/** The working screen, on a talk we wrote ourselves: its strip, its words, the three clips picked from it, and the reel that comes out.
+ *  Pressing a clip, a marked line or the strip picks it everywhere at once. */
 function sampleTalk() {
   const lines = t('lpTalk').split('|'), picks = lines.filter((l) => l.startsWith('*')).map((l) => l.slice(1));
-  const why = h('p', { 'aria-live': 'off' }), score = h('b', { class: 'ltr' }), reels = [], said = [], marks = [];
+  const why = h('p', { 'aria-live': 'off' }), clips = [], said = [], marks = [];
+  const still = h('img', { alt: '', width: 600, height: 1067, decoding: 'async', loading: 'lazy' }), screen = h('div', { class: 'dm-screen' }, still, litCaption(picks[0]));
+  const photo = (n) => `/media/talk/r${n + 1}.jpg${ASSET_V}`;
   let now = -1;
   const choose = (n) => {
     if (n === now) return;
     now = n;
-    [reels, said, marks].forEach((set) => set.forEach((el, i) => { el.classList.toggle('on', i === n); if (set !== marks) el.setAttribute('aria-pressed', String(i === n)); }));
+    [clips, said, marks].forEach((set) => set.forEach((el, i) => { el.classList.toggle('on', i === n); if (set !== marks) el.setAttribute('aria-pressed', String(i === n)); }));
     why.textContent = t(`lpWhy${n + 1}`);
-    score.textContent = String(EXAMPLE_SCORES[n]);
+    still.src = photo(n);
+    screen.querySelector('.cap').replaceWith(litCaption(picks[n]));
   };
   const at = (v) => { line.value = String(v); strip.style.setProperty('--p', `${v}%`); const n = SPOTS.findIndex((c) => Math.abs(v - c) <= SPOT_HALF); if (n >= 0) choose(n); };
   const jump = (n) => { hold(); at(SPOTS[n]); };
   picks.forEach((text, n) => {
-    reels.push(h('button', { class: 'tl-reel', type: 'button', style: `--at:${SPOTS[n]}%`, onclick: () => jump(n) },
-      h('img', { src: `/media/talk/r${n + 1}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, decoding: 'async', ...(n === 0 ? { fetchpriority: 'high' } : {}) }), h('span', { class: 'tl-sc ltr', text: String(EXAMPLE_SCORES[n]) }), litCaption(text)));
+    clips.push(h('button', { class: 'dm-clip', type: 'button', onclick: () => jump(n) },
+      h('img', { src: photo(n), alt: '', width: 600, height: 1067, decoding: 'async', loading: 'lazy' }), h('span', {}, h('span', { class: 'dm-line', text }), h('small', { class: 'ltr', text: fmtTime(SPOTS[n] / 100 * TALK_SECONDS) })), h('b', { class: 'dm-score ltr', text: String(EXAMPLE_SCORES[n]) })));
     marks.push(h('i', { style: `--at:${SPOTS[n]}%` }));
   });
-  const bars = Array.from({ length: 240 }, (_, i) => { const x = i / 2.4, hot = SPOTS.some((c) => Math.abs(x - c) <= SPOT_HALF), v = Math.abs(Math.sin(i * 1.7) * .55 + Math.sin(i * .43) * .45), r = (hot ? 9 + v * 11 : 2 + v * 9).toFixed(1); return `M${i * 5 + 2} ${20 - r}V${20 + Number(r)}`; }).join('');
-  const line = h('input', { type: 'range', min: 0, max: 100, step: .1, value: SPOTS[0], 'aria-label': t('lpTalkTitle'), oninput: () => { hold(); at(Number(line.value)); } });
+  const line = h('input', { type: 'range', min: 0, max: 100, step: .1, value: SPOTS[0], 'aria-label': t('dmTitle'), oninput: () => { hold(); at(Number(line.value)); } });
   const strip = h('div', { class: 'tl-strip' },
     h('div', { class: 'tl-ruler ltr', 'aria-hidden': 'true' }, [0, 8, 16, 24, 32, 40].map((m) => h('span', { text: `${m}:00` }))),
     h('div', { class: 'tl-film', 'aria-hidden': 'true', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, marks),
-    draw(`<svg class="tl-wave" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="${bars}"/></svg>`),
-    h('span', { class: 'tl-line', 'aria-hidden': 'true' }), line);
+    wave('tl-wave'), h('span', { class: 'tl-line', 'aria-hidden': 'true' }), line);
   // The line walks through once by itself, only while it is on screen, and stops when someone takes it.
   let free = !CALM.matches, seen = false, last = 0, pos = SPOTS[0], frame = 0;
   const hold = () => { free = false; cancelAnimationFrame(frame); why.setAttribute('aria-live', 'polite'); };
   const walk = (time) => { if (!free || !seen || !strip.isConnected) return; if (last) { pos += Math.min(60, time - last) * .0055; if (pos >= 100) { free = false; return at(SPOTS[0]); } at(pos); } last = time; frame = requestAnimationFrame(walk); };
   if (free && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => { seen = e.isIntersecting; last = 0; cancelAnimationFrame(frame); if (seen) frame = requestAnimationFrame(walk); }).observe(strip);
   let k = 0;
-  const speech = h('p', { class: 'lx-speech' }, lines.flatMap((l) => {
+  const speech = h('p', { class: 'dm-speech' }, lines.flatMap((l) => {
     if (!l.startsWith('*')) return [l, ' '];
     const n = k++, el = h('span', { class: 'lx-pick', role: 'button', tabindex: '0', text: l.slice(1), onclick: () => jump(n), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); jump(n); } } });
     said.push(el);
     return [el, ' '];
   }));
   at(SPOTS[0]);
-  return { strip: h('div', { class: 'tl' }, h('div', { class: 'tl-reels' }, reels), strip, h('p', { class: 'tl-note', text: t('lpExample') })), speech, why: h('div', { class: 'lx-why' }, score, h('span', { text: t('hookPower') }), why) };
+  return h('div', { class: 'dm' },
+    h('div', { class: 'dm-bar' }, icon('film'), h('b', { text: t('dmFile') }), h('span', { class: 'ltr', text: fmtTime(TALK_SECONDS) }), h('span', { class: 'dm-tag', text: t('lpExample') })),
+    strip,
+    h('div', { class: 'dm-body' },
+      h('section', { class: 'dm-list' }, h('h3', { text: t('dmClips') }), clips),
+      h('section', { class: 'dm-words' }, h('h3', { text: t('dmText') }), speech, h('div', { class: 'dm-why' }, h('b', { text: t('why') }), why)),
+      h('section', { class: 'dm-out' }, screen, h('button', { class: 'btn', type: 'button', onclick: () => { toast(t('dmExported')); toUpload(); } }, icon('download'), h('span', { text: t('dmExport') })))));
 }
 
 /** What the montage button does, on one still: the words that were said, and the sign that came up with them. */
 const montageShot = () => h('div', { class: 'ms', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/r3.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' }),
   h('span', { class: 'ms-sign a' }, icon('bulb'), h('b', { text: t('moSign1') })), h('span', { class: 'ms-sign b' }, icon('check'), h('b', { text: t('moSign2') })), litCaption(t('moSay')));
 
+const FEATURES = [['clock', 1], ['chart', 2], ['text', 3], ['globe', 4], ['expand', 5], ['scissors', 6], ['bulb', 7], ['link', 8], ['download', 9]];
+
 async function renderLanding() {
-  const [signin] = await Promise.all([signinCard(), loadTrial().catch(() => {})]);
+  const [cfg] = await Promise.all([api('/api/auth/config'), loadTrial().catch(() => {})]);
+  state.prices = cfg.planPrices; state.planHours = cfg.planHours;
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
-  const talk = sampleTalk();
+  const head = (title, sub) => h('header', { class: 'lx-head' }, h('h2', { text: title }), sub ? h('p', { class: 'lx-lead', text: sub }) : null);
   show(h('div', { class: 'lx' },
-    h('section', { class: 'lx-hero' },
-      h('div', { class: 'lx-top' }, h('h1', {}, h('span', { text: before }), ' ', h('span', { text: mark })), h('div', {}, h('p', { class: 'lx-lead', text: t('landingLead') }), heroTry())), talk.strip),
-    h('section', { class: 'lx-band', id: 'how' }, h('div', { class: 'lx-in' },
-      h('div', { class: 'lx-said' }, h('h2', { text: t('lpTalkTitle') }), talk.speech, h('p', { class: 'lx-hint', text: t('lpHint') })), talk.why,
-      h('ol', { class: 'lx-steps', 'aria-label': t('howItWorks') }, [1, 2, 3].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true', text: String(n) }), h('h3', { text: t(`step${n}`) }), h('p', { text: t(`step${n}b`) })))))),
-    h('section', { class: 'lx-in lx-mo', id: 'montage' }, montageShot(), h('div', {}, h('h2', { text: t('moLand') }), h('p', { class: 'lx-lead', text: t('moSub') }),
-      h('ul', {}, ['mo1', 'mo2', 'mo3', 'mo4'].map((k) => h('li', { text: t(k) }))), h('p', { class: 'lx-pro' }, h('b', { text: t('proName') }), h('span', { text: t('proNeed') })), h('a', { class: 'btn lg secondary', href: '#/login', text: t('moGo'), onclick: () => goAfter('#/montage') }))),
-    h('section', { class: 'lx-in', id: 'watch' }, explainerVideo(), h('p', { class: 'lx-facts', text: t('lpFacts') })),
+    h('section', { class: 'lx-hero' }, wave('lx-wave'), h('div', { class: 'lx-in lx-top' },
+      h('div', { class: 'lx-say' }, h('h1', {}, h('span', { text: before }), ' ', h('span', { text: mark })), h('p', { class: 'lx-lead', text: t('landingLead') })),
+      uploadBox(),
+      h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) })))))),
+    h('section', { class: 'lx-in', id: 'demo' }, head(t('dmTitle'), t('dmSub')), sampleTalk(),
+      h('div', { class: 'lx-by' }, h('h3', { text: t('dmBy') }), h('dl', {}, ['hook', 'completeness', 'clarity', 'standalone'].map((k, i) => h('div', {}, h('dt', { text: t(`bd_${k}`) }), h('dd', { text: t(`cr${i + 1}`) })))))),
+    h('section', { class: 'lx-in', id: 'montage' }, head(t('twTitle')), h('div', { class: 'lx-two' },
+      h('article', { class: 'lx-prod' }, h('div', { class: 'tw-long', 'aria-hidden': 'true' }, h('span', { class: 'tw-film', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, SPOTS.map((c) => h('i', { style: `--at:${c}%` }))),
+        h('span', { class: 'tw-reels' }, [1, 2, 3].map((n) => h('img', { src: `/media/talk/r${n}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' })))),
+      h('div', { class: 'lx-pt' }, h('small', { text: t('dockNew') }), h('h3', { text: t('twLong') }), h('p', { text: t('twLongSub') }),
+        h('button', { class: 'btn lg', type: 'button', onclick: toUpload, 'aria-label': `${t('twGo')}: ${t('dockNew')}`, text: t('twGo') }))),
+      h('article', { class: 'lx-prod' }, montageShot(), h('div', { class: 'lx-pt' }, h('small', { text: t('navMontage') }), h('h3', { text: t('moLand') }), h('p', { text: t('moSub') }),
+        h('p', { class: 'lx-pro' }, h('b', { text: t('proName') }), h('span', { text: t('proNeed') })),
+        h('a', { class: 'btn lg secondary', href: '#/login', 'aria-label': `${t('twGo')}: ${t('navMontage')}`, text: t('twGo'), onclick: () => goAfter('#/montage') }))))),
+    h('section', { class: 'lx-in', id: 'features' }, head(t('ftTitle')), h('ul', { class: 'lx-feats' }, FEATURES.map(([ic, n]) =>
+      h('li', {}, icon(ic), h('div', {}, h('h3', { text: t(`ft${n}`) }), n === 5 ? h('p', { class: 'ltr', text: ASPECTS.join('  ') }) : h('p', { text: t(`ft${n}b`) })))))),
+    h('section', { class: 'lx-in', id: 'how' }, head(t('navHow')),
+      h('ol', { class: 'lx-steps' }, [1, 2, 3, 4].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true', text: String(n) }), h('h3', { text: t(`st${n}`) }), h('p', { text: t(`st${n}b`) })))),
+      h('div', { id: 'watch' }, explainerVideo())),
     priceList(),
-    h('section', { class: 'lx-in lx-faq', id: 'questions' }, h('h2', { text: t('faqTitle') }),
+    h('section', { class: 'lx-in lx-faq', id: 'questions' }, head(t('navFaq')),
       h('div', {}, ['faq8', 'faq7', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
-    h('section', { class: 'lx-in lx-end' }, h('div', {}, h('h2', { text: t('lpEnd') }), h('p', { class: 'lx-lead', text: t('lpEndSub') }), heroTry()), signin)));
+    h('section', { class: 'lx-in lx-end' }, wave('lx-wave'), h('h2', { text: t('lpEnd') }), h('p', { class: 'lx-lead', text: t('lpEndSub') }),
+      h('div', { class: 'lx-go' }, h('button', { class: 'btn lg', type: 'button', onclick: toUpload, text: t('endGo') }), h('button', { class: 'btn lg secondary', type: 'button', onclick: () => glide('watch') }, icon('play'), h('span', { text: t('endHow') }))))));
 }
 
 // ---- Trying the site without signing in: one real video, up to two reels ----
@@ -805,36 +859,47 @@ function tryForm(source, refused) {
 
 const PRICE_HOURS = [5, 10, 15, 20, 25, 35, 45, 60, 80, 100, 150, 200, 300, 400];
 
-/** Every price and its main limits, before anyone signs in: say how much video you have, or press a plan. */
+/** What each plan holds. The first two lines are what tells the plans apart; the page of plans and the first page both read this. */
+const SUBSCRIBERS = ['proName', 'planTurn'];
+const PLAN_LINES = {
+  free: ['pf1', 'pf2', 'pf3', 'pf4'], starter: ['ps1', 'ps2', 'ps3', 'ps4', 'pp5', ...SUBSCRIBERS], pro: ['pp1', 'pp2', 'pp3', 'pp4', 'pp5', ...SUBSCRIBERS],
+  business: ['pb1', 'pb2', 'pb3', ...SUBSCRIBERS], agency: ['pa1', 'pa2', 'pb3', ...SUBSCRIBERS], company: ['pc1', 'pc2', 'pb3', ...SUBSCRIBERS], max: ['pm1', 'pm2', 'pb3', ...SUBSCRIBERS],
+};
+
+/** Every price and its main limits, before anyone signs in. The slider lights up the smallest plan that covers the hours picked. */
 function priceList() {
   if (!state.prices) return null;
-  const paid = [['starter', 'ps'], ['pro', 'pp'], ['business', 'pb'], ['agency', 'pa'], ['company', 'pc'], ['max', 'pm']].map(([tier, k]) => ({ tier, k, el: null }));
-  const row = (name, limits, n) => [h('strong', { text: name }), h('span', { class: 'lx-lim' }, limits.map((l) => h('span', { text: t(l) }))), h('span', { class: 'price' }, h('b', { class: 'ltr', text: `$${n}` }), h('span', { text: t('perMonth') }))];
+  const card = (tier, price) => {
+    const name = tier === 'free' ? 'planFreeName' : PAID_PLANS[tier], lines = PLAN_LINES[tier].map((k) => h('li', { text: t(k) }));
+    return h('article', { class: `lx-plan ${tier}` }, h('h3', { text: t(name) }), h('p', { class: 'lx-psub', text: t(tier === 'free' ? 'planFreeSub' : `${name}Sub`) }),
+      h('div', { class: 'price' }, h('b', { class: 'ltr', text: `$${price}` }), h('span', { text: t('perMonth') })),
+      h('a', { class: `btn${tier === 'pro' ? '' : ' secondary'}`, href: '#/login', 'aria-label': `${t(tier === 'free' ? 'getStarted' : 'prPick')}: ${t(name)}`, text: t(tier === 'free' ? 'getStarted' : 'prPick'), onclick: () => { if (tier !== 'free') goAfter('#/plans'); } }),
+      h('ul', {}, lines.slice(0, 2)), h('details', {}, h('summary', { text: t('prAll') }), h('ul', {}, lines.slice(2))));
+  };
+  const paid = Object.keys(PAID_PLANS).map((tier) => ({ tier, el: card(tier, state.prices[tier]) }));
   const find = state.planHours ? planFinder(paid) : null;
-  paid.forEach((p) => { p.el = h('button', { class: 'lx-plan', type: 'button', onclick: () => find?.go(p.tier) }, ...row(t(PAID_PLANS[p.tier]), p.tier === 'starter' ? ['ps1', 'ps2', 'ps3', 'ps4'] : [`${p.k}1`, `${p.k}2`], state.prices[p.tier])); });
-  find?.draw();
-  return h('section', { id: 'prices', class: 'lx-band' }, h('div', { class: 'lx-in' }, h('div', { class: 'lx-pt' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'lx-lead', text: t('plansSub') }), find?.el),
-    h('div', { class: 'lx-plans' }, h('div', { class: 'lx-plan' }, ...row(t('planFreeName'), ['pf1', 'pf2', 'pf3'], 0)), paid.map((p) => p.el), h('p', { class: 'lx-pay', text: t('plansPay') }))));
+  return h('section', { id: 'prices', class: 'lx-in' }, h('header', { class: 'lx-head' }, h('h2', { text: t('plansTitle') }), h('p', { class: 'lx-lead', text: t('plansSub') })), find,
+    h('div', { class: 'lx-plans', tabindex: '0', role: 'group', 'aria-label': t('plansTitle') }, card('free', 0), paid.map((p) => p.el)), h('p', { class: 'lx-pay' }, h('b', { text: t('prNote') }), ' ', h('span', { text: t('plansPay') })));
 }
 
-/** The slider: the smallest plan that covers the hours picked lights up in the list. */
 function planFinder(paid) {
-  const hours = h('output', { class: 'ltr', for: 'plan-hours' }), name = h('h3'), price = h('b', { class: 'ltr' });
+  const hours = h('output', { class: 'ltr', for: 'plan-hours' }), fits = h('b');
   const slider = h('input', { id: 'plan-hours', type: 'range', min: 0, max: PRICE_HOURS.length - 1, step: 1, value: 2 });
-  const draw = () => {
+  const draw = (byHand) => {
     const need = PRICE_HOURS[Number(slider.value)];
     const fit = paid.find((p) => state.planHours[p.tier] >= need) ?? paid.at(-1);
     hours.textContent = String(need);
-    name.textContent = t(PAID_PLANS[fit.tier]);
-    price.textContent = `$${state.prices[fit.tier]}`;
+    fits.textContent = t(PAID_PLANS[fit.tier]);
     slider.style.setProperty('--at', `${(Number(slider.value) / (PRICE_HOURS.length - 1)) * 100}%`);
-    slider.setAttribute('aria-valuetext', `${need}, ${name.textContent}, ${price.textContent}`);
-    paid.forEach((p) => { p.el.classList.toggle('fit', p === fit); p.el.setAttribute('aria-pressed', String(p === fit)); });
+    slider.setAttribute('aria-valuetext', `${need}, ${fits.textContent}, $${state.prices[fit.tier]}`);
+    paid.forEach((p) => p.el.classList.toggle('fit', p === fit));
+    // On a phone the plans stand in a row that slides: bring the one that fits into view.
+    const row = fit.el.parentElement;
+    if (byHand && row.scrollWidth > row.clientWidth) row.scrollBy({ left: fit.el.getBoundingClientRect().left + fit.el.offsetWidth / 2 - innerWidth / 2, behavior: CALM.matches ? 'auto' : 'smooth' });
   };
-  slider.addEventListener('input', draw);
-  const go = (tier) => { const i = PRICE_HOURS.findLastIndex((n) => n <= state.planHours[tier]); slider.value = String(i); draw(); };
-  return { draw, go, el: h('div', { class: 'lx-find' }, h('label', { for: 'plan-hours', text: t('planFind') }), hours, slider,
-    h('p', { text: t('planFits') }), name, h('div', { class: 'price' }, price, h('span', { text: t('perMonth') })), h('a', { class: 'btn lg', href: '#/login', text: t('getStarted') })) };
+  slider.addEventListener('input', () => draw(true));
+  draw();
+  return h('div', { class: 'lx-find' }, h('label', { for: 'plan-hours' }, h('span', { text: t('planFind') }), hours), slider, h('p', {}, h('span', { text: t('planFits') }), ' ', fits));
 }
 
 function loadScript(src) {
@@ -1598,11 +1663,27 @@ async function renderProject(id) {
         } catch (e) { fail(e); btn.disabled = false; }
       } }))) : null;
 
+  // Choose which reels to see, by score or by length. The choice stays while the page redraws itself.
+  const view = (state.reelView?.id === id ? state.reelView : (state.reelView = { id, score: 0, length: 'all' }));
+  const nothing = h('p', { class: 'muted empty', text: t('rfNone'), hidden: true });
+  const lengths = { all: () => true, short: (s) => s <= 30, mid: (s) => s > 30 && s <= 60, long: (s) => s > 60 };
+  const sift = () => {
+    let left = 0;
+    clips.forEach((c, i) => { const ok = (!view.score || Number(c.score) >= view.score) && lengths[view.length](Math.round(Number(c.end_time) - Number(c.start_time))); clipCards[i].hidden = !ok; left += ok; });
+    nothing.hidden = left > 0;
+  };
+  const choice = (key, label, options) => h('label', { class: 'reel-pick' }, h('span', { text: t(label) }), h('select', { class: 'compact', onchange: (ev) => { view[key] = key === 'score' ? Number(ev.target.value) : ev.target.value; sift(); } },
+    options.map(([value, text]) => h('option', { value, text, selected: view[key] === value }))));
+  const reelFilters = clips.length > 1 && !montage ? h('div', { class: 'reel-filters' },
+    choice('score', 'rfScore', [[0, t('rfAll')], ...[90, 80, 70].map((n) => [n, t('rfFrom').replace('{n}', n)])]),
+    choice('length', 'rfLength', [['all', t('rfAll')], ['short', t('rfShort')], ['mid', t('rfMid')], ['long', t('rfLong')]])) : null;
+  if (reelFilters) sift();
+
   const clipsSection = h('div', { class: 'card' },
     h('div', { class: 'card-title' },
       h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎬' }), h('div', {}, h('h2', { text: t(montage ? 'navMontage' : 'reelsTitle') }), montage ? null : h('div', { class: 'sub', text: clips.length ? `${readyCount}/${clips.length} ${t('reelsReady')} · ${t('disclaimer')}` : t('disclaimer') }))),
       h('div', { class: 'row' }, exportAll, downloadAll, zipAll)),
-    moreBar,
+    moreBar, reelFilters, nothing,
     clips.length ? h('div', { class: 'reels' }, clipCards)
       : h('div', { class: 'empty' }, h('div', { class: 'big', text: busy ? '⏳' : '🎬' }), h('p', { text: montage ? t(busy ? 'moComing' : 'moNone') : busy ? t('clipsComing') : t('noClipsYet') })));
 
@@ -2311,7 +2392,6 @@ function openPayDialog(planTitle, amount, per) {
 }
 
 /** What every subscription has and a free account does not. */
-const SUBSCRIBERS = ['proName', 'planTurn'];
 function renderPlans() {
   const mine = state.user.limits?.plan, prices = state.user.planPrices;
   const plan = (tier, features) => {
@@ -2337,12 +2417,7 @@ function renderPlans() {
     h('div', { class: 'page-head' }, h('div', {}, h('h1', { text: ended ? t('freeNowTitle') : t('plansTitle') }), h('p', { text: ended ? t('freeNowBody') : t('plansSub') }))),
     allowance() ? h('div', { class: 'row center' }, allowance()) : null,
     h('div', { class: 'plans' },
-      plan('pro', ['pp1', 'pp2', 'pp3', 'pp4', 'pp5', ...SUBSCRIBERS]),
-      plan('starter', ['ps1', 'ps2', 'ps3', 'ps4', 'pp5', ...SUBSCRIBERS]),
-      plan('business', ['pb1', 'pb2', 'pb3', ...SUBSCRIBERS]),
-      plan('agency', ['pa1', 'pa2', 'pb3', ...SUBSCRIBERS]),
-      plan('company', ['pc1', 'pc2', 'pb3', ...SUBSCRIBERS]),
-      plan('max', ['pm1', 'pm2', 'pb3', ...SUBSCRIBERS]),
+      ['pro', 'starter', 'business', 'agency', 'company', 'max'].map((tier) => plan(tier, PLAN_LINES[tier])),
       h('div', { class: 'card plan-free' },
         h('div', {}, h('h3', { text: t('planFreeName') }), h('p', { class: 'muted', text: t('planFreeSub') })),
         h('ul', { class: 'plan-list' }, ['pf2', 'pf3', 'pf4'].map((f) => h('li', { text: t(f) }))),
@@ -2600,10 +2675,7 @@ async function init() {
   await loadWords(state.locale);
   if (!state.i18n.locales[state.locale]) await loadWords(state.locale = 'ar');
   const sel = document.getElementById('locale-select');
-  // A phone has room for two letters in the closed box: the code comes first there, and the full name shows in the open list.
-  const narrow = matchMedia('(max-width: 480px)'), tiny = matchMedia('(max-width: 379px)');
-  const fillLocales = () => { sel.replaceChildren(...Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: tiny.matches ? code.toUpperCase() : narrow.matches ? `${code.toUpperCase()} · ${c.label}` : c.label }))); sel.value = state.locale; };
-  fillLocales(); narrow.addEventListener('change', fillLocales); tiny.addEventListener('change', fillLocales);
+  sel.replaceChildren(...Object.entries(state.i18n.locales).map(([code, c]) => h('option', { value: code, text: c.label, selected: code === state.locale })));
   sel.addEventListener('change', async () => {
     try { await loadWords(sel.value); } catch (e) { sel.value = state.locale; return fail(e); }
     state.locale = sel.value;
@@ -2614,11 +2686,15 @@ async function init() {
     if (!document.getElementById('assistant-drawer').hidden) openAssistant();
   });
   tintBrowser();
+  document.getElementById('top-try').addEventListener('click', toUpload);
+  document.getElementById('menu-btn').addEventListener('click', () => openMenu(!document.querySelector('.topbar').classList.contains('open')));
   document.getElementById('skin-btn').addEventListener('click', () => skinPicker(document.getElementById('skin-picker').hidden));
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#skin-picker, #skin-btn') && !document.getElementById('skin-picker').hidden) skinPicker(false);
+    if (!e.target.closest('.topbar, #skin-picker')) openMenu(false);
     if (!e.target.closest('#sidebar')) document.getElementById('sidebar').classList.remove('open');
   });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.topbar.open') && document.getElementById('skin-picker').hidden) { openMenu(false); document.getElementById('menu-btn').focus(); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('skin-picker').hidden) { skinPicker(false); document.getElementById('skin-btn').focus(); } });
   document.getElementById('logout-btn').addEventListener('click', async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});

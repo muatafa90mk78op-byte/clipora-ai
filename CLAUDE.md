@@ -104,8 +104,14 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - Between two reels of a batch the worker lets one job of another person through. Steps that only wait for the AI have their own line (`light`). Imports stay in the heavy line because of the 512 MB of memory.
 - ffmpeg is started through `quietExec`, at a lower priority than the web pages.
 
-## First page rules (December 2026)
-No line above the headline, no gradient text, no middle dots between facts, no sparkle icons. The page (`renderLanding`, classes `.lx-*` and `.tl-*` in skins.css) has one idea and no cards: a huge headline, then the whole talk as an editor's strip across the full screen with a red line walking over it; the three reels stand on the parts it picked and light up as the line passes. Then the talk as large text with the picked lines marked, montage, the explainer, prices as plain rows, questions, one ending. Bands go black, warm white, black. Pressing a reel or a marked line picks it everywhere at once. One main action: try it on your own video. Pictures in `media/talk/` are Pexels photos 36917949, 36917956 and 36917944 (free licence); they are an example, always labelled so, never presented as a customer. `planFinder()` lights up the smallest plan that covers the hours picked (hours come from `planHours` in `/api/auth/config`, never typed by hand). Touch targets 44px, fields 16px, `dvh` after `vh`.
+## First page rules (28 December 2026)
+Asked for by the owner: a visitor understands within five seconds that a video can be uploaded right now. The page is `renderLanding` (`.lx-*`, `.ub-*`, `.dm-*`, `.tl-*` in skins.css), its words are in `packages/i18n/landingLocales.ts` (one line per text, six languages).
+- Order: headline beside a real upload box (`uploadBox`: file, drop or link, already in place on `#/try`), four facts, the working screen on an example talk (`sampleTalk`: strip, clips, words, reel), the two products with a button each, nine features, four joined steps with the explainer, prices, questions, one ending.
+- Everything stated is true today and every button does something: the example's export button says it is an example and leads to the upload box. Deletion time and limits come from `/api/try`, prices and hours from `/api/auth/config`. There is no yearly price.
+- Menu (`renderNav`, `openMenu`): four links, sign in, language, design, "try it free"; up to 1100px they fold into one sheet.
+- Colours: black, warm white, red for the main buttons; green only for ticks. No purple, no gradient text, no glow, no sparkle icons, no middle dots, no line above the headline. The six designs all have to work: check wine and glass (photo behind the words) and blue (light cards on a dark page).
+- Pictures in `media/talk/` are Pexels photos 36917949, 36917956 and 36917944 (free licence); always labelled as an example, never as a customer. Touch targets 44px, fields 16px.
+- `PLAN_LINES` is the one list of what each plan holds, for this page and `#/plans`. A project's reels can be narrowed by score and length (`state.reelView`).
 
 ## Sign-in page and Google's safety check
 - On 27 Dec 2026 Search Console reported "deceptive pages" with no sample addresses. The cause is not confirmed; the
