@@ -1157,6 +1157,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : 'INVALID_URL');
     }
+    if (!config.PLATFORM_LINKS && ['youtube', 'instagram', 'facebook'].includes(source.provider)) throw new HttpError(400, 'SOURCE_BLOCKED_BY_PLATFORM');
     await assertPlace(user);
     const oldKey = await previousSourceKey(project.id);
     await db.query(

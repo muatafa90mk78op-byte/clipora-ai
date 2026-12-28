@@ -59,7 +59,7 @@ suite('integration: API + media pipeline', () => {
 
   beforeAll(async () => {
     Object.assign(process.env, {
-      NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN, ACCESS_PASSWORD: 'correct horse battery', DORMANT_FEATURES: 'true',
+      NODE_ENV: 'test', DATABASE_URL: DB_URL, DEV_AUTH: 'true', APP_ORIGIN: ORIGIN, ACCESS_PASSWORD: 'correct horse battery', DORMANT_FEATURES: 'true', PLATFORM_LINKS: 'true',
       TIKTOK_CLIENT_KEY: 'tt-key', TIKTOK_CLIENT_SECRET: 'tt-secret',
     });
     pool = new pg.Pool({ connectionString: DB_URL });
@@ -844,6 +844,21 @@ suite('integration: API + media pipeline', () => {
     expect(noSource.json().error).toBe('SOURCE_MISSING');
     const ok = await app.inject({ method: 'POST', url: `/api/projects/${id}/source/url`, headers: alice, payload: { url: 'https://youtu.be/dQw4w9WgXcQ', rightsConfirmed: true } });
     expect(ok.json().source.url).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  });
+
+  it('turns platform links away before anything is saved, unless they are switched on', async () => {
+    const { getConfig } = await import('../packages/server-common/config');
+    const config = getConfig() as { PLATFORM_LINKS: boolean };
+    const alice = await login('alice@example.com');
+    const id = (await app.inject({ method: 'POST', url: '/api/projects', headers: alice, payload: { title: 'p' } })).json().project.id;
+    const add = () => app.inject({ method: 'POST', url: `/api/projects/${id}/source/url`, headers: alice, payload: { url: 'https://youtu.be/dQw4w9WgXcQ', rightsConfirmed: true } });
+    config.PLATFORM_LINKS = false;
+    try {
+      const refused = await add();
+      expect([refused.statusCode, refused.json().error]).toEqual([400, 'SOURCE_BLOCKED_BY_PLATFORM']);
+      expect((await pool.query('SELECT 1 FROM source_media WHERE project_id = $1', [id])).rowCount).toBe(0);
+    } finally { config.PLATFORM_LINKS = true; }
+    expect((await add()).statusCode).toBe(200);
   });
 
   it('uploads, ingests, analyzes and renders a real video', async () => {

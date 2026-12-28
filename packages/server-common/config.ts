@@ -28,6 +28,8 @@ const EnvSchema = z.object({
   DEV_AUTH: bool,
   // Campaigns, linked social accounts and the transcript tool: no page uses them any more, so their addresses stay closed.
   DORMANT_FEATURES: bool,
+  // YouTube, Instagram and Facebook refuse our server, so their links are turned away before any work starts. Turn on only with a way that works.
+  PLATFORM_LINKS: bool,
   // Owner sign-in with a password (for a private deployment before Google sign-in is set up).
   ACCESS_PASSWORD: z.string().min(12).optional(),
   OWNER_EMAIL: z.string().email().default('owner@clipora.local'),

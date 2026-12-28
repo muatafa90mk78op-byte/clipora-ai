@@ -169,18 +169,17 @@ function cleanLink(text) {
   return inside ? inside.replace(/^(https?:\/\/)?/i, 'https://').replace(/[.,;!?،؛؟)»"']+$/, '') : v;
 }
 /** Tidies the pasted link; returns null, with the reason on screen, when it cannot be a video link. */
-function readLink(input, toFile, again) {
+function readLink(input, toFile) {
   const url = cleanLink(input.value);
   const wrong = !url ? 'txNeedSource' : !/^https:\/\//.test(url) ? 'err_MALFORMED_URL' : url.length > 2048 ? 'err_INVALID_URL_LENGTH' : !MEDIA_SITES.test(url) ? 'err_UNSUPPORTED_PROVIDER' : null;
   if (wrong) { fieldError(input, t(wrong)); return null; }
   input.value = url;
-  if (REFUSING_SITES.test(url) && !insisted.has(url)) { askForFile(url, toFile, () => { insisted.add(url); again(); }); return null; }
+  if (REFUSING_SITES.test(url)) { askForFile(url, toFile); return null; }
   return url;
 }
-/** These sites refuse our server nearly every time, so a link from them never starts work by itself: the file is asked for first. */
+/** These sites refuse our server, so a link from them never starts work: the file is asked for. The API turns it away too (PLATFORM_LINKS). */
 const REFUSING_SITES = /^\s*(https?:\/\/)?([\w-]+\.)?(youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.watch)\//i;
-const insisted = new Set(); // links the person chose to try anyway
-function askForFile(url, toFile, tryAnyway) {
+function askForFile(url, toFile) {
   const dlg = h('dialog', { class: 'dialog pay ask-file', 'aria-labelledby': 'af-title' });
   dlg.addEventListener('close', () => dlg.remove());
   const steps = /youtu/i.test(url) ? ['afYt1', 'afYt2', 'afYt3'] : ['afOwn1', 'afOwn2'];
@@ -191,7 +190,7 @@ function askForFile(url, toFile, tryAnyway) {
     h('p', { text: t('afWhy') }),
     h('ol', { class: 'pay-steps' }, steps.map((k) => h('li', {}, h('span', {}, t(k), k === 'afYt1' ? h('a', { class: 'af-studio', href: 'https://studio.youtube.com', target: '_blank', rel: 'noopener noreferrer', text: 'YouTube Studio' }) : null)))),
     h('small', { class: 'faint', text: t('afOther') }),
-    h('div', { class: 'pay-actions' }, pick, h('button', { class: 'btn ghost sm', type: 'button', text: t('afAnyway'), onclick: () => { dlg.close(); tryAnyway(); } })));
+    h('div', { class: 'pay-actions' }, pick));
   document.body.append(dlg);
   dlg.showModal(); pick.focus();
 }
@@ -653,7 +652,7 @@ function uploadBox() {
     h('span', { class: 'ub-ic' }, icon('upload')), h('strong', { text: t('ubDrop') }),
     h('button', { class: 'btn lg', type: 'button', onclick: () => file.click() }, icon('upload'), h('span', { text: t('ubGo') })),
     h('p', { class: 'ub-note' }, h('b', { text: t('ubFree') }), ' ', h('span', { text: trialText('ubLimit') })));
-  const el = box(drop, file, h('form', { class: 'ub-link', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const form = ev.currentTarget, url = readLink(link, () => file.click(), () => form.requestSubmit()); if (url) { state.tryLink = url; location.hash = '#/try'; } } },
+  const el = box(drop, file, h('form', { class: 'ub-link', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = readLink(link, () => file.click()); if (url) { state.tryLink = url; location.hash = '#/try'; } } },
     h('label', { for: 'ub-link', text: t('ubLink') }), h('div', {}, link, h('button', { class: 'btn secondary', type: 'submit', text: t('pasteGo') }))));
   el.addEventListener('dragover', (ev) => { ev.preventDefault(); el.classList.add('drag'); });
   el.addEventListener('dragleave', (ev) => { if (!el.contains(ev.relatedTarget)) el.classList.remove('drag'); });
@@ -880,7 +879,7 @@ function tryForm(source, refused) {
   return h('form', { class: 'try-pane', novalidate: true, onsubmit: async (ev) => {
     ev.preventDefault();
     let url = null;
-    if (!picked && !(url = readLink(link, () => file.click(), () => link.form.requestSubmit()))) return;
+    if (!picked && !(url = readLink(link, () => file.click()))) return;
     if (!rights.checked) return askRights(rights);
     if (picked && picked.size > state.trial.maxUploadMb * 1048576) return toast(errorText('FILE_TOO_LARGE'), true);
     go.disabled = true;
@@ -1126,7 +1125,7 @@ function newVideoCard() {
     ondrop: (ev) => { ev.preventDefault(); drop.classList.remove('drag'); if (ev.dataTransfer.files[0]) start({ file: ev.dataTransfer.files[0] }); } },
     h('span', { class: 'round big', 'aria-hidden': 'true' }, icon('upload')), h('strong', { text: t('dropTitle') }), h('small', { text: t('dropHint').replace('{size}', sizeText()) }));
   return h('section', { class: 'card new' }, cardHead(t('dockNew')), drop, file,
-    h('form', { class: 'paste', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const form = ev.currentTarget, url = readLink(link, () => file.click(), () => form.requestSubmit()); if (url) start({ link: url }); } },
+    h('form', { class: 'paste', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); const url = readLink(link, () => file.click()); if (url) start({ link: url }); } },
       icon('link'), link, h('button', { class: 'btn sm', type: 'submit', text: t('pasteGo') })), platformWarning(link, () => file.click()));
 }
 
@@ -1456,7 +1455,7 @@ async function renderProject(id) {
     // A file that already went up (only the start failed) is not asked for again.
     const there = mode === 'file' && (fileInput.files[0] ? fileInput.files[0] === sentFile : source?.provider === 'upload');
     if (mode === 'file' && !fileInput.files[0] && !there) { toast(t('txNeedSource'), true); return; }
-    if (mode === 'link' && !readLink(urlInput, () => { setMode('file'); fileInput.click(); }, () => saveAndStart.click())) return;
+    if (mode === 'link' && !readLink(urlInput, () => { setMode('file'); fileInput.click(); })) return;
     if (!numbersOk(minD, maxD, count)) return;
     if (!rights.checked) return askRights(rights);
     saveAndStart.disabled = true;
@@ -1785,7 +1784,7 @@ async function renderMontage() {
   const start = async (ev) => {
     ev.preventDefault();
     let url = null;
-    if (!picked && !(url = readLink(link, () => file.click(), () => link.form.requestSubmit()))) return;
+    if (!picked && !(url = readLink(link, () => file.click()))) return;
     if (!rights.checked) return askRights(rights);
     const max = state.user?.limits?.maxUploadMb;
     if (picked && max && picked.size > max * 1048576) return toast(errorText('FILE_TOO_LARGE'), true);
