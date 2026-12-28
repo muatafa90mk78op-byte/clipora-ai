@@ -97,7 +97,7 @@ export const LANDING_TEXTS: Record<string, readonly [string, string, string, str
   cnFile: ['اختر ملف من جهازك', 'Choose a file from your device', 'Elige un archivo de tu dispositivo', 'Choisir un fichier sur votre appareil', 'Datei von deinem Gerät wählen', 'Cihazından dosya seç'],
   cnPrev: ['السابق', 'Previous', 'Anterior', 'Précédent', 'Zurück', 'Önceki'],
   cnNext: ['التالي', 'Next', 'Siguiente', 'Suivant', 'Weiter', 'Sonraki'],
-  afYtOpen: ['افتح هالفيديو بصفحة قناتك', 'Open this video in your channel', 'Abre este vídeo en tu canal', 'Ouvrir cette vidéo dans votre chaîne', 'Dieses Video in deinem Kanal öffnen', 'Bu videoyu kanalında aç'],
+  afYtOpen: ['هالفيديو بصفحة قناتك', 'this video in your channel', 'este vídeo en tu canal', 'cette vidéo dans votre chaîne', 'dieses Video in deinem Kanal', 'bu videonun kanalındaki sayfası'],
   afYt2v: ['اضغط النقط الثلاث فوق، واختار «تنزيل».', 'Press the three dots at the top and choose Download.', 'Pulsa los tres puntos de arriba y elige Descargar.', 'Appuyez sur les trois points en haut, puis Télécharger.', 'Tippe oben auf die drei Punkte und wähle „Herunterladen“.', 'Üstteki üç noktaya basıp İndir’i seç.'],
   skin_cine: ['أسود سينمائي', 'Cinema black', 'Negro cine', 'Noir cinéma', 'Kino-Schwarz', 'Sinema siyahı'],
   skin_pro: ['أزرق احترافي', 'Professional blue', 'Azul profesional', 'Bleu professionnel', 'Profi-Blau', 'Profesyonel mavi'],
