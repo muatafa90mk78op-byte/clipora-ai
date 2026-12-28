@@ -21,7 +21,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - If a request breaks one of these rules, say so first; never carry it out silently. Tie each task to a goal and state its expected effect honestly, with no promised numbers.
 - **No new features before real users try the site.** What leads to them comes first: a demo without signing in, prices visible, safe uploads.
 - Short questions before code, a plan of stages ordered by effect, one testable stage at a time. After each stage review the code as an attacker would and report what was checked, found and fixed.
-- No purple or shades of it, with one exception the owner asked for by name on December 28, 2026: the optional violet theme. It is never the default. Fonts under an open license (OFL).
+- No purple or shades of it. Fonts under an open license (OFL).
 - Uploads: a box that reacts, a bar with the real percentage and time left, a clear message at each stage, a button that stops it, and one next step when it fails. Transitions take 200-350 ms.
 - Prices and limits show on the first page; nothing surprising at the last step.
 - Clean content only: no music, nothing indecent, no exaggeration or misleading titles, sourced religious texts only, no depiction of the Prophet. Nothing is published without the owner's approval. No bought or staged engagement.
@@ -36,12 +36,10 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - **Playwright MCP**: browser checks. **Figma MCP**: build a frame exactly from its variables, fonts, colors and spacing.
 
 ## Design system (every page and change)
-- **Four colour themes, light or dark** (December 28, 2026, the owner's own list of colours): `pro` (navy and blue, the default), `violet`, `green`, `orange`, on `html[data-skin]` with `data-fam="new"` and `data-theme`. Each theme gives seven values at the end of `skins.css` (`--kink`, `--kac`, `--k2` ...) and every token is worked out from them. Font: IBM Plex Sans Arabic (OFL, self-hosted). The round colour button in the bar opens them; the choice is kept in `clipora.skin` and `clipora.mode`. Green buttons are a step darker and orange buttons carry dark words, so both stay readable.
-- **The six earlier designs stay**, folded under "more looks" in the same panel. **Six designs, one page structure** (December 26, 2026; the owner collected the references and said "build them all, and changing the color changes the whole look"): `black` (the default until December 28; on December 27 it replaced `green` at the owner's request, recoloured the same day: 60% black #0b0b0d, 30% warm white #f4f2ee for whole bands, the lead card and big headlines, 10% red for main buttons and the moving line only: #f0242f on shapes, #e71f2a under white button words so they stay readable; flat tones, no gradients), `blue`, `beige`, `wine`, `glass`, `night`. The visitor changes it with the palette button in the bar or in Settings; `theme.js` puts it on `html[data-skin]` before the first paint and remembers it (`clipora.skin`). Every page must work in all six.
-- `apps/web/public/skins.css` holds the look: tokens per design at the top (`--tx` text, `--mut`, `--card`, `--jewel` the strong panel, `--ac` main button, `--act` accent text, `--sel` chosen item, `--rtx`/`--rmut` text straight on the room), then materials, then pages. It is outside any cascade layer, `styles.css` sits in `@layer base`, so skins.css always wins: never add `!important` there. New parts read tokens, never a fixed color. Each design also has its own order of cards (`--areas` for the home page) and its own gauge (ring, bars or dial).
-- Text never sits on a room photo directly: burgundy and glass put a pane behind it. Room photos: Pexels 41280265 (glass), Unsplash 1615529182904-14819c35db37 (burgundy), both free licences.
+- **One look only: black** (the owner's decision, December 28, 2026: "one design, one colour, black"). No theme button, no light mode, no other colours; do not add any back unless the owner asks. `html` carries fixed attributes (`data-skin="cine" data-fam="new" data-theme="dark"`) in `index.html`; the rules in `skins.css` keep them for their weight. The articles (`publicPages.ts`) and `privacy.html` carry the same black, white and yellow. Font: IBM Plex Sans Arabic (OFL, self-hosted).
+- `apps/web/public/skins.css` holds the look: tokens at the top (`--tx` text, `--mut`, `--card`, `--jewel` the strong panel, `--ac` main button, `--act` accent text, `--sel` chosen item, `--rtx`/`--rmut` text straight on the room), then materials, then pages. It is outside any cascade layer, `styles.css` sits in `@layer base`, so skins.css always wins: never add `!important` there. New parts read tokens, never a fixed color.
 - The **glass-studio** skill (`.claude/skills/glass-studio`) still helps with layout and spacing, but not with this site's colors.
-- Arabic RTL first. Headings in Alexandria, body in Readex (both self-hosted, OFL; Amiri for the verse, the headings of the beige design and as a caption choice;
+- Arabic RTL first. Readex stays only as a fallback (self-hosted, OFL; Amiri for the verse and as a caption choice;
   Google Fonts only for standalone pages). A clear type scale: display, section title, body. No letter-spacing and no monospace on Arabic.
 - Spacing on an 8px grid; large, consistent gaps between sections; clear margins from the screen edges.
 - Use the brand colors only: one accent for the important action, everything else quiet. No purple gradients, no identical card rows,
@@ -89,18 +87,17 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - New texts go in all six languages; `tests/locales.test.ts` fails on anything left in English. The Spanish, French, German and Turkish batch is `packages/i18n/moreLocales.ts` (merged last).
 - The credit is the first and largest line of the footer; running text keeps a line height near 1.95.
 
-## Cinema black (the default look)
-- Asked for by the owner on December 28, 2026 after seeing Opus Clip: black page, centred words, the upload box right under them, one large scene. Theme key `cine`, always dark; the first screen is `cineStage` (`.cn-*`), and every other theme keeps `heroStage`. Mood and order only come from that site: our own pictures, words and code.
+## Cinema black (the only look)
+- Asked for by the owner on December 28, 2026 after seeing Opus Clip: black page, centred words, the upload box right under them, one large scene. The first screen is `firstScreen` (`.cn-*`). Mood and order only come from that site: our own pictures, words and code.
 - One white main button and one yellow (`--k2`), taken from the handles of a cut clip: the headline phrase, the picked pieces on the strip, the scores. No third colour; the colour on the page comes from the picture itself.
-- Second pass, same day: the owner asked for the whole page to follow that site's order. In `cine` only: first screen, facts, two products, how it works (`.cn-flow`), the example, features, prices, questions, ending; the other themes keep their order. The upload box is one field for a link or a file (`oneField`): empty, its button opens the file picker.
+- Second pass, same day: the owner asked for the whole page to follow that site's order. First screen, facts, two products, how it works (`.cn-flow`), the example, features, prices, questions, ending. The upload box is one field for a link or a file (`oneField`): empty, its button opens the file picker.
 - No usual marks of a generated page here: no icon tiles over headings, no number strip, no tilted or bordered pictures, no sparkles or badges.
 - Its three buttons change `data-show` on one scene (clips, captions, sizes). The scene always says "example".
 
 ## The first screen
-- `heroStage`, `turnStage` and `aboutStrip` in `app.js`, "The coloured first screen" in `skins.css`: a phone built from eleven CSS slices that turns to the pointer, coloured wires, two example cards, then the dark strip with the words that light up. The owner picked it on December 28, 2026.
-- Every size is in `--u`, not rem, so the screen scales as one drawing; under 1180px it becomes one column and `placeUpload` moves the upload box right under the headline (the blue hero button hides there, the box has its own).
-- The numbers in the dark strip are limits that hold today (5 hours, 40 languages, sizes from `ASPECTS`). The cards say "example". Never put customer counts or results there.
-- `featureCards` draws five features with the sample talk; features with no drawing sit in `FEATURES`. `uploadDock` is the bar that leads back to the upload box on wide screens. Ideas came from looking at other clipping sites; never copy their logos, pictures, words or code.
+
+- Examples say "example". Never put customer counts or results on the page.
+- `featureCards` draws three features with the sample talk; features with no drawing sit in `FEATURES`. `uploadDock` is the bar that leads back to the upload box on wide screens. Ideas came from looking at other clipping sites; never copy their logos, pictures, words or code.
 - It moves with transforms only, rests when it is off screen, and stands still under reduced motion.
 
 ## Links from YouTube, Instagram and Facebook
@@ -129,8 +126,8 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 Asked for by the owner: a visitor understands within five seconds that a video can be uploaded right now. The page is `renderLanding` (`.lx-*`, `.ub-*`, `.dm-*`, `.tl-*` in skins.css), its words are in `packages/i18n/landingLocales.ts` (one line per text, six languages).
 - Order: the name, headline and two buttons beside an example (`heroShow`: episode, cut, three reels), a real upload box under both (`uploadBox`: file, drop or link, already in place on `#/try`; on phones it comes before the example), four facts, the working screen on an example talk (`sampleTalk`: strip, clips, words, reel), the two products with a button each, nine features, four joined steps with the explainer, prices, questions, one ending.
 - Everything stated is true today and every button does something: the example's export button says it is an example and leads to the upload box. Deletion time and limits come from `/api/try`, prices and hours from `/api/auth/config`. There is no yearly price.
-- Menu (`renderNav`, `openMenu`): four links, sign in, language, design, "try it free"; up to 1100px they fold into one sheet.
-- No gradient text, no middle dots. The professional plan stands out by colour; never write "most chosen" or anything else that is not a fact. All four themes in light and dark, and the six earlier designs, have to work: check wine and glass (photo behind the words) and blue (light cards on a dark page).
+- Menu (`renderNav`, `openMenu`): four links, sign in, language, "try it free"; up to 1100px they fold into one sheet.
+- No gradient text, no middle dots. The professional plan stands out by colour; never write "most chosen" or anything else that is not a fact.
 - No people in the site's pictures (the owner asked for the man's photo to go, December 28, 2026). Pictures in `media/talk/` are Unsplash photos 1590602847861-f357a9332bbc (r1), 1615458318132-1f151a3d18f4 (r2, wide, thumb) and 1478737270239-2f02b77fc618 (r3), free licence; always labelled as an example. Touch targets 44px, fields 16px.
 - `PLAN_LINES` is the one list of what each plan holds, for this page and `#/plans`. A project's reels can be narrowed by score and length (`state.reelView`).
 

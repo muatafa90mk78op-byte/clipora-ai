@@ -367,7 +367,6 @@ function applyLocale() {
   const other = document.querySelector('[data-other-lang]');
   other.href = ar ? '/en' : '/'; other.textContent = ar ? 'English' : 'العربية'; other.lang = other.hreflang = ar ? 'en' : 'ar';
   document.getElementById('locale-select').setAttribute('aria-label', t('interfaceLanguage'));
-  skinPicker();
 }
 
 function statusBadge(status) {
@@ -512,39 +511,6 @@ const DEVELOPER = { name: 'مصطفى محمد فارس أبو معمر', email:
 
 // The server loads this file as app.js?v=<hash of the site files>; reuse it so a rebuilt video reaches visitors at once.
 const ASSET_V = new URL(import.meta.url).search;
-
-// Four colour themes, light or dark, and the six earlier designs (each a whole look: room, materials, layout). skins.css holds them all.
-const THEMES = ['cine', 'pro', 'violet', 'green', 'orange'];
-const SKINS = ['black', 'blue', 'beige', 'wine', 'glass', 'night'];
-const currentSkin = () => document.documentElement.dataset.skin;
-const isDark = () => document.documentElement.dataset.theme === 'dark';
-function setSkin(key, dark = localStorage.getItem('clipora.mode') === 'dark') {
-  const fresh = THEMES.includes(key), root = document.documentElement, cine = key === 'cine', otherStage = cine !== (currentSkin() === 'cine');
-  if (!fresh && !SKINS.includes(key)) return;
-  root.toggleAttribute('data-fam', fresh); if (fresh) root.dataset.fam = 'new';
-  Object.assign(root.dataset, { skin: key, theme: cine || (fresh ? dark : key === 'night' || key === 'black') ? 'dark' : 'light' });
-  localStorage.setItem('clipora.skin', key);
-  if (fresh && !cine) localStorage.setItem('clipora.mode', dark ? 'dark' : 'light');
-  document.querySelectorAll('[data-pick-skin]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pickSkin === key)));
-  document.querySelectorAll('.dark-switch').forEach((b) => b.setAttribute('aria-checked', String(cine || (fresh && dark))));
-  tintBrowser();
-  if (otherStage && document.querySelector('.lx')) renderLanding().catch(() => {}); // cinema black has its own first screen
-}
-/** The browser's own bar takes the color of the room. */
-const tintBrowser = () => { document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg0').trim(); };
-const pickButtons = (keys) => keys.map((key) => h('button', { type: 'button', 'data-pick-skin': key, 'aria-pressed': String(key === currentSkin()), onclick: () => setSkin(key) },
-  h('span', { class: `sw sw-${key}`, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('span', { text: t(`skin_${key}`) })));
-const skinChoices = () => h('div', { class: 'looks' }, h('div', { class: 'skins colours' }, pickButtons(THEMES)),
-  h('button', { class: 'dark-switch', type: 'button', role: 'switch', 'aria-checked': String(isDark() && THEMES.includes(currentSkin())), onclick: (ev) => setSkin(THEMES.includes(currentSkin()) && currentSkin() !== 'cine' ? currentSkin() : 'pro', ev.currentTarget.getAttribute('aria-checked') !== 'true') }, h('span', { text: t('skinDark') }), h('i', { 'aria-hidden': 'true' })),
-  h('details', { class: 'looks-old', open: SKINS.includes(currentSkin()) }, h('summary', { text: t('skinOld') }), h('div', { class: 'skins' }, pickButtons(SKINS))));
-/** The palette button in the top bar opens the colours. */
-function skinPicker(open = false) {
-  const btn = document.getElementById('skin-btn'), box = document.getElementById('skin-picker');
-  btn.title = t('skinLabel'); btn.setAttribute('aria-label', t('skinLabel')); btn.setAttribute('aria-expanded', String(open));
-  box.hidden = !open; box.setAttribute('aria-label', t('skinLabel'));
-  box.replaceChildren(...(open ? [h('h2', { text: t('skinLabel') }), skinChoices()] : []));
-  if (open) box.querySelector('[aria-pressed=true]')?.focus();
-}
 
 /** The explainer: plays silently by itself once it scrolls into view (unless the visitor prefers less motion). */
 function explainerVideo() {
@@ -744,45 +710,7 @@ function sampleTalk() {
 const montageShot = () => h('div', { class: 'ms', 'aria-hidden': 'true' }, h('img', { src: `/media/talk/r1.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' }),
   h('span', { class: 'ms-sign a' }, icon('bulb'), h('b', { text: t('moSign1') })), h('span', { class: 'ms-sign b' }, icon('check'), h('b', { text: t('moSign2') })), litCaption(t('moSay')));
 
-/** The first screen: a phone that turns to the pointer, over coloured wires, with two example cards. Sizes are in --u (skins.css, "The coloured first screen"). */
-const SX_WIRES = ['M-900 262H124a16 16 0 0 1 16 16V428a16 16 0 0 0 16 16H296', 'M-900 500H70a16 16 0 0 0 16-16V468a16 16 0 0 1 16-16H1136', 'M-900 556H98a16 16 0 0 0 16-16V526a16 16 0 0 1 16-16H1284a16 16 0 0 1 16 16V548a16 16 0 0 0 16 16H2332', 'M2332 262H1306a16 16 0 0 0-16 16V428a16 16 0 0 1-16 16H1136',
-  'M-900 318H264a16 16 0 0 1 16 16V2400', 'M-900 618H120', 'M140 606V572a16 16 0 0 1 16-16H1264a16 16 0 0 1 16 16V606a16 16 0 0 0 16 16H2332', 'M2332 318H1168a16 16 0 0 0-16 16V2400', 'M1340 452V484a16 16 0 0 0 16 16H2332']; // the first four carry a moving light
-const SX_CHIPS = [[-64, 30.5, 2.7, 2.7, 'red', 2], [-61.4, 43.2, 2.2, 4.2, 'green tall', 3], [-34.2, 44.1, 5.2, 2.3, 'main', 4], [29, 44.1, 4.6, 2.3, 'yellow', 3], [57, 44.1, 5.6, 2.3, 'red', 4], [-62.5, 60.6, 5.2, 2.5, 'yellow', 4], [60.4, 30.5, 2.7, 2.7, 'main round', 2], [57.4, 60.6, 3.2, 3.2, 'green', 3]];
-const SX_PARTS = [[10, 42, 'yellow'], [42, 35, 'mint'], [75, 51, 'cyan']]; // where each piece sits on the strip, its seconds, its colour
-const wordMask = (text, from) => text.split(' ').flatMap((w, i) => [i ? ' ' : '', h('span', { class: 'sx-w', style: `--i:${from + i}` }, h('span', { text: w }))]);
-
-function heroStage(before, mark) {
-  const deep = (depth, cls, ...inside) => h('div', { class: cls, 'data-depth': depth }, inside.flat());
-  const wires = draw(`<svg viewBox="0 0 1432 860">${SX_WIRES.map((d) => `<path d="${d}"/>`).join('')}${SX_WIRES.slice(0, 4).map((d, i) => `<path class="sx-pulse p${i}" pathLength="1000" d="${d}"/>`).join('')}</svg>`);
-  const [info, more] = t('sxInfo').split('|');
-  const card = (cls, title, ...inside) => h('div', { class: 'sx-slot' }, h('article', { class: `sx-card ${cls}` }, h('span', { class: 'sx-glare' }), h('header', {}, h('h2', { text: title }), h('small', { text: t('sxEx') })), inside));
-  const cap = t('lpCap').split(' ');
-  const el = h('section', { class: 'sx' },
-    deep(-.35, 'sx-layer sx-wires', wires),
-    deep(.7, 'sx-layer', SX_CHIPS.map(([x, y, w, tall, cls, dots]) => h('span', { class: `sx-chip ${cls}`, style: `--x:${x};--y:${y};--w:${w};--h:${tall}` }, Array.from({ length: dots }, () => h('i'))))),
-    h('div', { class: 'sx-node', 'aria-hidden': 'true' }, document.querySelector('.brand .logo').cloneNode(true)),
-    deep(.25, 'sx-head',
-      state.trial?.open ? h('p', { class: 'sx-free' }, h('b', { text: t('sxFree') }), h('span', { text: t('sxFreeSub') })) : null,
-      h('h1', { 'aria-label': `${before} ${mark}` }, h('span', { 'aria-hidden': 'true' }, wordMask(before, 0)), h('span', { 'aria-hidden': 'true' }, wordMask(mark, before.split(' ').length))),
-      h('p', { class: 'sx-lead', text: t('landingLead') }),
-      h('div', { class: 'sx-go' }, h('button', { class: 'btn lg', type: 'button', onclick: toUpload, text: t('ubGo') }), h('button', { class: 'btn lg secondary', type: 'button', onclick: () => glide('watch'), text: t('endHow') }))),
-    h('div', { class: 'sx-phone', role: 'img', 'aria-label': t('sxPhone') }, Array.from({ length: 11 }, (_, i) => h('i', { class: 'sx-slice', style: `--z:${(i * .28 - 1.4).toFixed(2)}` })),
-      h('div', { class: 'sx-screen' }, h('img', { src: `/media/talk/r1.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, fetchpriority: 'high' }), h('span', { class: 'sx-shine' })), h('i', { class: 'sx-isle' }),
-      h('p', { class: 'sx-cap', style: `--n:${cap.length}` }, cap.flatMap((w, i) => [i ? ' ' : '', h('span', { style: `--i:${i}`, text: w })])),
-      h('b', { class: 'sx-tag ready', text: t('hvReady') }), h('b', { class: 'sx-tag best', text: t('hvBest') })),
-    deep(.45, 'sx-info', h('h2', { text: t('sxWhat') }), h('p', {}, info, h('span', { text: more }))),
-    h('div', { class: 'sx-cards' },
-      card('long', t('dmFile'), h('div', { class: 'sx-sum ltr', text: fmtTime(TALK_SECONDS) }),
-        h('div', { class: 'sx-film', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, SX_PARTS.map(([at, , c]) => h('i', { class: c, style: `--at:${at}%` }))),
-        h('ul', {}, SX_PARTS.map(([, sec, c], i) => h('li', {}, h('i', { class: c }), h('span', { text: t('sxReel').replace('{n}', i + 1) }), h('b', { class: 'ltr', text: fmtTime(sec) }))))),
-      card('score', t('sxScore'), h('div', { class: 'sx-low' },
-        draw(`<svg class="sx-ring" viewBox="0 0 100 100" role="img" aria-label="${EXAMPLE_SCORES[0]}/100"><circle cx="50" cy="50" r="43"/><circle class="on" cx="50" cy="50" r="43" pathLength="100"/><text x="50" y="61">${EXAMPLE_SCORES[0]}</text></svg>`),
-        h('ul', {}, [['hook', 94, 'red'], ['completeness', 90, 'main'], ['clarity', 93, 'green']].map(([k, v, c]) => h('li', {}, h('span', { text: t(`bd_${k}`) }), h('i', {}, h('i', { class: c, style: `width:${v}%` })))))))));
-  if (!CALM.matches) turnStage(el);
-  return el;
-}
-
-/** Cinema black's upload box: one field. With a link in it the button starts; empty, the button opens the file picker. */
+/** The first screen's upload box: one field. With a link in it the button starts; empty, the button opens the file picker. */
 function oneField() {
   if (state.trial?.projectId || !state.trial?.open) return uploadBox();
   const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
@@ -805,9 +733,9 @@ function oneField() {
   return el;
 }
 
-/** The first screen of cinema black: the words, the upload box, and one long episode turning into reels. The three buttons show three things about the same reels. */
+/** The first screen: the words, the upload box, and one long episode turning into reels. The three buttons show three things about the same reels. */
 const CINE_SHOWS = [['clips', 'dmClips', 'scissors'], ['words', 'ft3', 'text'], ['sizes', 'ft5', 'expand']];
-function cineStage(before, mark) {
+function firstScreen(before, mark) {
   const pic = (file, w, tall, more = {}) => h('img', { src: `/media/talk/${file}.jpg${ASSET_V}`, alt: '', width: w, height: tall, ...more });
   const reel = (n, i) => h('span', { class: `cn-reel n${i}` }, pic(`r${n}`, 600, 1067), i < 3 ? h('b', { class: 'cn-score', text: String(EXAMPLE_SCORES[i]) }) : null, h('b', { class: 'cn-size ltr', text: ASPECTS[i] }), litCaption(t('lpCap')));
   const scene = h('div', { class: 'cn-scene', role: 'img', 'aria-label': t('sxPhone'), 'data-show': 'clips' },
@@ -832,98 +760,21 @@ function cineStage(before, mark) {
     h('div', { class: 'cn-show' }, side(1, 'before'), scene, side(3, 'after'), arrow('prev', -1, 'cnPrev'), arrow('next', 1, 'cnNext')), h('div', { class: 'cn-tabs' }, tabs));
 }
 
-/** In one column the upload box comes right under the headline; on a wide screen it stands below the whole drawing. */
-const ONE_COLUMN = matchMedia('(max-width: 1179px)');
-function placeUpload(stage, below) {
-  const box = below.querySelector('.ub'), head = stage.querySelector('.sx-head'), go = stage.querySelector('.sx-go'), phone = stage.querySelector('.sx-phone');
-  const place = () => {
-    if (ONE_COLUMN.matches && box.parentNode !== stage) head.after(box, go);
-    if (!ONE_COLUMN.matches && box.parentNode === stage) { below.prepend(box); head.append(go); }
-    stage.style.perspectiveOrigin = ONE_COLUMN.matches ? `50% ${phone.offsetTop + phone.offsetHeight / 2}px` : '';
-  };
-  place();
-  new ResizeObserver(() => requestAnimationFrame(place)).observe(stage);
-  return [stage, below];
-}
-
-/** Moves the first screen with the pointer. With no pointer (or a still one) it drifts slowly by itself; off screen it rests. */
-function turnStage(el) {
-  const $ = (q) => el.querySelector(q), px = (n) => n.toFixed(4), u = (n) => `calc(var(--u) * ${n.toFixed(4)})`;
-  const layers = [...el.querySelectorAll('[data-depth]')].map((node) => [node, Number(node.dataset.depth)]);
-  const [node, phone, photo, shine] = ['.sx-node', '.sx-phone', '.sx-screen img', '.sx-shine'].map($);
-  const cards = [...el.querySelectorAll('.sx-slot')].map((slot) => ({ slot, card: slot.firstElementChild, glare: slot.querySelector('.sx-glare') }));
-  const raw = { x: .5, y: .5 }, soft = { x: .5, y: .5 }, gone = new AbortController();
-  let moved = -Infinity, seen = false, frame = 0, before = 0;
-  const listen = (target, types, fn) => types.forEach((type) => target.addEventListener(type, fn, { passive: true, signal: gone.signal }));
-  const measure = () => cards.forEach((c) => { const r = c.slot.getBoundingClientRect(); Object.assign(c, { x: r.left + r.width / 2, y: r.top + scrollY + r.height / 2, w: r.width, h: r.height }); });
-  const leave = () => { moved = -Infinity; };
-  const step = (now) => {
-    if (!el.isConnected) return gone.abort();
-    if (!seen) return;
-    frame = requestAnimationFrame(step);
-    const dt = Math.min((now - before) / 1000, .1), idle = now - moved > 4000, s = now / 1000; before = now;
-    const goal = idle ? { x: .5 + .34 * Math.sin(s * .7), y: .5 + .2 * Math.sin(s * .45) } : raw, follow = 1 - Math.exp(-dt * (idle ? 2.2 : 7));
-    soft.x += (goal.x - soft.x) * follow; soft.y += (goal.y - soft.y) * follow;
-    const ox = soft.x - .5, oy = soft.y - .5, mx = soft.x * innerWidth, my = soft.y * innerHeight;
-    for (const [part, depth] of layers) part.style.transform = `translate3d(${u(-ox * depth * 1.6)}, ${u(-oy * depth * 1.2)}, 0)`;
-    node.style.transform = `translate3d(${u(-ox * 3)}, ${u(-oy * 2.3)}, ${u(2)}) rotateY(${px(ox * 34)}deg) rotateX(${px(-oy * 30)}deg)`;
-    phone.style.transform = `translate3d(${u(ox * 1.6)}, ${u(oy * .8)}, 0) rotateX(${px(-oy * 14)}deg) rotateY(${px(ox * 68)}deg) rotateZ(${px(ox * 2.2)}deg)`;
-    photo.style.transform = `translateX(${px(-ox * 9)}%)`; shine.style.transform = `translateX(${px(ox * 90)}%)`;
-    for (const c of cards) {
-      const dx = (mx - c.x) / innerWidth, dy = (my - c.y + scrollY) / innerHeight, cut = (v) => Math.max(-18, Math.min(18, v));
-      c.card.style.transform = `perspective(${u(90)}) translate3d(${u(ox * 1.2)}, ${u(oy * 1.2)}, 0) rotateX(${px(cut(-dy * 18))}deg) rotateY(${px(cut(dx * 22))}deg)`;
-      c.glare.style.transform = `translate(${px(mx - c.x + c.w / 2)}px, ${px(my - c.y + scrollY + c.h / 2)}px)`;
-    }
-  };
-  listen(window, ['pointermove', 'pointerdown'], (e) => { raw.x = e.clientX / innerWidth; raw.y = e.clientY / innerHeight; moved = performance.now(); });
-  listen(window, ['pointerup', 'pointercancel'], (e) => { if (e.pointerType !== 'mouse') leave(); });
-  listen(window, ['blur'], leave); listen(document.documentElement, ['pointerleave'], leave); listen(window, ['resize'], measure);
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; cancelAnimationFrame(frame); if (seen) { measure(); before = performance.now(); frame = requestAnimationFrame(step); } }).observe(el);
-}
-
-/** The dark strip: what the site does, lit word by word as it is read, and three numbers that are true today. */
-function aboutStrip() {
-  const [name, rest] = t('sxSay').split('|');
-  const words = [name, ...rest.split(' ')].map((text) => h('span', { class: 'sx-t', text }));
-  const tiles = h('span', { class: 'sx-tiles', 'aria-hidden': 'true' }, [1, 2, 3].map((n) => h('i', { style: `background-image:url(/media/talk/r${n}.jpg${ASSET_V})` })));
-  const say = h('p', { class: 'sx-say' }, words[0], ' ', tiles, words.slice(1).flatMap((w) => [' ', w]));
-  const nums = [[5, 'sxHours'], [40, 'sxLangs'], [ASPECTS.length, 'sxSizes']].map(([n, k]) => [n, h('dd', { text: String(n) }), k]);
-  const stats = h('dl', { class: 'sx-stats' }, nums.map(([, dd, k]) => h('div', {}, h('dt', { text: t(k) }), dd)));
-  const el = h('section', { class: 'sx-about' }, h('h2', { class: 'sx-badge', text: t('sxAbout') }), say, stats, h('div', { class: 'sx-band', 'aria-hidden': 'true' }));
-  if (CALM.matches) { words.forEach((w) => w.classList.add('on')); return el; }
-  let asked = false;
-  const light = () => { asked = false; const k = (innerHeight * .95 - say.getBoundingClientRect().top) / (innerHeight * .75); words.forEach((w, i) => w.classList.toggle('on', i < k * words.length)); };
-  const onScroll = () => { if (!el.isConnected) return removeEventListener('scroll', onScroll); if (!asked) { asked = true; requestAnimationFrame(light); } };
-  addEventListener('scroll', onScroll, { passive: true }); requestAnimationFrame(light);
-  const once = new IntersectionObserver(([e]) => {
-    if (!e.isIntersecting) return;
-    once.disconnect();
-    const from = performance.now();
-    const count = (now) => { const k = Math.min(1, Math.max(0, (now - from) / 1400)); nums.forEach(([n, dd]) => { dd.textContent = String(Math.round(n * (1 - (1 - k) ** 3))); }); if (k < 1) requestAnimationFrame(count); };
-    requestAnimationFrame(count);
-  }, { threshold: .4 });
-  once.observe(stats);
-  return el;
-}
-
-/** Features that need no drawing; the other five each show what they do (featureCards). */
-const FEATURES = [['clock', 1], ['bulb', 7], ['link', 8], ['download', 9]];
+/** Features told in words; the first two and the languages are drawn (featureCards). */
+const FEATURES = [['clock', 1], ['chart', 2], ['bulb', 7], ['link', 8], ['download', 9]];
 const SAME_LINE = [['ar', 'لا تستنى الكاميرا الغالية'], ['en', 'Don’t wait for the camera'], ['es', 'No esperes a la cámara cara'], ['de', 'Warte nicht auf die Kamera'], ['tr', 'Pahalı kamerayı bekleme']];
 /** Words as bar heights; 0 is a silence. */
 const TALK_BARS = [5, 8, 6, 9, 4, 0, 0, 7, 9, 5, 8, 0, 0, 0, 6, 8, 5, 9, 7, 0, 0, 8, 6, 9, 5];
 
-/** Five features, each drawn with the sample talk itself. Examples, so nothing here is a customer's result. */
-function featureCards(only) {
+/** Three features, each drawn with the sample talk itself. Examples, so nothing here is a customer's result. */
+function featureCards() {
   const pic = (file, cls = '') => h('img', { class: cls, src: `/media/talk/${file}.jpg${ASSET_V}`, alt: '', loading: 'lazy', decoding: 'async' });
-  const card = (cls, n, art) => h('li', { class: `fx-card ${cls}` }, h('div', { class: 'fx-art', 'aria-hidden': 'true' }, art), h('div', { class: 'fx-say' }, h('h3', { text: t(`ft${n}`) }), n === 5 ? h('p', { class: 'ltr', text: ASPECTS.join('  ') }) : h('p', { text: t(`ft${n}b`) })));
+  const card = (cls, n, art) => h('li', { class: `fx-card ${cls}` }, h('div', { class: 'fx-art', 'aria-hidden': 'true' }, art), h('div', { class: 'fx-say' }, h('h3', { text: t(`ft${n}`) }), h('p', { text: t(`ft${n}b`) })));
   const bars = (list) => h('span', { class: 'fx-bars' }, list.map((v) => h('i', v ? { style: `height:${v * 10}%` } : { class: 'gap' })));
-  const all = [
+  return h('ul', { class: 'fx' }, [
     card('words', 3, [pic('r2'), litCaption(t('lpCap'))]),
-    card('sizes', 5, ASPECTS.map((a, i) => h('span', { style: `aspect-ratio:${a.replace(':', '/')}` }, pic(['r1', 'wide-m', 'r3', 'r2'][i]), h('b', { class: 'ltr', text: a })))),
-    card('score', 2, EXAMPLE_SCORES.map((v, i) => h('span', {}, pic(`r${i + 1}`), h('i', {}, h('i', { style: `width:${v}%` })), h('b', { text: String(v) })))),
     card('gaps', 6, [h('small', { text: t('fxNow') }), bars(TALK_BARS), h('small', { text: t('fxCut') }), bars(TALK_BARS.filter(Boolean))]),
-    card('langs', 4, SAME_LINE.map(([code, line]) => h('span', { lang: code, dir: code === 'ar' ? 'rtl' : 'ltr' }, h('b', { text: code.toUpperCase() }), line)))];
-  return h('ul', { class: 'fx' }, only ? all.filter((c) => only.some((k) => c.classList.contains(k))) : all);
+    card('langs', 4, SAME_LINE.map(([code, line]) => h('span', { lang: code, dir: code === 'ar' ? 'rtl' : 'ltr' }, h('b', { text: code.toUpperCase() }), line)))]);
 }
 
 /** A way back to the upload box, shown once it has scrolled away and until the closing section says the same thing. */
@@ -945,7 +796,6 @@ async function renderLanding() {
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
   
   const trust = h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) }))));
-  const cine = currentSkin() === 'cine';
   const demo = h('section', { class: 'lx-in', id: 'demo' }, lxHead('text', t('lpTalkTitle'), t('lpTalkSub')), sampleTalk(),
       h('div', { class: 'lx-by' }, h('h3', { text: t('dmBy') }), h('dl', {}, ['hook', 'completeness', 'clarity', 'standalone'].map((k, i) => h('div', {}, h('dt', { text: t(`bd_${k}`) }), h('dd', { text: t(`cr${i + 1}`) }))))));
   const products = h('section', { class: 'lx-in', id: 'montage' }, lxHead('scissors', t('twTitle'), t('twSub')), h('div', { class: 'lx-two' },
@@ -956,14 +806,13 @@ async function renderLanding() {
       h('article', { class: 'lx-prod' }, montageShot(), h('div', { class: 'lx-pt' }, h('small', { text: t('navMontage') }), h('h3', { text: t('moLand') }), h('p', { text: t('moSub') }),
         h('p', { class: 'lx-pro' }, h('b', { text: t('proName') }), h('span', { text: t('proNeed') })),
         h('a', { class: 'btn lg secondary', href: '#/login', 'aria-label': `${t('twGo')}: ${t('navMontage')}`, text: t('twGo'), onclick: () => goAfter('#/montage') })))));
-  const features = h('section', { class: 'lx-in', id: 'features' }, lxHead('ai', t('ftTitle'), t('ftSub')), featureCards(cine ? ['words', 'gaps', 'langs'] : null), h('ul', { class: 'lx-feats' }, (cine ? [['clock', 1], ['chart', 2], ['bulb', 7], ['link', 8], ['download', 9]] : FEATURES).map(([ic, n]) =>
+  const features = h('section', { class: 'lx-in', id: 'features' }, lxHead('ai', t('ftTitle'), t('ftSub')), featureCards(), h('ul', { class: 'lx-feats' }, FEATURES.map(([ic, n]) =>
       h('li', {}, icon(ic), h('div', {}, h('h3', { text: t(`ft${n}`) }), h('p', { text: t(`ft${n}b`) }))))));
   const steps = h('ol', { class: 'lx-steps' }, [1, 2, 3, 4].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true' }, icon(['upload', 'ai', 'check', 'download'][n - 1])), h('h3', { text: t(`st${n}`) }), h('p', { text: t(`st${n}b`) }))));
   const watch = h('div', { id: 'watch' }, explainerVideo());
-  const how = h('section', { class: 'lx-in', id: 'how' }, lxHead('play', t('navHow'), t('howSub')), cine ? h('div', { class: 'cn-flow' }, watch, steps) : [steps, watch]);
+  const how = h('section', { class: 'lx-in', id: 'how' }, lxHead('play', t('navHow'), t('howSub')), h('div', { class: 'cn-flow' }, watch, steps));
   const page = h('div', { class: 'lx' },
-    cine ? [cineStage(before, mark), h('section', { class: 'lx-in lx-top' }, trust), products, how, demo, features]
-      : [...placeUpload(heroStage(before, mark), h('section', { class: 'lx-in lx-top' }, uploadBox(), trust)), aboutStrip(), demo, products, features, how],
+    firstScreen(before, mark), h('section', { class: 'lx-in lx-top' }, trust), products, how, demo, features,
     priceList(),
     h('section', { class: 'lx-in lx-faq', id: 'questions' }, lxHead('info', t('navFaq'), t('faqSub')),
       h('div', {}, ['faq8', 'faq7', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),
@@ -2560,9 +2409,8 @@ function renderSettings() {
             h('span', { class: 'badge completed', style: 'margin-top:6px', text: planName() }))),
         h('button', { class: 'btn ghost', type: 'button', style: 'margin-top:16px', text: t('signOut'), onclick: () => document.getElementById('logout-btn').click() })),
       h('div', { class: 'card' },
-        h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🎨' }), h('h2', { text: t('appearance') }))),
-        h('div', { class: 'field', role: 'group', 'aria-label': t('skinLabel') }, h('span', { text: t('skinLabel') }), skinChoices()),
-        h('label', { class: 'field', style: 'margin-top:14px' }, h('span', { text: t('interfaceLanguage') }), lang),
+        h('div', { class: 'card-title' }, h('div', { class: 'row' }, h('div', { class: 'section-icon', text: '🌐' }), h('h2', { text: t('appearance') }))),
+        h('label', { class: 'field' }, h('span', { text: t('interfaceLanguage') }), lang),
         h('label', { class: 'check', for: 'dhikr-on', style: 'margin-top:16px' },
           h('input', { type: 'checkbox', id: 'dhikr-on', checked: dhikrOn(), onchange: (ev) => localStorage.setItem('clipora.dhikr', ev.target.checked ? 'on' : 'off') }),
           h('span', { text: t('dhikrToggle') }))),
@@ -2911,17 +2759,13 @@ async function init() {
     route();
     if (!document.getElementById('assistant-drawer').hidden) openAssistant();
   });
-  tintBrowser();
   document.getElementById('top-try').addEventListener('click', toUpload);
   document.getElementById('menu-btn').addEventListener('click', () => openMenu(!document.querySelector('.topbar').classList.contains('open')));
-  document.getElementById('skin-btn').addEventListener('click', () => skinPicker(document.getElementById('skin-picker').hidden));
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#skin-picker, #skin-btn') && !document.getElementById('skin-picker').hidden) skinPicker(false);
-    if (!e.target.closest('.topbar, #skin-picker')) openMenu(false);
+    if (!e.target.closest('.topbar')) openMenu(false);
     if (!e.target.closest('#sidebar')) document.getElementById('sidebar').classList.remove('open');
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.topbar.open') && document.getElementById('skin-picker').hidden) { openMenu(false); document.getElementById('menu-btn').focus(); } });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('skin-picker').hidden) { skinPicker(false); document.getElementById('skin-btn').focus(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.topbar.open')) { openMenu(false); document.getElementById('menu-btn').focus(); } });
   document.getElementById('logout-btn').addEventListener('click', async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
     // The next person on this browser starts from nothing: no chat, no pasted link, no page left in memory.
@@ -2940,7 +2784,6 @@ async function init() {
     route().then(() => { if ([document.body, null].includes(document.activeElement)) $app.focus({ preventScroll: true }); });
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('assistant-drawer').hidden && !document.querySelector('dialog[open]')) closeAssistant(); });
-  document.getElementById('skin-picker').addEventListener('focusout', (e) => { if (e.relatedTarget && !e.relatedTarget.closest('#skin-picker, #skin-btn')) skinPicker(false); });
   document.getElementById('assistant-fab').addEventListener('click', () => openAssistant());
   document.getElementById('assistant-top').addEventListener('click', () => (document.getElementById('assistant-drawer').hidden ? openAssistant() : closeAssistant()));
   const topQ = document.getElementById('top-q');

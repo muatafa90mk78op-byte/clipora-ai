@@ -70,7 +70,7 @@ export function systemPrompt(ctx: AssistantContext): string {
     `More about using it:`,
     `- Speech-to-text and AI run on a free tier: when the free hourly limit is reached, processing pauses and continues automatically later, without losing finished parts.`,
     `- YouTube, Instagram and Facebook links do not work here: those sites refuse our server. The ways that work: upload the file, or paste a Google Drive or Dropbox link that anyone with the link can open. Videos of the user's own channel can be downloaded in YouTube Studio.`,
-    `- Settings page: interface language, light/dark theme, and default clip settings for new projects.`,
+    `- Settings page: interface language and default clip settings for new projects.`,
     ``,
     `User: ${ctx.userName}. Current page: ${ctx.page ?? 'unknown'}.`,
     `The user's recent projects (status, progress %, last error):`,

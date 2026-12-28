@@ -75,9 +75,9 @@ attachShot|Adjuntar una captura|Joindre une capture d’écran|Screenshot anhän
 assistantHint|El asistente puede equivocarse. Nunca compartas contraseñas ni datos de tarjetas.|L’assistant peut se tromper. Ne partagez jamais de mot de passe ni de données de carte.|Der Assistent kann sich irren. Gib nie Passwörter oder Kartendaten weiter.|Asistan yanılabilir. Parola ya da kart bilgisi asla paylaşma.
 assistantPageSub|Tu ayudante: responde preguntas, lee capturas y avisa de errores al desarrollador.|Votre aide personnelle : répond aux questions, lit les captures et signale les erreurs au développeur.|Dein Helfer: beantwortet Fragen, liest Screenshots und meldet Fehler dem Entwickler.|Kişisel yardımcın: soruları yanıtlar, ekran görüntülerini okur, hataları geliştiriciye bildirir.
 signedInWithCode|Entraste con un código de acceso|Connecté avec un code d’accès|Mit Zugangscode angemeldet|Erişim koduyla giriş yapıldı
-settingsSub|Tu cuenta, el aspecto del sitio y los ajustes de tus clips.|Votre compte, l’apparence du site et les réglages par défaut des clips.|Dein Konto, das Aussehen der Seite und die Standardwerte für Clips.|Hesabın, sitenin görünümü ve varsayılan klip ayarları.
+settingsSub|Tu cuenta, el idioma y los ajustes de los clips.|Votre compte, la langue et les réglages des clips.|Dein Konto, die Sprache und die Clip-Einstellungen.|Hesabın, dil ve klip ayarları.
 accountTitle|Cuenta|Compte|Konto|Hesap
-appearance|Apariencia|Apparence|Aussehen|Görünüm
+appearance|Idioma y recordatorio|Langue et rappel|Sprache und Erinnerung|Dil ve hatırlatma
 interfaceLanguage|Idioma del sitio|Langue du site|Sprache der Seite|Site dili
 clipDefaults|Ajustes predeterminados de clips|Réglages par défaut des clips|Standardwerte für Clips|Varsayılan klip ayarları
 clipDefaultsSub|Se aplican a cada proyecto nuevo. Puedes cambiarlos dentro de cada proyecto.|Appliqués à chaque nouveau projet. Vous pouvez les modifier dans chaque projet.|Gelten für jedes neue Projekt. Du kannst sie in jedem Projekt ändern.|Her yeni projeye uygulanır. Her projenin içinde değiştirebilirsin.

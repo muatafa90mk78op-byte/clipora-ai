@@ -32,16 +32,6 @@
   font-family: "Readex", "Segoe UI", Tahoma, system-ui, sans-serif;
 }
 [hidden], .hidden { display: none !important; }
-:root[data-theme=light] {
-  --bg: #f6f7f5; --bg-2: #ecefeb; --surface: #ffffff; --surface-2: #f0f3f0; --surface-3: #e1e7e2;
-  --border: #d8dfd9; --border-strong: #7d8a82;
-  --text: #17201b; --muted: #47534c; --faint: #5a665f;
-  --accent: #145c46; --accent-ink: #ffffff; --accent-text: #145c46; --accent-hover: #0e4635;
-  --c2: #1f5f8b; --c3: #ad3e2b; --pop-ink: #ffffff; --pink: #ad3e2b; --gold: #7d5700; --blue: #1f5f8b; --green: #23693f; --amber: #7d5700; --red: #b3261e;
-  --glow: none;
-  --shadow: 0 1px 2px rgba(23, 32, 27, .05), 0 12px 28px -18px rgba(23, 32, 27, .22);
-  color-scheme: light;
-}
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -606,8 +596,6 @@ input[type=radio] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: va
 .palette:active { transform: scale(.98); }
 .palette:focus-visible { outline: none; box-shadow: var(--ring); }
 .palette[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.palette .sw { width: 28px; height: 28px; border-radius: 50%; flex: none; border: 1px solid rgba(128, 128, 128, .35);
-  background: linear-gradient(135deg, var(--sw-bg) 50%, var(--sw-acc) 50%); }
 
 /* ---- three-color roles ---- */
 .hook-tag { background: color-mix(in srgb, var(--c3) 16%, transparent); color: var(--c3); }
@@ -640,12 +628,10 @@ body::before { background:
   radial-gradient(52rem 34rem at 88% -12%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 62%),
   radial-gradient(40rem 30rem at 8% 0%, color-mix(in srgb, var(--blue) 12%, transparent), transparent 60%),
   radial-gradient(46rem 32rem at 30% 108%, color-mix(in srgb, var(--c3) 11%, transparent), transparent 62%); }
-:root[data-theme=light] body::before { opacity: .7; }
 
 /* cards: glass surface, top light edge, deeper shadow */
 .card, .clip, .kpi, .project-card { background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 86%, var(--text) 3%), var(--surface));
   border: 1px solid var(--border-strong); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent), 0 18px 40px -24px rgba(0, 0, 0, .55); }
-:root[data-theme=light] .card, :root[data-theme=light] .clip, :root[data-theme=light] .kpi, :root[data-theme=light] .project-card { box-shadow: 0 1px 2px rgba(20, 24, 22, .05), 0 14px 32px -20px rgba(20, 24, 22, .25); }
 
 /* buttons */
 .btn:not(.secondary):not(.ghost):not(.danger) { background: var(--accent); color: var(--accent-ink);
@@ -767,7 +753,6 @@ body::before { background: radial-gradient(60rem 34rem at 80% -14%, color-mix(in
 
 /* surfaces: flat, one hairline, no glow */
 .card, .clip, .project-card, .reel { background: var(--surface); border: 1px solid var(--line); box-shadow: none; }
-:root[data-theme=light] :is(.card, .clip, .project-card) { box-shadow: 0 1px 2px rgba(20, 24, 22, .04); }
 .card { padding: 32px; }
 .card + .card { margin-top: 24px; }
 .card > .card-title { margin-bottom: 24px; }
@@ -948,9 +933,7 @@ body::before { display: none; }/* hairline that catches light from above, and th
 body.app-mode .topbar { background: color-mix(in srgb, var(--bg) 62%, transparent); }body.app-mode .page-head h1{ font-size: clamp(2.25rem, 4vw, 3.4rem); }
 .create-card { background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
   border: 1px solid color-mix(in srgb, #fff 18%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 40px 80px -50px rgba(0, 0, 0, .8); border-radius: 24px; }
-:root[data-theme=light] .create-card { background: color-mix(in srgb, #fff 74%, transparent); border-color: #fff; box-shadow: 0 30px 60px -40px rgba(20, 24, 22, .3); }
 .kpis.four .kpi:first-child b, .plan.featured .price b { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(100deg, var(--silk-2), color-mix(in srgb, var(--silk-2) 45%, var(--silk-3))); }
-:root[data-theme=light] :is(.kpis.four .kpi:first-child b, .plan.featured .price b) { background-image: linear-gradient(var(--accent-text), var(--accent-text)); }
 .kpis.four .kpi:first-child b { font-size: 5rem; line-height: 1.1; }
 .plan.featured { overflow: hidden; border: 1px solid transparent;
   background: linear-gradient(180deg, color-mix(in srgb, var(--silk-1) 26%, var(--surface)), var(--surface) 46%) padding-box, linear-gradient(160deg, var(--silk-2), var(--silk-1) 45%, var(--silk-3)) border-box; }
@@ -1004,8 +987,6 @@ body > footer { border-top: 1px solid transparent; border-image: linear-gradient
    ========================================================================== */
 :root { --room: #145c46; --pane: color-mix(in srgb, var(--bg) 50%, transparent); --tile: color-mix(in srgb, #fff 7%, transparent); --edge: rgba(255, 255, 255, .16); --shine: inset 0 1px 0 rgba(255, 255, 255, .16); --ink: #141816; --ink-text: #fff; }
 
-:root[data-theme=light] { --pane: rgba(255, 255, 255, .56); --tile: rgba(255, 255, 255, .66); --edge: rgba(255, 255, 255, .9); --shine: inset 0 1px 0 #fff, 0 24px 48px -36px rgba(20, 24, 22, .45); --ink: #141816; }
-
 body.app-mode { background: var(--bg); }
 /* a fixed layer, not a fixed background: phones handle the first smoothly and ignore the second */
 body.app-mode::before { content: ""; display: block; position: fixed; inset: 0; z-index: -2; pointer-events: none; opacity: 1; filter: none; animation: none; mask: none; -webkit-mask: none; background: linear-gradient(150deg, color-mix(in srgb, var(--silk-1) 58%, var(--bg)), color-mix(in srgb, var(--room) 62%, var(--bg)) 58%, color-mix(in srgb, var(--silk-1) 40%, var(--bg))); }
@@ -1018,7 +999,6 @@ body.app-mode :is(.card, .clip, .project-card, .create-card, .plan):not(.feature
   background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), color-mix(in srgb, #fff 9%, transparent), transparent 70%), var(--tile); border: 1px solid var(--edge); border-radius: 22px; }
 body.app-mode .card :is(.card, .project-card, .reel, .clip) { border-radius: 18px; }
 body.app-mode :is(input:not([type=radio]):not([type=checkbox]):not([type=range]), select, textarea) { background-color: color-mix(in srgb, var(--bg) 46%, transparent); border-color: color-mix(in srgb, var(--text) 16%, transparent); }
-:root[data-theme=light] body.app-mode :is(input:not([type=radio]):not([type=checkbox]):not([type=range]), select, textarea) { background-color: rgba(255, 255, 255, .72); }
 body.app-mode .btn:is(.secondary, .ghost):not(.danger) { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 16%, transparent); backdrop-filter: none; }
 body.app-mode .btn:is(.secondary, .ghost):not(.danger):hover { background: color-mix(in srgb, var(--text) 16%, transparent); }
 body.app-mode .btn { border-radius: 999px; }/* filters: one glass track{ display: inline-flex; flex-wrap: nowrap; gap: 4px; padding: 5px; margin-top: 0; border-radius: 999px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
@@ -1047,7 +1027,6 @@ body.app-mode .meta { margin-bottom: 10px; }
 body.app-mode .site-footer { border-image: none; margin-top: 0; }
 body.app-mode :is(.site-footer-inner, .footer-faith, .footer-link) { color: color-mix(in srgb, var(--text) 82%, transparent); }
 body.app-mode .footer-verse { color: var(--silk-2); }
-:root[data-theme=light] body.app-mode .footer-verse { color: #6b4600; }
 
 @media (min-width: 761px) {
   body.app-mode { --side: 260px; --gap: 16px; }
@@ -1059,7 +1038,6 @@ body.app-mode .footer-verse { color: var(--silk-2); }
   body.app-mode .side-link { padding: 11px 14px; border-radius: 14px; color: color-mix(in srgb, var(--text) 82%, transparent); }
   body.app-mode .side-icon { color: inherit; }
   body.app-mode .side-link.active, [dir=ltr] body.app-mode .side-link.active { color: var(--text); background: linear-gradient(180deg, color-mix(in srgb, #fff 24%, transparent), color-mix(in srgb, #fff 12%, transparent)); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 rgba(255, 255, 255, .3); }
-  :root[data-theme=light] body.app-mode .side-link.active { background: #fff; }
   body.app-mode .side-plan { background: color-mix(in srgb, #fff 8%, transparent); border: 1px solid var(--edge); border-radius: 18px; padding: 16px; }
   .side-meter { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; }
   .side-meter i { display: block; height: 100%; width: var(--v); border-radius: 3px; background: linear-gradient(90deg, var(--silk-2), var(--silk-3)); }
@@ -1067,7 +1045,6 @@ body.app-mode .footer-verse { color: var(--silk-2); }
   body.app-mode .topbar { position: sticky; top: var(--gap); margin: var(--gap); margin-inline-start: calc(var(--side) + var(--gap) * 2); background: var(--pane); border: 1px solid var(--edge); border-radius: 22px; box-shadow: var(--shine); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4); }
   body.app-mode .topbar-inner { max-width: none; padding: 10px 12px; gap: 16px; }
   body.app-mode .top-search { display: flex; align-items: center; gap: 12px; flex: 0 1 460px; min-width: 0; padding: 0 16px; height: 44px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 42%, transparent); border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); transition: border-color .2s; }
-  :root[data-theme=light] body.app-mode .top-search { background: rgba(255, 255, 255, .7); }
   .top-search[hidden], .assistant-top[hidden] { display: none !important; }
   .top-search:focus-within { border-color: color-mix(in srgb, var(--text) 45%, transparent); }
   .top-search .i { width: 18px; height: 18px; flex: none; opacity: .75; }
@@ -1101,7 +1078,6 @@ body.app-mode .footer-verse { color: var(--silk-2); }
 
 /* small surfaces inside the panes are lighter glass, not dark boxes */
 body.app-mode { --surface-2: color-mix(in srgb, #fff 9%, transparent); --surface-3: color-mix(in srgb, #fff 16%, transparent); --bg-2: color-mix(in srgb, var(--bg) 40%, transparent); }
-:root[data-theme=light] body.app-mode { --surface-2: rgba(255, 255, 255, .6); --surface-3: rgba(20, 24, 22, .12); --bg-2: rgba(255, 255, 255, .5); }
 body.app-mode option { background: var(--surface); color: var(--text); }
 body.app-mode .ring::before { background: color-mix(in srgb, var(--bg) 82%, var(--silk-1)); }
 body.app-mode .plan.featured { border-radius: 22px; }
@@ -1114,14 +1090,12 @@ body.app-mode .plan.featured { border-radius: 22px; }
 :root:not([data-theme=light]) body.app-mode { --red: #ff97a3; --green: #7df0ae; --amber: #ffcf70; --accent-text: color-mix(in srgb, var(--accent) 52%, #fff); }
 body.app-mode .side-badge { background: #d92f4c; color: #fff; }
 body.app-mode .plan.featured { background: linear-gradient(180deg, color-mix(in srgb, var(--silk-1) 46%, var(--bg)), color-mix(in srgb, var(--room) 44%, var(--bg))) padding-box, linear-gradient(160deg, var(--silk-2), var(--silk-1) 45%, var(--silk-3)) border-box; }
-:root[data-theme=light] body.app-mode .plan.featured { background: linear-gradient(180deg, color-mix(in srgb, var(--silk-1) 26%, #fff), #fff 70%) padding-box, linear-gradient(160deg, var(--silk-2), var(--silk-1) 45%, var(--silk-3)) border-box; }
 @media (min-width: 1101px) { body.app-mode .create-card { grid-template-columns: fit-content(46%) minmax(300px, 1fr); } }
 @media (max-width: 760px) {
   /* no work pane on phones: the room itself is dimmed so text keeps its contrast */
   body.app-mode::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in srgb, var(--bg) 46%, transparent); }
 }
 body.app-mode .project-thumb .badge::before { background: currentColor; }
-:root[data-theme=light] body.app-mode .project-card.st-busy .project-thumb .badge { color: #ffd98a; }
 
 /* ==========================================================================
    The studio, second pass: things that respond.
@@ -1134,8 +1108,7 @@ body.app-mode .project-thumb .badge::before { background: currentColor; }
 body.app-mode .side-link { isolation: isolate; }
 .side-pill { display: none; }
 body.app-mode .side-pill { display: block; position: absolute; inset: 0; z-index: -1; border-radius: 14px; background: linear-gradient(180deg, color-mix(in srgb, #fff 26%, transparent), color-mix(in srgb, #fff 12%, transparent)); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 rgba(255, 255, 255, .34), 0 10px 24px -14px var(--silk-2); }
-:root[data-theme=light] body.app-mode .side-pill { background: #fff; box-shadow: 0 10px 24px -14px rgba(20, 24, 22, .5); }
-body.app-mode .side-link.active, [dir=ltr] body.app-mode .side-link.active, :root[data-theme=light] body.app-mode .side-link.active { background: none; box-shadow: none; }
+body.app-mode .side-link.active, [dir=ltr] body.app-mode .side-link.active { background: none; box-shadow: none; }
 
 /* pages lose focus, then regain it piece by piece */
 body.app-mode #app > * { transition: opacity .16s, filter .16s; }
@@ -1203,8 +1176,7 @@ body.app-mode #app.turn > :nth-child(2) { animation-delay: .06s; } body.app-mode
 .page-head.center + .row.center { margin-bottom: 24px; }
 
 /* the name: drawn letters in Arabic, plain letters everywhere else */
-.wordmark { display: inline-flex; align-items: center; } .wm-ar { height: 27px; width: auto; display: block; } .wm-dots { fill: #dfa62f; }
-html[data-theme="light"] .wm-dots, [data-theme="light"] .wm-dots { fill: #b87d14; } .wm-latin { display: none; font-size: 1.3rem; font-weight: 700; }
+.wordmark { display: inline-flex; align-items: center; } .wm-ar { height: 27px; width: auto; display: block; } .wm-dots { fill: #dfa62f; } .wm-latin { display: none; font-size: 1.3rem; font-weight: 700; }
 html:not([lang^="ar"]) .wm-ar { display: none; } html:not([lang^="ar"]) .wm-latin { display: inline; }
 
 /* paying: the picked plan, three steps, and a ready message to the developer */
@@ -1329,11 +1301,10 @@ td .row select { width: auto; min-height: 40px; padding-block: 6px; }
    cards are one step lighter with a plain border, and each tool keeps its own
    color: cyan = add a video, coral = find the moment, lime = the finished reel.
    ========================================================================== */
-:root { --edge: var(--border); --pane: var(--bg-2); --tile: var(--surface); --shine: none; --line: var(--border); --line-2: var(--border-strong); }
-:root[data-theme=light] { --edge: var(--border); --pane: var(--bg-2); --tile: var(--surface); --shine: none; }.card, .clip, .project-card,
+:root { --edge: var(--border); --pane: var(--bg-2); --tile: var(--surface); --shine: none; --line: var(--border); --line-2: var(--border-strong); }.card, .clip, .project-card,
 body.app-mode :is(.card, .clip, .project-card, .create-card, .plan):not(.featured) { background: var(--surface); border: 1px solid var(--border); box-shadow: none; }
 body.app-mode .card :is(.card, .project-card, .reel, .clip) { background: var(--surface-2); }
-body.app-mode, :root[data-theme=light] body.app-mode { --surface-2: color-mix(in srgb, var(--text) 6%, var(--surface)); --surface-3: color-mix(in srgb, var(--text) 13%, var(--surface)); --bg-2: color-mix(in srgb, var(--text) 3%, var(--bg)); }
+body.app-mode { --surface-2: color-mix(in srgb, var(--text) 6%, var(--surface)); --surface-3: color-mix(in srgb, var(--text) 13%, var(--surface)); --bg-2: color-mix(in srgb, var(--text) 3%, var(--bg)); }
 body.app-mode::before, body.app-mode::after { content: none; }
 body.app-mode .shell > .container { background: none; border-color: transparent; }
 body.app-mode .topbar, body.app-mode .sidebar { background: var(--bg-2); border-color: var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -1351,23 +1322,21 @@ body > footer { border-top: 1px solid var(--border); border-image: none; }
 .login-art { background: #1f2522; border-color: var(--border-strong); box-shadow: none; } .login-art::after { content: none; }
 
 /* studio */
-body.app-mode .side-pill, :root[data-theme=light] body.app-mode .side-pill { background: color-mix(in srgb, var(--accent) 16%, var(--bg-2)); box-shadow: none; }
+body.app-mode .side-pill { background: color-mix(in srgb, var(--accent) 16%, var(--bg-2)); box-shadow: none; }
 @media (max-width: 760px) { body.app-mode .side-link.active { background: color-mix(in srgb, var(--accent) 16%, transparent); } }
 body.app-mode .side-link.active .side-icon { color: var(--accent-text); }
 .side-meter i, .drop-bar b { background: var(--accent); }
 body.app-mode .avatar { background: var(--accent); color: var(--accent-ink); } body.app-mode .assistant-top { background: var(--surface-3); color: var(--accent-text); box-shadow: none; } .assistant-top .i { filter: none; }
 .drop-art span { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
-.create-card, :root[data-theme=light] .create-card { background: var(--surface); border-color: var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+.create-card { background: var(--surface); border-color: var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
 .project-thumb:not(.has-cover), body.app-mode .project-thumb:not(.has-cover) { background: color-mix(in srgb, var(--p1) 22%, var(--bg)); box-shadow: none; }
 body.app-mode .project-thumb > span:not(.badge) { backdrop-filter: none; background: rgba(20, 24, 22, .55); }
-body.app-mode .plan.featured, :root[data-theme=light] body.app-mode .plan.featured, .plan.featured { background: var(--surface); border: 2px solid var(--accent); }
-body.app-mode .footer-verse, :root[data-theme=light] body.app-mode .footer-verse { color: var(--gold); }/* color sits in the marks{ background: var(--bg-2); }
+body.app-mode .plan.featured, .plan.featured { background: var(--surface); border: 2px solid var(--accent); }
+body.app-mode .footer-verse { color: var(--gold); }/* color sits in the marks{ background: var(--bg-2); }
 .project-thumb:not(.has-cover), body.app-mode .project-thumb:not(.has-cover) { background: color-mix(in srgb, var(--accent) 9%, var(--bg)); }
 .project-card.st-busy .project-thumb:not(.has-cover) { background: color-mix(in srgb, var(--accent) 17%, var(--bg)); }
 
-/* light theme: quiet surfaces lean blue, not grey */
-:root[data-theme=light] body.app-mode { --surface-2: #f0f3f0; --surface-3: #e1e7e2; --bg-2: #ecefeb; }
-:root[data-theme=light] body.app-mode .project-thumb .badge { color: #fff; }.login-art { background: #1f2522; }
+/* light theme: quiet surfaces lean blue, not grey */.login-art { background: #1f2522; }
 
 /* Footer: who made it comes first, large enough to read; each sentence has its own line and air around it. */
 body .site-footer { padding: 40px 24px 48px; }

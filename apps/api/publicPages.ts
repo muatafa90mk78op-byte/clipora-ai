@@ -87,7 +87,7 @@ export function renderIndex(source: string, l: Lang, site: Site): string {
       <p>${GUIDES.map((g) => `<a href="/${l}/${g.slug}">${esc(g[l].title)}</a>`).join(' · ')}</p>
     </div>`;
   return source
-    .replace('<html lang="ar" dir="rtl">', `<html lang="${l}" dir="${dir(l)}">`)
+    .replace('<html lang="ar" dir="rtl"', `<html lang="${l}" dir="${dir(l)}"`)
     .replace('<!--head-->', () => `${head(l, { ...HOME[l], path: homePath[l], alt: homePath }, site)}\n  ${jsonLd(graph)}`)
     .replace('<!--prerender-->', () => words);
 }
@@ -195,21 +195,23 @@ export const GUIDES: Guide[] = [
   },
 ];
 
-const CSS = `@font-face{font-family:Readex;src:url(/fonts/readex-arabic.woff2) format("woff2");font-weight:160 700;font-display:swap}
-@font-face{font-family:Readex;src:url(/fonts/readex-latin.woff2) format("woff2");font-weight:160 700;font-display:swap;unicode-range:U+0000-00FF}
-:root{color-scheme:light}*{box-sizing:border-box}
-body{margin:0;color:#0c0c0d;font:400 1.0625rem/1.95 Readex,system-ui,sans-serif;background:#f4f2ee}
-a{color:#0c0c0d}.bar{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1080px;margin:0 auto;padding:20px 24px}
-.brand{display:inline-flex;align-items:center;gap:12px;font-weight:700;color:#0c0c0d;text-decoration:none}
-.go{display:inline-block;padding:12px 24px;border-radius:8px;font-weight:600;text-decoration:none;color:#ffffff;background:#e71f2a}
-.go:hover{filter:brightness(1.08)}.go:focus-visible,a:focus-visible{outline:3px solid #c21020;outline-offset:3px}
+const CSS = `@font-face{font-family:Plex;src:url(/fonts/plex-arabic-400.woff2) format("woff2");font-weight:400 500;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+200C-200E,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:Plex;src:url(/fonts/plex-arabic-700.woff2) format("woff2");font-weight:600 700;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+200C-200E,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:Plex;src:url(/fonts/plex-latin-400.woff2) format("woff2");font-weight:400 500;font-display:swap;unicode-range:U+0000-024F,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:Plex;src:url(/fonts/plex-latin-700.woff2) format("woff2");font-weight:600 700;font-display:swap;unicode-range:U+0000-024F,U+2000-206F,U+20AC,U+2122}
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;color:#f5f5f4;font:400 1.0625rem/1.95 Plex,system-ui,sans-serif;background:#000}
+a{color:#f5f5f4}.bar{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1080px;margin:0 auto;padding:20px 24px}
+.brand{display:inline-flex;align-items:center;gap:12px;font-weight:700;color:#f5f5f4;text-decoration:none}
+.go{display:inline-block;padding:12px 24px;border-radius:8px;font-weight:600;text-decoration:none;color:#0b0b0c;background:#fff}
+.go:hover{background:#e4e4e2}.go:focus-visible,a:focus-visible{outline:3px solid #ffc533;outline-offset:3px}
 main{max-width:1080px;margin:0 auto;padding:48px 24px 88px;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:56px;align-items:start}
 h1{font-size:clamp(1.8rem,4.2vw,2.9rem);line-height:1.45;margin:0 0 24px;text-wrap:balance}h2{font-size:1.4rem;line-height:1.6;margin:48px 0 12px}
-p{margin:0 0 16px;max-width:66ch}ul{margin:0 0 16px;padding-inline-start:22px;max-width:66ch}li{margin:8px 0}li::marker{color:#c21020}
-aside{position:sticky;top:24px;padding:24px;border-radius:10px;background:#ffffff;border:1px solid #d9d5cd}
-aside b{display:block;margin-bottom:12px}aside a{display:block;padding:12px 0;line-height:1.7;border-top:1px solid #d9d5cd;text-decoration:none}aside a:hover{text-decoration:underline}
-.end{margin-top:56px;padding:32px;border-radius:10px;background:#ffffff;border:1px solid #d9d5cd}.end p{margin-bottom:20px}
-footer{border-top:1px solid #d9d5cd;padding:32px 24px;text-align:center;font-size:.92rem;color:#55524d}footer p{margin:16px auto;line-height:2}footer p:first-child{color:#0c0c0d;font-size:1.25rem;font-weight:700}
+p{margin:0 0 16px;max-width:66ch}ul{margin:0 0 16px;padding-inline-start:22px;max-width:66ch}li{margin:8px 0}li::marker{color:#ffc533}
+aside{position:sticky;top:24px;padding:24px;border-radius:10px;background:#121214;border:1px solid #2a2a2e}
+aside b{display:block;margin-bottom:12px}aside a{display:block;padding:12px 0;line-height:1.7;border-top:1px solid #2a2a2e;text-decoration:none}aside a:hover{text-decoration:underline}
+.end{margin-top:56px;padding:32px;border-radius:10px;background:#121214;border:1px solid #2a2a2e}.end p{margin-bottom:20px}
+footer{border-top:1px solid #2a2a2e;padding:32px 24px;text-align:center;font-size:.92rem;color:#a9a9ad}footer p{margin:16px auto;line-height:2}footer p:first-child{color:#f5f5f4;font-size:1.25rem;font-weight:700}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr);gap:40px;padding-top:24px}aside{position:static}}`;
 
 function guidePage(g: Guide, l: Lang, site: Site): string {
@@ -229,7 +231,7 @@ function guidePage(g: Guide, l: Lang, site: Site): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   ${head(l, { title: `${page.title} | ${l === 'ar' ? BRAND_AR : BRAND_LATIN}`, description: page.description, path: alt[l], alt, type: 'article' }, site)}
-  <meta name="theme-color" content="#0b0b0d" />
+  <meta name="theme-color" content="#000000" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   ${jsonLd(data)}
   <style>${CSS}</style>
