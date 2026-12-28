@@ -182,13 +182,14 @@ const REFUSING_SITES = /^\s*(https?:\/\/)?([\w-]+\.)?(youtube\.com|youtu\.be|ins
 function askForFile(url, toFile) {
   const dlg = h('dialog', { class: 'dialog pay ask-file', 'aria-labelledby': 'af-title' });
   dlg.addEventListener('close', () => dlg.remove());
-  const steps = /youtu/i.test(url) ? ['afYt1', 'afYt2', 'afYt3'] : ['afOwn1', 'afOwn2'];
+  const id = url.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|live|embed)\/)([\w-]{11})(?![\w-])/)?.[1];
+  const steps = /youtu/i.test(url) ? ['afYt1', id ? 'afYt2v' : 'afYt2', 'afYt3'] : ['afOwn1', 'afOwn2'];
   const pick = h('button', { class: 'btn lg', type: 'button', onclick: () => { dlg.close(); toFile(); } }, icon('upload'), h('span', { text: t('uploadInstead') }));
   dlg.append(
     h('div', { class: 'pay-head' }, h('h2', { id: 'af-title', text: t('afTitle') }),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('close'), text: '✕', onclick: () => dlg.close() })),
     h('p', { text: t('afWhy') }),
-    h('ol', { class: 'pay-steps' }, steps.map((k) => h('li', {}, h('span', {}, t(k), k === 'afYt1' ? h('a', { class: 'af-studio', href: 'https://studio.youtube.com', target: '_blank', rel: 'noopener noreferrer', text: 'YouTube Studio' }) : null)))),
+    h('ol', { class: 'pay-steps' }, steps.map((k) => h('li', {}, h('span', {}, t(k), k === 'afYt1' ? h('a', { class: 'af-studio', href: id ? `https://studio.youtube.com/video/${id}/edit` : 'https://studio.youtube.com', target: '_blank', rel: 'noopener noreferrer', text: id ? t('afYtOpen') : 'YouTube Studio' }) : null)))),
     h('small', { class: 'faint', text: t('afOther') }),
     h('div', { class: 'pay-actions' }, pick));
   document.body.append(dlg);
@@ -781,8 +782,31 @@ function heroStage(before, mark) {
   return el;
 }
 
+/** Cinema black's upload box: one field. With a link in it the button starts; empty, the button opens the file picker. */
+function oneField() {
+  if (state.trial?.projectId || !state.trial?.open) return uploadBox();
+  const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
+  const go = (f) => { if (f) { state.tryFile = f; location.hash = '#/try'; } };
+  file.addEventListener('change', () => go(file.files[0]));
+  const link = h('input', { id: 'ub-link', type: 'text', inputmode: 'url', autocomplete: 'off', placeholder: t('cnField'), 'aria-label': t('cnField') });
+  const start = h('button', { class: 'btn', type: 'submit', text: t('ubGo') });
+  const face = () => { link.classList.toggle('ltr', !!link.value); start.textContent = t(link.value.trim() ? 'pasteGo' : 'ubGo'); };
+  link.addEventListener('input', face);
+  const el = h('div', { class: 'cn-up', id: 'upload' }, file, h('form', { class: 'ub-link', novalidate: true, onsubmit: (ev) => {
+    ev.preventDefault();
+    if (!link.value.trim()) return file.click();
+    const url = readLink(link, () => file.click());
+    if (url) { state.tryLink = url; location.hash = '#/try'; }
+  } }, h('div', {}, h('button', { class: 'cn-pick', type: 'button', title: t('cnFile'), 'aria-label': t('cnFile'), onclick: () => file.click() }, icon('upload')), link, start)),
+    h('p', { class: 'cn-limit' }, `${trialText('ubLimit')} ${t('ubLink')}.`));
+  el.addEventListener('dragover', (ev) => { ev.preventDefault(); el.classList.add('drag'); });
+  el.addEventListener('dragleave', (ev) => { if (!el.contains(ev.relatedTarget)) el.classList.remove('drag'); });
+  el.addEventListener('drop', (ev) => { ev.preventDefault(); el.classList.remove('drag'); go(ev.dataTransfer.files[0]); });
+  return el;
+}
+
 /** The first screen of cinema black: the words, the upload box, and one long episode turning into reels. The three buttons show three things about the same reels. */
-const CINE_SHOWS = [['clips', 'dmClips'], ['words', 'ft3'], ['sizes', 'ft5']];
+const CINE_SHOWS = [['clips', 'dmClips', 'scissors'], ['words', 'ft3', 'text'], ['sizes', 'ft5', 'expand']];
 function cineStage(before, mark) {
   const pic = (file, w, tall, more = {}) => h('img', { src: `/media/talk/${file}.jpg${ASSET_V}`, alt: '', width: w, height: tall, ...more });
   const reel = (n, i) => h('span', { class: `cn-reel n${i}` }, pic(`r${n}`, 600, 1067), i < 3 ? h('b', { class: 'cn-score', text: String(EXAMPLE_SCORES[i]) }) : null, h('b', { class: 'cn-size ltr', text: ASPECTS[i] }), litCaption(t('lpCap')));
@@ -791,8 +815,11 @@ function cineStage(before, mark) {
     h('div', { class: 'cn-from' }, pic('wide-m', 1100, 619, { fetchpriority: 'high' }), h('small', { text: t('sxEx') }), h('b', { class: 'ltr', text: fmtTime(TALK_SECONDS) })),
     h('div', { class: 'cn-strip', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, SPOTS.map((at) => h('i', { style: `--at:${at}%` })), h('u')),
     h('div', { class: 'cn-reels' }, [1, 2, 3, 2].map(reel)));
-  const tabs = CINE_SHOWS.map(([key, text]) => h('button', { type: 'button', 'aria-pressed': String(key === 'clips'), text: t(text), onclick: () => { clearInterval(turn); pick(key); } }));
+  const tabs = CINE_SHOWS.map(([key, text, ic]) => h('button', { type: 'button', 'aria-pressed': String(key === 'clips'), onclick: () => { clearInterval(turn); pick(key); } }, icon(ic), h('span', { text: t(text) })));
   const pick = (key) => { scene.dataset.show = key; tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(CINE_SHOWS[i][0] === key))); };
+  const step = (by) => { clearInterval(turn); const i = CINE_SHOWS.findIndex(([k]) => k === scene.dataset.show); pick(CINE_SHOWS[(i + by + CINE_SHOWS.length) % CINE_SHOWS.length][0]); };
+  const arrow = (cls, by, text) => h('button', { class: `cn-arrow ${cls}`, type: 'button', 'aria-label': t(text), onclick: () => step(by) }, icon('back'));
+  const side = (n, cls) => h('div', { class: `cn-side ${cls}`, 'aria-hidden': 'true' }, pic(`r${n}`, 600, 1067));
   let seen = false, turn = 0;
   if (!CALM.matches) {
     new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(scene);
@@ -801,8 +828,8 @@ function cineStage(before, mark) {
   return h('section', { class: 'cn' },
     state.trial?.open ? h('p', { class: 'cn-free' }, h('b', { text: t('sxFree') }), ' ', t('sxFreeSub')) : null,
     h('h1', {}, h('span', { text: before }), ' ', h('span', { class: 'cn-cut', text: mark })),
-    h('p', { class: 'cn-lead', text: t('landingLead') }), uploadBox(),
-    state.trial?.open && !state.trial.projectId ? h('p', { class: 'cn-limit', text: trialText('ubLimit') }) : null, scene, h('div', { class: 'cn-tabs' }, tabs));
+    h('p', { class: 'cn-lead', text: t('cnLead') }), oneField(),
+    h('div', { class: 'cn-show' }, side(1, 'before'), scene, side(3, 'after'), arrow('prev', -1, 'cnPrev'), arrow('next', 1, 'cnNext')), h('div', { class: 'cn-tabs' }, tabs));
 }
 
 /** In one column the upload box comes right under the headline; on a wide screen it stands below the whole drawing. */
@@ -886,16 +913,17 @@ const SAME_LINE = [['ar', 'لا تستنى الكاميرا الغالية'], ['
 const TALK_BARS = [5, 8, 6, 9, 4, 0, 0, 7, 9, 5, 8, 0, 0, 0, 6, 8, 5, 9, 7, 0, 0, 8, 6, 9, 5];
 
 /** Five features, each drawn with the sample talk itself. Examples, so nothing here is a customer's result. */
-function featureCards() {
+function featureCards(only) {
   const pic = (file, cls = '') => h('img', { class: cls, src: `/media/talk/${file}.jpg${ASSET_V}`, alt: '', loading: 'lazy', decoding: 'async' });
   const card = (cls, n, art) => h('li', { class: `fx-card ${cls}` }, h('div', { class: 'fx-art', 'aria-hidden': 'true' }, art), h('div', { class: 'fx-say' }, h('h3', { text: t(`ft${n}`) }), n === 5 ? h('p', { class: 'ltr', text: ASPECTS.join('  ') }) : h('p', { text: t(`ft${n}b`) })));
   const bars = (list) => h('span', { class: 'fx-bars' }, list.map((v) => h('i', v ? { style: `height:${v * 10}%` } : { class: 'gap' })));
-  return h('ul', { class: 'fx' },
+  const all = [
     card('words', 3, [pic('r2'), litCaption(t('lpCap'))]),
     card('sizes', 5, ASPECTS.map((a, i) => h('span', { style: `aspect-ratio:${a.replace(':', '/')}` }, pic(['r1', 'wide-m', 'r3', 'r2'][i]), h('b', { class: 'ltr', text: a })))),
     card('score', 2, EXAMPLE_SCORES.map((v, i) => h('span', {}, pic(`r${i + 1}`), h('i', {}, h('i', { style: `width:${v}%` })), h('b', { text: String(v) })))),
     card('gaps', 6, [h('small', { text: t('fxNow') }), bars(TALK_BARS), h('small', { text: t('fxCut') }), bars(TALK_BARS.filter(Boolean))]),
-    card('langs', 4, SAME_LINE.map(([code, line]) => h('span', { lang: code, dir: code === 'ar' ? 'rtl' : 'ltr' }, h('b', { text: code.toUpperCase() }), line))));
+    card('langs', 4, SAME_LINE.map(([code, line]) => h('span', { lang: code, dir: code === 'ar' ? 'rtl' : 'ltr' }, h('b', { text: code.toUpperCase() }), line)))];
+  return h('ul', { class: 'fx' }, only ? all.filter((c) => only.some((k) => c.classList.contains(k))) : all);
 }
 
 /** A way back to the upload box, shown once it has scrolled away and until the closing section says the same thing. */
@@ -917,24 +945,25 @@ async function renderLanding() {
   const [before, mark] = [t('tagline').replace(t('taglineMark'), '').trim(), t('taglineMark')];
   
   const trust = h('ul', { class: 'lx-trust' }, ['tr1', 'tr2', state.trial?.hours ? 'tr3' : null, 'tr4'].filter(Boolean).map((k) => h('li', {}, icon('check'), h('span', { text: trialText(k) }))));
-  const page = h('div', { class: 'lx' },
-    currentSkin() === 'cine' ? [cineStage(before, mark), h('section', { class: 'lx-in lx-top' }, trust)] : placeUpload(heroStage(before, mark), h('section', { class: 'lx-in lx-top' }, uploadBox(), trust)),
-    aboutStrip(),
-    h('section', { class: 'lx-in', id: 'demo' }, lxHead('text', t('lpTalkTitle'), t('lpTalkSub')), sampleTalk(),
-      h('div', { class: 'lx-by' }, h('h3', { text: t('dmBy') }), h('dl', {}, ['hook', 'completeness', 'clarity', 'standalone'].map((k, i) => h('div', {}, h('dt', { text: t(`bd_${k}`) }), h('dd', { text: t(`cr${i + 1}`) })))))),
-    h('section', { class: 'lx-in', id: 'montage' }, lxHead('scissors', t('twTitle'), t('twSub')), h('div', { class: 'lx-two' },
+  const cine = currentSkin() === 'cine';
+  const demo = h('section', { class: 'lx-in', id: 'demo' }, lxHead('text', t('lpTalkTitle'), t('lpTalkSub')), sampleTalk(),
+      h('div', { class: 'lx-by' }, h('h3', { text: t('dmBy') }), h('dl', {}, ['hook', 'completeness', 'clarity', 'standalone'].map((k, i) => h('div', {}, h('dt', { text: t(`bd_${k}`) }), h('dd', { text: t(`cr${i + 1}`) }))))));
+  const products = h('section', { class: 'lx-in', id: 'montage' }, lxHead('scissors', t('twTitle'), t('twSub')), h('div', { class: 'lx-two' },
       h('article', { class: 'lx-prod' }, h('div', { class: 'tw-long', 'aria-hidden': 'true' }, h('span', { class: 'tw-film', style: `background-image:url(/media/talk/thumb.jpg${ASSET_V})` }, SPOTS.map((c) => h('i', { style: `--at:${c}%` }))),
         h('span', { class: 'tw-reels' }, [1, 2, 3].map((n) => h('img', { src: `/media/talk/r${n}.jpg${ASSET_V}`, alt: '', width: 600, height: 1067, loading: 'lazy' })))),
       h('div', { class: 'lx-pt' }, h('small', { text: t('dockNew') }), h('h3', { text: t('twLong') }), h('p', { text: t('twLongSub') }),
         h('button', { class: 'btn lg', type: 'button', onclick: toUpload, 'aria-label': `${t('twGo')}: ${t('dockNew')}`, text: t('twGo') }))),
       h('article', { class: 'lx-prod' }, montageShot(), h('div', { class: 'lx-pt' }, h('small', { text: t('navMontage') }), h('h3', { text: t('moLand') }), h('p', { text: t('moSub') }),
         h('p', { class: 'lx-pro' }, h('b', { text: t('proName') }), h('span', { text: t('proNeed') })),
-        h('a', { class: 'btn lg secondary', href: '#/login', 'aria-label': `${t('twGo')}: ${t('navMontage')}`, text: t('twGo'), onclick: () => goAfter('#/montage') }))))),
-    h('section', { class: 'lx-in', id: 'features' }, lxHead('ai', t('ftTitle'), t('ftSub')), featureCards(), h('ul', { class: 'lx-feats' }, FEATURES.map(([ic, n]) =>
-      h('li', {}, icon(ic), h('div', {}, h('h3', { text: t(`ft${n}`) }), h('p', { text: t(`ft${n}b`) })))))),
-    h('section', { class: 'lx-in', id: 'how' }, lxHead('play', t('navHow'), t('howSub')),
-      h('ol', { class: 'lx-steps' }, [1, 2, 3, 4].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true' }, icon(['upload', 'ai', 'check', 'download'][n - 1])), h('h3', { text: t(`st${n}`) }), h('p', { text: t(`st${n}b`) })))),
-      h('div', { id: 'watch' }, explainerVideo())),
+        h('a', { class: 'btn lg secondary', href: '#/login', 'aria-label': `${t('twGo')}: ${t('navMontage')}`, text: t('twGo'), onclick: () => goAfter('#/montage') })))));
+  const features = h('section', { class: 'lx-in', id: 'features' }, lxHead('ai', t('ftTitle'), t('ftSub')), featureCards(cine ? ['words', 'gaps', 'langs'] : null), h('ul', { class: 'lx-feats' }, (cine ? [['clock', 1], ['chart', 2], ['bulb', 7], ['link', 8], ['download', 9]] : FEATURES).map(([ic, n]) =>
+      h('li', {}, icon(ic), h('div', {}, h('h3', { text: t(`ft${n}`) }), h('p', { text: t(`ft${n}b`) }))))));
+  const steps = h('ol', { class: 'lx-steps' }, [1, 2, 3, 4].map((n) => h('li', {}, h('b', { 'aria-hidden': 'true' }, icon(['upload', 'ai', 'check', 'download'][n - 1])), h('h3', { text: t(`st${n}`) }), h('p', { text: t(`st${n}b`) }))));
+  const watch = h('div', { id: 'watch' }, explainerVideo());
+  const how = h('section', { class: 'lx-in', id: 'how' }, lxHead('play', t('navHow'), t('howSub')), cine ? h('div', { class: 'cn-flow' }, watch, steps) : [steps, watch]);
+  const page = h('div', { class: 'lx' },
+    cine ? [cineStage(before, mark), h('section', { class: 'lx-in lx-top' }, trust), products, how, demo, features]
+      : [...placeUpload(heroStage(before, mark), h('section', { class: 'lx-in lx-top' }, uploadBox(), trust)), aboutStrip(), demo, products, features, how],
     priceList(),
     h('section', { class: 'lx-in lx-faq', id: 'questions' }, lxHead('info', t('navFaq'), t('faqSub')),
       h('div', {}, ['faq8', 'faq7', 'faq1', 'faq2', 'faq3', 'faq4', 'faq6'].map((k) => h('details', {}, h('summary', {}, h('span', { text: t(k) }), icon('plus')), h('p', { text: t(k + 'a') }))))),

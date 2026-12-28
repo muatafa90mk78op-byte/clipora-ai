@@ -92,6 +92,8 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 ## Cinema black (the default look)
 - Asked for by the owner on December 28, 2026 after seeing Opus Clip: black page, centred words, the upload box right under them, one large scene. Theme key `cine`, always dark; the first screen is `cineStage` (`.cn-*`), and every other theme keeps `heroStage`. Mood and order only come from that site: our own pictures, words and code.
 - One white main button and one yellow (`--k2`), taken from the handles of a cut clip: the headline phrase, the picked pieces on the strip, the scores. No third colour; the colour on the page comes from the picture itself.
+- Second pass, same day: the owner asked for the whole page to follow that site's order. In `cine` only: first screen, facts, two products, how it works (`.cn-flow`), the example, features, prices, questions, ending; the other themes keep their order. The upload box is one field for a link or a file (`oneField`): empty, its button opens the file picker.
+- No usual marks of a generated page here: no icon tiles over headings, no number strip, no tilted or bordered pictures, no sparkles or badges.
 - Its three buttons change `data-show` on one scene (clips, captions, sizes). The scene always says "example".
 
 ## The first screen
@@ -102,7 +104,7 @@ Live: https://clipora-ai-m6fr.onrender.com · Render (Docker, API + worker in on
 - It moves with transforms only, rests when it is off screen, and stands still under reduced motion.
 
 ## Links from YouTube, Instagram and Facebook
-- They refuse our server almost every time (all ten refusals up to December 28, 2026). So `readLink` in `app.js` never starts work from such a link: `askForFile` asks for the file and shows how to get it. Any new link field must go through `readLink(input, toFile)`. There is no "try anyway" button: it was tried for an hour and only led the owner back to the same failure.
+- They refuse our server almost every time (all ten refusals up to December 28, 2026). So `readLink` in `app.js` never starts work from such a link: `askForFile` asks for the file and shows how to get it. Any new link field must go through `readLink(input, toFile)`. For a YouTube video link the first step opens that very video in the visitor's own YouTube Studio, where its download button is. There is no "try anyway" button: it was tried for an hour and only led the owner back to the same failure.
 - The API turns these links away too, before anything is saved (`PLATFORM_LINKS`, off by default; the tests turn it on), so a page left open from before cannot start them.
 - Cookies, a paid proxy or another way round the block are not a fix: they stop working, cost money and break the platforms' rules.
 
