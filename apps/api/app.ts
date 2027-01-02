@@ -1448,7 +1448,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     index: false,
     preCompressed: true, // serves the .br / .gz copies made at image build time
     setHeaders: (res, file) => {
-      const long = /[\\/]fonts[\\/]/.test(file) || /\.(js|css)$/.test(file);
+      // Long-cache the content-versioned assets: fonts, JS/CSS, and the explainer
+      // video and its poster (their URLs carry ?v=<hash>, so a change is a new URL).
+      const long = /[\\/]fonts[\\/]/.test(file) || /\.(js|css)$/.test(file) || /[\\/]explainer\.(mp4|jpg)$/.test(file);
       res.header('Cache-Control', long ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
     },
   });

@@ -889,7 +889,7 @@ function tryForm(source, refused) {
   const link = h('input', { id: 'try-link', class: 'ltr', type: 'url', inputmode: 'url', placeholder: t('tryPh'), value: state.tryLink || (refused ? '' : source?.source_url) || '', 'aria-describedby': 'try-link-hint' });
   state.tryLink = '';
   if (!refused) keepLink(link, 'try');
-  const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1' });
+  const file = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
   const rights = h('input', { type: 'checkbox', id: 'try-rights' });
   const hint = h('small', { text: t('txDropHint') });
   let picked = null, sent = null, projectId = null; // one project for the whole form: stopping and starting again must not use up the visitor's tries
@@ -1451,7 +1451,7 @@ async function renderProject(id) {
   // ---- source
   const rights = h('input', { type: 'checkbox', id: 'rights' });
   const urlInput = h('input', { class: 'ltr', type: 'url', placeholder: 'https://drive.google.com/file/…', value: source?.source_url || '' });
-  const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden' });
+  const fileInput = h('input', { type: 'file', accept: 'video/*', class: 'hidden', tabindex: '-1', 'aria-hidden': 'true' });
   const fileLabel = h('small', { text: t('dropHint').replace('{size}', sizeText()) });
   const drop = h('div', { class: 'dropzone', role: 'button', tabindex: '0', onclick: () => fileInput.click(), onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fileInput.click(); } } },
     h('div', { class: 'drop-art', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', {}, icon('upload'))),
